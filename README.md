@@ -1,8 +1,12 @@
 # YF 3D
 
-把一份 [Bob](https://github.com/Bndrwe/bob) 脚本交付为可编辑模型、产品图、离线网页和转台动画。可以从命令行直接运行，也可以装成 Codex 技能。
+把一份 [Bob](https://github.com/Bndrwe/bob) 脚本交付为可编辑模型、产品图、交互网页、拆装动画和 MP4。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v1.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v1.1.0) · [六组脚本](examples) · [性能和验收数据](docs/validation.md) · [离线预览和模型样例](https://github.com/huaian1124/yf-3d/releases/download/v1.1.0/yf-3d-gallery-v1.1.0.zip)
+[下载 v1.2.0](https://github.com/huaian1124/yf-3d/releases/tag/v1.2.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [三组视频和离线模型](https://github.com/huaian1124/yf-3d/releases/download/v1.2.0/yf-3d-motion-v1.2.0.zip)
+
+![相机分解、材质变化与复位](docs/showcase.gif)
+
+**[视频与交互使用指南](docs/video.md)** · 支持 1080p 30/60 FPS、指定拆装方向、机械联动、时间轴与断点续渲。离线查看器支持选件、改色、透明度、三轴剖切、尺寸标注、交互拆装与 PNG 导出。
 
 | 电影棚 · 相机 | 日光棚 · 耳机 | 暗棚 · 台灯 |
 | --- | --- | --- |
@@ -15,7 +19,7 @@
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.1](https://github.com/Bndrwe/bob/releases/tag/v1.0.1)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v1.1.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v1.2.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -31,6 +35,16 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web -
 | report.json | 实体封闭性、体积、包围盒、警告与渲染记录 |
 | viewer.html | 加 `--web` 后生成，内嵌完整 GLB 和 Three.js，需要 WebGL 2 |
 | motion.gif | 加 `--gif` 后生成，Bob 按脚本时间轴输出 400 × 300、24 帧预览 |
+| motion.mp4 | 加 `--mp4` 后生成，需 FFmpeg。默认使用 Three.js 和 Playwright，原生 Bob 镜头使用 `--shot timeline` |
+| rig.json | 指定 `--rig` 后保留每个零件的运动参数 |
+
+## 拆装视频
+
+先按 [视频与交互使用指南](docs/video.md) 安装可选依赖。初次运行就加 `--resume` 才会保留断点。
+
+~~~powershell
+py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe animation --web --rig examples/camera.json --mp4 --shot showcase --seconds 6 --fps 30 --resume frame-cache
+~~~
 
 ## 在 Windows x64 上启用 RTX
 
@@ -66,7 +80,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v1.1.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v1.2.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -74,7 +88,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ![Bob 相机转台预览](docs/orbit.gif)
 
-动画需要脚本使用 frame、frames 或 t 驱动运动。示例采用绕相机机身旋转的视点。静态脚本不会自动产生运动。GIF 使用 Bob，网页使用 Three.js 的独立室内布光，RTX 静帧使用导出后的 glTF 材质。程序纹理、面积光、地面和镜头特效在不同引擎中可能不同。封闭实体检查不保证没有零件干涉或符合制造公差。
+GIF 和原生时间轴需要脚本使用 frame、frames 或 t 驱动运动。示例采用绕相机机身旋转的视点。静态模型可直接用 WebGL 镜头生成运镜或拆装。GIF 使用 Bob，网页使用 Three.js 的独立室内布光，RTX 静帧使用导出后的 glTF 材质。程序纹理、面积光、地面和镜头特效在不同引擎中可能不同。封闭实体检查不保证没有零件干涉或符合制造公差。
 
 ## 验证与开发
 
@@ -85,6 +99,8 @@ npm ci --ignore-scripts
 py -3 -X utf8 tests/check_studio.py
 py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx
+# 视频测试另需 FFmpeg、Playwright 和 Chromium 或 Chrome
+py -3 -X utf8 tests/check_video.py
 ~~~
 
 修改网页或运行 Khronos 校验时需要 Node.js。运行 `npm ci --ignore-scripts` 和 `npm run build` 即可从 viewer.js 重新打包。Three.js 许可随包与生成网页保留，见 [THREE-LICENSE.txt](skills/yf-3d/assets/THREE-LICENSE.txt)。

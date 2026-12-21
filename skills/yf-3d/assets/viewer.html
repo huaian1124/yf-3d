@@ -2,24 +2,65 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:">
-<title>YF 3D · 模型预览</title>
+<title>YF 3D · __NAME__</title>
 <style>
-body{margin:0;background:radial-gradient(ellipse at 50% 46%,#fff,#dfdfdc);color:#202326;font:14px system-ui}
-canvas{display:block;width:100vw;height:100dvh}
-header,footer,output{position:fixed;left:5vw;right:5vw;display:flex;align-items:center;justify-content:space-between}
-header{top:5vh;font:600 13px monospace;letter-spacing:.1em}
-b{border-left:6px solid #eb5222;padding-left:10px}footer{bottom:5vh;gap:14px}
-output{top:45%;justify-content:center}output[hidden]{display:none}
-button{border:1px solid #0002;background:#fff9;border-radius:24px;padding:12px 18px;font:inherit;cursor:pointer}
-button:first-child{color:white;background:#202326;margin-right:8px}
-button:hover,button:focus-visible{outline:2px solid #e25429}
-@media(max-width:580px){footer{flex-direction:column}header{font-size:11px}}
+*{box-sizing:border-box}body{margin:0;background:#eeede9;color:#202225;font:14px "Segoe UI","Microsoft YaHei",sans-serif;--accent:#db4825;display:grid;grid-template-columns:1fr 296px;height:100dvh}
+main{position:relative;min-height:0;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#fff,#deddd7)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+header,footer,.tools{position:absolute;left:28px;right:28px;display:flex;align-items:center;gap:10px;pointer-events:none}
+header{top:26px}header strong{font-size:18px;letter-spacing:-.6px}header b{display:inline-block;width:17px;height:18px;transform:skew(-18deg);background:linear-gradient(90deg,var(--accent) 40%,transparent 40% 55%,var(--accent) 55%)}
+header span{font:13px monospace;border-left:1px solid #bbb;padding-left:14px;max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{justify-content:flex-end;top:20px;left:auto}footer{bottom:24px;justify-content:center}
+button,select,input{font:inherit;color:inherit;accent-color:var(--accent);cursor:pointer}
+button,select{border:1px solid #0002;background:#fffffff2;border-radius:9px;padding:10px 14px;pointer-events:auto}
+button:hover{border-color:#777}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f49460}
+button[aria-pressed=true],#turn{color:white;background:#242526}
+#turn[aria-pressed=true]{background:var(--accent)}
+aside{background:#fafaf8;padding:28px 22px;overflow:auto;border-left:1px solid #0001}
+h1{font-size:19px;margin:0 0 20px;display:flex;align-items:center;justify-content:space-between}
+small,#size{font:12px ui-monospace,monospace;color:#636461}
+section{border-top:1px solid #dddeda;padding:18px 0;display:grid;gap:14px}label,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+input[type=range]{width:100%;margin:0}input[type=color]{width:38px;height:30px;border:0;padding:0}
+#part{width:100%}#size{line-height:1.6}#color:disabled{opacity:.4}
+.row button{flex:1;font-size:13px;padding:9px 4px}
+#help{font-size:12px;color:#686966;line-height:1.7;margin:0}
+output{position:absolute;left:50%;top:44%;transform:translateX(-50%);background:white;padding:14px;border-radius:9px}
+#dim{position:absolute;left:50%;bottom:85px;transform:translateX(-50%);padding:7px 12px;background:#242526;color:#fff;border-radius:7px;white-space:nowrap;font:12px monospace}
+@media(max-width:740px){body{grid-template-columns:1fr;grid-template-rows:60dvh 40dvh}aside{border-top:1px solid #ccc;padding:14px 18px}h1{font-size:16px;margin-bottom:10px}section{padding:12px 0;gap:10px}
+header{top:20px;left:18px}header span{display:none}.tools{top:12px;right:12px}footer{bottom:12px;gap:6px;left:8px;right:8px}button{font-size:12px;padding:11px 7px}footer{flex-wrap:wrap}#dim{bottom:60px}}
+body.expanded{display:block}body.expanded main{width:100vw;height:100dvh}body.expanded aside{display:none}
 </style>
-<canvas aria-label="可旋转和缩放的三维模型"></canvas>
-<header><b>YF 3D</b><span>__NAME__</span></header>
+<main>
+<canvas aria-label="拖动旋转，滚轮或双指缩放"></canvas>
+<header><b></b><strong>YF 3D</strong><span>__NAME__</span></header>
+<div class="tools"><button id="save">导出高清图</button><button id="full">全屏</button></div>
 <output>正在加载模型…</output>
-<footer><span>拖动旋转 · 滚轮或双指缩放</span><div><button id="turn" aria-pressed="false">自动旋转</button><button id="reset">复位</button></div></footer>
+<div hidden id="dim"></div>
+<footer><button id="turn" aria-pressed="false">自动旋转</button><button id="play" aria-pressed="false">播放拆装</button><button id="drive" aria-pressed="false" hidden>机械联动</button><button id="reset">复位</button></footer>
+</main>
+<aside>
+<h1>模型检查 <small id="count"></small></h1>
+<section><label for="part">选择零件 <small id="material"></small></label>
+<select id="part"><option value="-1">全部零件</option></select>
+<div id="size"></div>
+<label>零件配色<input type="color" id="color" value="#eb4825" disabled></label>
+<label for="opacity">不透明度 <small id="percent">100%</small></label>
+<input id="opacity" type="range" min="5" max="100" value="100">
+</section>
+<section>
+<label for="spread">爆炸视图 <small id="amount">0%</small></label>
+<input id="spread" type="range" min="0" max="100" value="0">
+<div class="row"><button id="measure" aria-pressed="false">尺寸标注</button><button id="cut" aria-pressed="false">剖切</button></div>
+<div id="slice" hidden><label>剖切方向<select id="axis"><option>X</option><option>Y</option><option>Z</option></select></label>
+<input aria-label="剖切位置" id="plane" type="range" min="1" max="99" value="50"></div>
+</section>
+<section><label>环境光<select id="environment"><option>柔光棚</option><option>冷白光</option><option>暖光</option></select></label>
+<label for="strength">光照强度 <small id="power">100%</small></label>
+<input type="range" min="15" max="220" value="100" id="strength">
+<p id="help">点击模型选择零件，拖动旋转，滚轮或双指缩放。尺寸为原始轴对齐包围盒，单位为毫米。</p></section>
+</aside>
 <script type="application/octet-stream" id="model">__MODEL__</script>
+<script type="application/json" id="rig">__RIG__</script>
 <script>__JS__</script>
 <!-- __LICENSE__ -->
 </html>

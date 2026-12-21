@@ -1,0 +1,11 @@
+# 微距焦点从近处的金属球移至远处的蓝瓷球，再移回前景
+smooth(35)
+near = sphere(0.036,segs=64,rings=40,at=(-0.068,-0.065,0.036)) | mat("brass",roughness=0.24)
+middle = sphere(0.044,segs=64,rings=40,at=(0,0.012,0.044)) | mat("ceramic",color=(0.91,0.69,0.43))
+far = sphere(0.055,segs=64,rings=40,at=(0.084,0.105,0.055)) | mat("ceramic",color=(0.05,0.55,0.65))
+phase = (1-cos(360*frame/frames*pi/180))*0.5
+camera((0.18,-0.43,0.19),(0,0.01,0.043),fov=25,aperture=0.028,focus=lerp(0.465,0.565,ease(phase)))
+light("area",at=(-0.3,-0.26,0.6),look=(0,0,0),size=0.38,power=17)
+light("area",at=(0.3,0.4,0.44),look=(0,0,0),size=0.24,power=14)
+ground(color=(0.11,0.14,0.18),roughness=0.78)
+render(size=(960,540),spp=32)

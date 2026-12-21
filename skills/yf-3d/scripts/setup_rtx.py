@@ -31,12 +31,18 @@ FILES.extend((f"https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/{name}", sh
 CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "yf-3d" / "runtime.txt"
 
 
-def install(root):
+VIDEO = "ffmpeg-9.1-essentials_build"
+VIDEO_CONFIG = CONFIG.with_name("video.txt")
+VIDEO_FILES = [(f"https://github.com/GyanD/codexffmpeg/releases/download/9.1/{VIDEO}.zip",
+                "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd")]
+
+
+def install(root, video=False):
     if os.name != "nt":
         raise SystemExit("自动安装仅支持 Windows x64")
     root = root.resolve()
     root.mkdir(parents=True, exist_ok=True)
-    for url, digest in FILES:
+    for url, digest in (VIDEO_FILES if video else FILES):
         name = url.split("/")[-1]
         if name.endswith('.hdr') and (root/name).is_file() and hashlib.sha256((root/name).read_bytes()).hexdigest() == digest:
             continue
@@ -58,12 +64,15 @@ def install(root):
                         raise SystemExit(f"已有文件不同，请使用新目录 {f.name}")
             else:
                 package.rename(target)
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(str(root), encoding="utf8")
+    config = VIDEO_CONFIG if video else CONFIG
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(str(root), encoding="utf8")
     print("运行目录", root)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
-    install(parser.parse_args().directory)
+    parser.add_argument("--video-only",action="store_true",help="仅安装 FFmpeg 与 ffprobe")
+    args=parser.parse_args()
+    install(args.directory,args.video_only)

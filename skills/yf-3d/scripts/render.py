@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 
+from video import movie, load_rig, SHOTS
 from setup_rtx import CONFIG, CUDA, RTX
 from studio import stage, read_glb, STUDIOS, MATERIALS
 
@@ -36,12 +37,13 @@ def bob(source, folder, *flags):
     return report
 
 
-def web(path, glb, label):
+def web(path, glb, label,rig):
     template = (ASSETS / "viewer.html").read_text("utf8")
     js = (ASSETS / "viewer.min.js").read_text("utf8")
     license_text = (ASSETS / "THREE-LICENSE.txt").read_text("utf8")
     data = base64.b64encode(glb.read_bytes()).decode("ascii")
     page = template.replace("__MODEL__", data).replace("__JS__", js).replace("__LICENSE__", license_text)
+    page=page.replace("__RIG__",json.dumps(rig).replace("<",r"\u003c"))
     path.write_text(page.replace("__NAME__", html.escape(label)), encoding="utf8")
 
 
@@ -204,7 +206,33 @@ def main():
     parser.add_argument("--views",type=int,default=1,help="等角度环拍 1–8 个视角")
     parser.add_argument("--proof",action="store_true",help="小样测光后渲染，需要 Pillow")
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
+    parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
+    parser.add_argument("--shot",choices=SHOTS,help="视频镜头，默认 orbit")
+    parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，默认 1920 1080")
+    parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
+    parser.add_argument("--fps",type=int,choices=(30,60))
+    parser.add_argument("--encoder",choices=("auto","h264_nvenc","libx264"))
+    parser.add_argument("--resume",type=Path,help="可复用的独立帧缓存目录")
+    parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
+    parser.add_argument("--video-spp",type=int,help="Bob 原生时间轴每像素采样数，默认 4")
     args=parser.parse_args()
+    if args.video_spp is not None and (not args.mp4 or args.shot!="timeline" or not 1<=args.video_spp<=1024):
+        parser.error("--video-spp 需要 --mp4 --shot timeline，范围 1–1024")
+    args.video_spp=args.video_spp or 4
+    if not args.mp4 and any(v is not None for v in (args.fps,args.seconds,args.shot,args.encoder,args.video_size,args.resume)):
+        parser.error("视频参数需要 --mp4")
+    args.video_size=args.video_size or [1920,1080]
+    args.seconds=4 if args.seconds is None else args.seconds
+    args.fps=args.fps or 30
+    args.shot=args.shot or "orbit"
+    args.encoder=args.encoder or "auto"
+    if not 0.2<=args.seconds<=60 or any(v%2 or not 128<=v<=3840 for v in args.video_size):
+        parser.error("时长应为 0.2–60 秒，宽高均需为 128–3840 范围内的偶数")
+    need_web=args.web or (args.mp4 and args.shot!="timeline")
+    if args.rig and not need_web:
+        parser.error("--rig 需要 --web 或 WebGL 视频")
+    if args.resume and args.resume.resolve().is_relative_to(args.output.resolve()):
+        parser.error("帧缓存必须放在输出目录之外")
     start=time.perf_counter()
     if not args.rtx and (args.hdr or args.no_floor or args.studio or args.angle is not None
                          or args.views!=1 or args.reuse or args.proof or args.exposure is not None):
@@ -221,7 +249,7 @@ def main():
         parser.error("宽高范围 32–8192，采样范围 4–4096，曝光范围 (0,100]")
     if args.rtx and not CONFIG.is_file():
         parser.error("请先运行 setup_rtx.py")
-    if args.web and not (ASSETS/"viewer.min.js").is_file():
+    if need_web and not (ASSETS/"viewer.min.js").is_file():
         parser.error("请使用发布包，或在源码根目录运行 npm ci 和 npm run build")
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -234,9 +262,20 @@ def main():
         glb=work/"model.glb"
         report=build(args,work,source)
         report["build_s"]=round(time.perf_counter()-start,4)
+        report.pop("video",None)
+        rig=load_rig(args.rig,report["parts"])
+        if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
+            parser.error("联动视频需要 --rig 指定 turns")
         files=[glb,*photos(args,work,report)]
+        if need_web:
+            web(work/"viewer.html",glb,args.source.stem,rig)
+        if args.rig:
+            (work/"rig.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf8")
+            files.append(work/"rig.json")
+        if args.mp4:
+            report["video"]=movie(args,work,source,bob)
+            files.append(work/"motion.mp4")
         if args.web:
-            web(work/"viewer.html",glb,args.source.stem)
             files.append(work/"viewer.html")
         if args.gif:
             gif=work/"motion.gif"
