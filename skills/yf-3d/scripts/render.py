@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 from planner import plan_input, compile_plan, check_parts, recolor
-from review import review
+from review import review,score
 from video import movie, load_rig, SHOTS
 from setup_rtx import CONFIG, CUDA, RTX
 from studio import stage, read_glb, STUDIOS, MATERIALS
@@ -115,6 +115,10 @@ def build(args,work,source,plan):
                 or hashlib.sha256(original).hexdigest()!=report.get("source_sha256")
                 or hashlib.sha256((old/"model.glb").read_bytes()).hexdigest()!=report.get("model_sha256")):
             raise SystemExit("外部资源、源脚本或模型校验不符，请去掉 --reuse 重新构建")
+        if report.get("pbr") and (args.pbr or original!=source):
+            raise SystemExit("换贴图或改色时请从原计划重建")
+        for key in ("assembly","candidates","winner"):
+            report.pop(key,None)
         if original==source:
             shutil.copyfile(old/"model.glb",glb)
         elif plan and args.edit and (old/"plan.json").is_file():
@@ -161,6 +165,30 @@ def photos(args,work,report):
     if args.views>1:
         start=preset["yaw"] if args.angle is None else args.angle
         angles=[start+360*i/args.views for i in range(args.views)]
+    if args.candidates:
+        pool=[args.studio]+[k for k in STUDIOS if k!=args.studio]
+        trials=[]
+        for j,studio in enumerate(pool[:args.candidates]):
+            args.studio=studio
+            level=args.exposure or STUDIOS[studio]["exposure"]
+            angle=args.angle if args.angle is not None else STUDIOS[studio]["yaw"]
+            trial=work/f"candidate-{j+1:02}.png"
+            size=[max(1,round(n*400/max(args.size))) for n in args.size]
+            render_rtx(args,parts,work,trial,angle,size,16,level)
+            stats,_=review(work/"model.glb",trial,args.focus_part)
+            trials.append(dict(studio=studio,angle=angle,file=trial.name,score=score(stats),**stats))
+        report["candidates"]=trials
+        good=[t for t in trials if t["score"] is not None]
+        if not good:
+            raise SystemExit("候选均未通过 "+json.dumps(trials))
+        best=max(good,key=lambda t:t["score"])
+        report["winner"]=best["file"]
+        args.studio=best["studio"]
+        preset=STUDIOS[args.studio]
+        angles=[best["angle"]]
+        exposure=args.exposure or preset["exposure"]
+        for t in trials:
+            yield work/t["file"]
     def shot(i):
         png=work/("render.png" if not i else f"view-{i+1:02}.png")
         angle=angles[i]
@@ -174,7 +202,7 @@ def photos(args,work,report):
             for attempt in range(1,4):
                 trial=work/f"proof-{i+1:02}-{attempt}.png"
                 render_rtx(args,parts,work,trial,angle,size,16,level,position)
-                stats,corrected=review(work/"model.glb",trial)
+                stats,corrected=review(work/"model.glb",trial,args.focus_part)
                 attempts.append(dict(view=i+1,file=trial.name,angle=angle,exposure=level,position=position,**stats))
                 issues=stats["issues"]
                 if not issues:
@@ -196,7 +224,7 @@ def photos(args,work,report):
             info=dict(engine="Bob",spp=args.spp)
         entry=dict(file=png.name,**info,**inspect_image(png,args.size))
         if args.proof:
-            entry["subject"],_=review(work/"model.glb",png)
+            entry["subject"],_=review(work/"model.glb",png,args.focus_part)
             if entry["subject"]["issues"]:
                 raise SystemExit("成片复检未通过 "+json.dumps(entry))
         return entry,info,attempts
@@ -219,6 +247,11 @@ def main():
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt 或零件计划 .json")
     parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
+    parser.add_argument("--pbr",type=Path,help="GLB/RTX 的逐零件纹理清单")
+    parser.add_argument("--assembly",choices=["report","strict"],help="静态网格装配检查")
+    parser.add_argument("--tolerance",type=float,default=0.05,help="装配间隙阈值，毫米")
+    parser.add_argument("--candidates",type=int,choices=range(4,9),help="自动选择 4–8 组灯光与机位之一")
+    parser.add_argument("--focus-part",help="估计关键零件可见比例")
     parser.add_argument("--rtx",action="store_true",help="使用 NVIDIA 路径追踪和 OptiX")
     parser.add_argument("--hdr",type=Path,help="自选 HDR 环境光，配合 --rtx")
     parser.add_argument("--exposure",type=float,default=None,help="RTX 曝光倍数")
@@ -242,6 +275,14 @@ def main():
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="Bob 原生时间轴每像素采样数，默认 4")
     args=parser.parse_args()
+    if not 0<=args.tolerance<=1 or (not args.assembly and args.tolerance!=0.05):
+        parser.error("请配合 --assembly 使用 0 至 1 毫米的阈值")
+    if args.pbr and not args.rtx:
+        parser.error("--pbr 需要 RTX。Bob 原生渲染不读取 GLB 贴图")
+    if args.candidates and args.views!=1:
+        parser.error("择优输出单张，不能同时指定多视角输出")
+    if args.candidates or args.focus_part:
+        args.proof=True
     if args.video_spp is not None and (not args.mp4 or args.shot!="timeline" or not 1<=args.video_spp<=1024):
         parser.error("--video-spp 需要 --mp4 --shot timeline，范围 1–1024")
     args.video_spp=args.video_spp or 4
@@ -305,6 +346,18 @@ def main():
             check_parts(bounds,report)
             report.update(edits=changes,repairs=repairs)
             (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
+        if args.assembly:
+            from assembly import solids, inspect
+            parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
+            report["assembly"]=inspect(solids(glb),parents,args.tolerance)
+            if report["assembly"]["issues"] and args.assembly=="strict":
+                raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
+        if args.pbr:
+            from pbr import apply_maps
+            report["pbr"]=apply_maps(glb,args.pbr)
+            report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
+        if args.focus_part and args.focus_part not in report["parts"]:
+            parser.error("指定零件不存在")
         report["build_s"]=round(time.perf_counter()-start,4)
         report.pop("video",None)
         rig=load_rig(args.rig,report["parts"])

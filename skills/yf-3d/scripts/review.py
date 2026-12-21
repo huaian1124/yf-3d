@@ -20,7 +20,22 @@ def values(scene, data, index):
     return fmt.iter_unpack(memoryview(data)[offset : offset + length])
 
 
-def project(model, camera, size):
+def raster(zbuf, points, depth, ids, size):
+    # 每三个像素采样一次，使用逆深度插值。极小零件需要人工复查。
+    (x, y), (u, v), (m, n) = [(points[i][0] / 3, points[i][1] / 3) for i in ids]
+    det = (v - n) * (x - m) + (m - u) * (y - n)
+    if abs(det) < 1e-10:
+        return
+    a, b, c = [1 / depth[i] for i in ids]
+    for j in range(max(0, int(min(y, v, n))), min(size[1] // 3, int(max(y, v, n)) + 1)):
+        for i in range(max(0, int(min(x, u, m))), min(size[0] // 3, int(max(x, u, m)) + 1)):
+            l = ((v - n) * (i + 0.5 - m) + (m - u) * (j + 0.5 - n)) / det
+            r = ((n - y) * (i + 0.5 - m) + (x - m) * (j + 0.5 - n)) / det
+            if min(l, r, 1 - l - r) >= -1e-8:
+                zbuf[i, j] = max(zbuf.get((i, j), 0), l * a + r * b + (1 - l - r) * c)
+
+
+def project(model, camera, size, focus=None):
     from PIL import Image, ImageDraw
 
     scene, data = read_glb(model)
@@ -38,6 +53,7 @@ def project(model, camera, size):
     low = [math.inf] * 3
     high = [-math.inf] * 3
     vertices = []
+    selected, others = {}, {}
     for node in scene["nodes"]:
         if "mesh" not in node:
             continue
@@ -45,6 +61,7 @@ def project(model, camera, size):
             raise SystemExit("投影审图仅支持 Bob 已烘焙变换的网格")
         for prim in scene["meshes"][node["mesh"]]["primitives"]:
             pixels = []
+            depths = []
             for point in values(scene, data, prim["attributes"]["POSITION"]):
                 a, b, c = (sum(q * t for q, t in zip(point, axis)) for axis in (right, up, back))
                 vertices.append((a, b, c))
@@ -54,6 +71,7 @@ def project(model, camera, size):
                 depth = ez - c
                 if depth <= camera["znear"]:
                     return Image.new("L", (W, H)), {"issues": ["near_plane"]}, None
+                depths.append(depth)
                 u = (a - ex) / (depth * h)
                 vpos = (b - ey) / (depth * v)
                 pixels.append(((1 + u) * W / 2, (1 - vpos) * H / 2))
@@ -63,6 +81,10 @@ def project(model, camera, size):
                 else iter(range(len(pixels)))
             )
             for i, j, k in zip(indices, indices, indices):
+                if focus:
+                    raster(
+                        selected if node.get("name") == focus else others, pixels, depths, (i, j, k), size
+                    )
                 draw.polygon((pixels[i], pixels[j], pixels[k]), fill=255)
     # 保持镜头朝向，计算所有顶点能装入画幅 80% 区域的最近机位。
     a, b = ((low[i] + high[i]) / 2 for i in (0, 1))
@@ -80,14 +102,50 @@ def project(model, camera, size):
         issues.append("edge")
     if fill < 0.55:
         issues.append("small")
-    return (
-        mask,
-        {"issues": issues, "box": box, "margin": round(margin, 4), "fill": round(fill, 4)},
-        position,
+    stats = {"issues": issues, "box": box, "margin": round(margin, 4), "fill": round(fill, 4)}
+    if focus:
+        visible = sum(z >= others.get(pt, 0) - 1e-7 for pt, z in selected.items())
+        stats.update(focus=focus, visible=round(visible / max(1, len(selected)), 4), samples=len(selected))
+    return mask, stats, position
+
+
+def detail(image, mask, stats):
+    from PIL import ImageFilter, ImageChops, ImageStat
+
+    gray = image.convert("L")
+    border = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(3)))
+    contrast = ImageChops.subtract(
+        gray.filter(ImageFilter.MaxFilter(7)), gray.filter(ImageFilter.MinFilter(7))
+    )
+    hist = contrast.histogram(border)
+    weak = sum(hist[:14]) / max(1, sum(hist))
+    texture = ImageStat.Stat(
+        ImageChops.difference(gray, gray.filter(ImageFilter.GaussianBlur(1))), mask
+    ).mean[0]
+    stats.update(weak_outline=round(weak, 4), detail=round(texture, 3), advisories=[])
+    if weak > 0.36:
+        stats["advisories"].append("weak_outline")
+    if texture < 0.45:
+        stats["advisories"].append("low_detail")
+    if stats.get("visible", 1) < 0.55:
+        stats["advisories"].append("occluded")
+
+
+def score(stats):
+    if stats["issues"] or stats.get("visible", 1) < 0.55:
+        return None
+    return round(
+        100
+        - 40 * stats["weak_outline"]
+        - 20 * abs(stats["fill"] - 0.78)
+        - 15 * (stats["white"] + stats["black"])
+        - 20 * (1 - stats.get("visible", 1))
+        - 5 * max(0, 1 - stats["detail"]),
+        3,
     )
 
 
-def review(model, png):
+def review(model, png, focus=None):
     from PIL import Image
 
     stage, _ = read_glb(png.with_suffix(".glb"))
@@ -97,8 +155,9 @@ def review(model, png):
     camera = {**node, **stage["cameras"][0]["perspective"]}
     with Image.open(png) as image:
         image.thumbnail((480, 480))
-        mask, stats, position = project(model, camera, image.size)
+        mask, stats, position = project(model, camera, image.size, focus)
         if mask.getbbox():
+            detail(image, mask, stats)
             hist = image.convert("L").histogram(mask)
             total = sum(hist)
             mean = sum(i * n for i, n in enumerate(hist)) / total

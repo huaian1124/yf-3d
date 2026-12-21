@@ -3,9 +3,9 @@ name: yf-3d
 description: 从中文需求或参数化装配计划自动生成 Bob 模型，支持主体审图、纠错及增量修改，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4 或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
 ---
 
-# YF 3D 2.0.0
+# YF 3D 2.1.0
 
-使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.1 验收。下文命令相对技能根目录，路径有空格时加引号。
+使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.2 验收。下文命令相对技能根目录，路径有空格时加引号。
 
 ## 从需求开始
 
@@ -15,6 +15,10 @@ description: 从中文需求或参数化装配计划自动生成 Bob 模型，�
 - 增量改色示例为 `py -3 -X utf8 scripts/render.py first/plan.json second --edit body.material=#146057 --rtx --reuse first`。尺寸、倒角或偏移改变后去掉 --reuse，由父子关系重新求位。每次使用新输出目录。
 - 计划输出附 plan.json、source.pipe、report.json。RTX 模式自动对所有机位执行小样审图，依赖 Pillow。原始 .pipe 加 --rtx --proof 可启用同样流程。CPU 模式只做几何和基础图像检查。
 - 查看报告和最终实际图像，核对主体与需求、零件关系、色彩、材质、背景和可见性。自动规则能测量投影、裁切与曝光，不能判断产品是否符合语义。保留问题证据，仅在安全范围内修正，连续三次不通过时停下并说明原因。
+
+## 材质、装配与择优
+
+按需读 [参数和边界](references/quality.md)。精细装配用 --assembly report，确认禁止任何跨件交叠才使用 strict。检查 assembly.issues 的零件名、间距和交集体积，不擅自删除交叠。贴图用 --rtx --pbr 清单。需要比较不同布光时用 --rtx --candidates 4，可指定 --focus-part 关键零件。检查 winner 及其余小样，弱轮廓、透明和遮挡需目检。
 
 ## 制作与验收
 

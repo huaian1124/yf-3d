@@ -2,7 +2,23 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v2.0.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.0.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载模型、审图记录和视频](https://github.com/huaian1124/yf-3d/releases/download/v2.0.0/yf-3d-gallery-v2.0.0.zip)
+[下载 v2.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.1.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 2.1 贴图、模型和候选小样](https://github.com/huaian1124/yf-3d/releases/download/v2.1.0/yf-3d-gallery-v2.1.0.zip)
+
+## 实拍 PBR 材质、网格检测和多候选择优
+
+| 实拍木纹音箱 | 透明瓶身 · 暗棚 |
+| --- | --- |
+| ![音箱](docs/wood.png) | ![玻璃瓶](docs/glass.png) |
+
+用 [Poly Haven Wood Table 001](https://polyhaven.com/a/wood_table_001) 的颜色、法线和 ARM 贴图渲染音箱。素材采用 [CC0](https://polyhaven.com/license)。从 2.1 样例包解压 gallery 文件夹到仓库根目录，配置好 RTX 后运行以下命令。Windows x64 本次验证使用 Python 3.14。
+
+~~~powershell
+py -3 -m pip install numpy Pillow manifold3d==4.0.0
+py -3 -X utf8 skills/yf-3d/scripts/render.py examples/speaker.txt walnut --pbr gallery/wood.json --assembly strict --rtx --web --focus-part cap0 --candidates 4
+py -3 -X utf8 skills/yf-3d/scripts/render.py examples/glass.pipe glass --studio soft --candidates 4 --rtx --web
+~~~
+
+[参数与使用限制](skills/yf-3d/references/quality.md) · [2.1 验收数据](docs/quality.md) · [上一版中文计划示例包](https://github.com/huaian1124/yf-3d/releases/download/v2.0.0/yf-3d-gallery-v2.0.0.zip)
 
 ## 从一句话到可编辑模型
 
@@ -42,8 +58,8 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 
 ## 先试一遍
 
-1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.1](https://github.com/Bndrwe/bob/releases/tag/v1.0.1)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.0.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.1.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -103,11 +119,11 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 - 默认保留脚本镜头，无相机时按包围球自动取景。`--angle` 或多视角覆盖原镜头，输出 render.png 以及 view-02.png 等图片。最多 8 张。小图按可用显存并发，最多三个进程。大图、显存不足或无法查询时串行。
 - `--proof` 需要 Pillow。按相机投影生成主体掩膜，逐机位检查边缘、占比和曝光，最多三轮小样。成片再检查一次，仍有问题时停止交付。它不能判断构图是否美观。RTX 模式还校验有效采样数、HDR 加载记录和 OptiX GPU 计时。失败会退出，不自动切换 CPU。
 - `--reuse` 只用于自己信任的本版交付目录。脚本与 GLB 的 SHA-256 必须匹配，含 load、import 或 HDR 引用的脚本需重新建模。升级 Bob 后也建议重新构建。校验值用于防止误用旧文件，不能验证作者身份。
-- [24 个材质预设](skills/yf-3d/assets/materials.json) 在脚本中写成 `part = box(1) | mat("yf/anodized")`。render.py 会把参数展开成标准 Bob 脚本，交付的 source.pipe 可直接用 Bob 打开。部分纹理仅在 Bob 渲染时可见。OBJ 和 STL 可通过 Bob 1.0.1 的 `load("mesh.obj")` 引入，外部文件请与源文件一同保留。CLI 不直接接受任意 GLB。
+- [24 个材质预设](skills/yf-3d/assets/materials.json) 在脚本中写成 `part = box(1) | mat("yf/anodized")`。render.py 会把参数展开成标准 Bob 脚本，交付的 source.pipe 可直接用 Bob 打开。部分纹理仅在 Bob 渲染时可见。OBJ 和 STL 可通过 Bob 1.0.2 的 `load("mesh.obj")` 引入，外部文件请与源文件一同保留。CLI 不直接接受任意 GLB。
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v2.0.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v2.1.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -119,11 +135,12 @@ GIF 和原生时间轴需要脚本使用 frame、frames 或 t 驱动运动。示
 
 ## 验证与开发
 
-在 Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1 和 Python 3.14 上验证。没有实测其他硬件平台。下列验收脚本另外需要 Pillow，在临时目录检查输出、中文路径、错误返回和防覆盖。
+在 Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.2 和 Python 3.14 上验证。没有实测其他硬件平台。下列验收脚本另外需要 Pillow，在临时目录检查输出、中文路径、错误返回和防覆盖。
 
 ~~~powershell
 npm ci --ignore-scripts
 py -3 -X utf8 tests/check_studio.py
+py -3 -X utf8 tests/check_quality.py
 py -3 -X utf8 tests/check_plans.py --rtx
 py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx

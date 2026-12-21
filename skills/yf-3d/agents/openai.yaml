@@ -1,4 +1,4 @@
 interface:
   display_name: "YF 3D"
-  short_description: "从中文需求规划 Bob 零件，逐机位审图纠错，交付模型和 60 FPS 视频"
+  short_description: "用 Bob 建模、检查装配、应用实拍 PBR 贴图并择优交付 60 FPS 展示"
   default_prompt: "使用 $yf-3d 制作橙色双单元桌面音箱，检查主体构图并交付可编辑计划与产品图。"
