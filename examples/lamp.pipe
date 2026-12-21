@@ -1,0 +1,12 @@
+# 黄铜支架蘑菇台灯
+smooth(35)
+foot = cyl(0.092,0.022,z0=0,segs=96) | bevel(rim,0.007,segs=6) | mat("yf/stone")
+socket = cyl(0.028,0.014,z0=0.022,segs=64) | bevel(top_rim,0.004,segs=5) | mat("yf/gold")
+post = cyl(0.009,0.195,z0=0.036,segs=48) | mat("brass",roughness=0.26)
+switch = sphere(0.009,at=(0.059,0,0.022)) | mat("yf/titanium")
+shade = revolve([(0,0.116),(0.025,0.113),(0.055,0.105),(0.085,0.092),(0.111,0.071),(0.13,0.046),(0.14,0.02),(0.142,0),(0.138,0),(0.136,0.02),(0.126,0.044),(0.107,0.069),(0.082,0.088),(0.051,0.102),(0.023,0.109),(0,0.112)],segs=112) | smooth() | move(0,0,0.232) | mat(color=(0.09,0.37,0.33),roughness=0.24)
+brim = torus(0.14,0.002,segs=112,rings=16,at=(0,0,0.232)) | mat("brass")
+diffuser = sphere(0.069,segs=72,rings=48) | scale(1,1,0.74) | move(0,0,0.222) | mat(color=(1,0.91,0.68),emissive=(1,0.56,0.18),emission=8)
+a = radians(27+360*frame/frames)
+camera((0.81*sin(a),-0.81*cos(a),0.518),(0,0,0.169),fov=29)
+render(size=(960,720),spp=32)

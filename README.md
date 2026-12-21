@@ -2,16 +2,20 @@
 
 把一份 [Bob](https://github.com/Bndrwe/bob) 脚本交付为可编辑模型、产品图、离线网页和转台动画。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v1.0.0](https://github.com/huaian1124/yf-3d/releases/tag/v1.0.0) · [相机脚本](examples/camera.pipe) · [离线预览和模型样例](https://github.com/huaian1124/yf-3d/releases/download/v1.0.0/YF-03-demo.zip)
+[下载 v1.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v1.1.0) · [六组脚本](examples) · [性能和验收数据](docs/validation.md) · [离线预览和模型样例](https://github.com/huaian1124/yf-3d/releases/download/v1.1.0/yf-3d-gallery-v1.1.0.zip)
 
-![橘色随身相机，使用 Vulkan RTX、OptiX 和 Poly Haven 摄影棚灯光渲染](docs/camera.png)
+| 电影棚 · 相机 | 日光棚 · 耳机 | 暗棚 · 台灯 |
+| --- | --- | --- |
+| [![相机](docs/camera.png)](examples/camera.pipe) | [![耳机](docs/earbuds.png)](examples/earbuds.pipe) | [![台灯](docs/lamp.png)](examples/lamp.pipe) |
+| 工业棚 · 齿轮 | 科技棚 · PCB | 柔光棚 · 香水瓶 |
+| [![齿轮](docs/gears.png)](examples/gears.pipe) | [![PCB](docs/pcb.png)](examples/pcb.pipe) | [![香水瓶](docs/perfume.png)](examples/perfume.pipe) |
 
-上图使用 1600 × 1200 分辨率，每像素 128 次采样。脚本生成 19 组零件。桌面仅用于渲染副本，导出的 GLB 不包含摄影棚地面。
+六张图均为 960 × 720，每像素 64 次采样。使用 Bob 1.0.1 建模，Vulkan RTX 渲染并用 OptiX 降噪。点击图片可查看脚本。交付模型不含临时摄影棚地面。
 
 ## 先试一遍
 
-1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v1.0.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.1](https://github.com/Bndrwe/bob/releases/tag/v1.0.1)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v1.1.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -37,19 +41,32 @@ py -3 -X utf8 skills/yf-3d/scripts/setup_rtx.py D:\Tools\yf-3d
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe studio --rtx --size 1600 1200 --spp 128 --web --gif
 ~~~
 
-安装脚本从官方来源下载并核对三个固定文件的 SHA-256。仓库未打包 NVIDIA 运行库或 HDR 原图。
+安装脚本从官方来源下载并核对十个固定文件的 SHA-256。仓库未打包 NVIDIA 运行库或 HDR 原图。
 
 - [vk_gltf_renderer v2026.12](https://github.com/nvpro-samples/vk_gltf_renderer/releases/tag/v2026.12) 负责 Vulkan 路径追踪。
 - [CUDA Runtime 12.9.79](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.9.1.json) 供 OptiX 降噪使用，只加入渲染子进程的 PATH。系统驱动和全局 PATH 保持原状。
-- [Poly Haven Studio Small 09](https://polyhaven.com/a/studio_small_09) 提供 1K 环境光，按 [CC0](https://polyhaven.com/license) 使用。
+- [Poly Haven](https://polyhaven.com/hdris/studio) 提供八张 1K 环境光，按 [CC0](https://polyhaven.com/license) 使用。文件名和 SHA-256 见 [安装脚本](skills/yf-3d/scripts/setup_rtx.py)。已有 1.0 安装可在原目录重新运行安装脚本补齐新环境。
 
 安装成功后，当前用户的 `%LOCALAPPDATA%\yf-3d\runtime.txt` 会记录运行目录。已有不同内容的安装文件会阻止合并。换设备或移动目录后需要重新配置。
 
-RTX 模式校验有效采样数、HDR 加载记录和 OptiX GPU 计时。失败会退出，不自动改用 CPU。可用 `--hdr studio.hdr` 换光照、`--exposure 1.3` 调亮度。脚本有相机时默认在模型下方放置地面。自带背景、需要悬浮或相机在下方时加 `--no-floor`。无相机时使用渲染器的自动取景。
+## 换棚、复用模型和多视角
+
+第一次建立模型后，若源脚本没有变，可以使用已验证的本地交付目录重新打光。下面第二行复用第一行的模型，从 25° 开始每隔 120° 拍一张。只需一张图时省略 --views。
+
+~~~powershell
+py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board --rtx --studio tech --proof --web
+py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rtx --reuse board --angle 25 --views 3 --studio soft
+~~~
+
+- [摄影棚参数](skills/yf-3d/assets/studios.json) 包含 white、dark、soft、tech、industrial、daylight、cinema 和 paper。默认 industrial。用 `--hdr studio.hdr` 覆盖环境，`--exposure 1.3` 指定曝光。已有地面或低机位可加 `--no-floor`。
+- 默认保留脚本镜头，无相机时按包围球自动取景。`--angle` 或多视角覆盖原镜头，输出 render.png 以及 view-02.png 等图片。最多 8 张。小图按可用显存并发，最多三个进程。大图、显存不足或无法查询时串行。
+- `--proof` 需要 Pillow，先给第一机位生成最长边约 400 像素的试片，以亮度统计检查极端过曝和欠曝，最多尝试三轮。它不能判断构图是否美观。RTX 模式还校验有效采样数、HDR 加载记录和 OptiX GPU 计时。失败会退出，不自动切换 CPU。
+- `--reuse` 只用于自己信任的本版交付目录。脚本与 GLB 的 SHA-256 必须匹配，含 load、import 或 HDR 引用的脚本需重新建模。升级 Bob 后也建议重新构建。校验值用于防止误用旧文件，不能验证作者身份。
+- [23 个材质预设](skills/yf-3d/assets/materials.json) 在脚本中写成 `part = box(1) | mat("yf/anodized")`。render.py 会把参数展开成标准 Bob 脚本，交付的 source.pipe 可直接用 Bob 打开。部分纹理仅在 Bob 渲染时可见。OBJ 和 STL 可通过 Bob 1.0.1 的 `load("mesh.obj")` 引入，外部文件请与源文件一同保留。CLI 不直接接受任意 GLB。
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v1.0.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v1.1.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -61,13 +78,15 @@ RTX 模式校验有效采样数、HDR 加载记录和 OptiX GPU 计时。失败�
 
 ## 验证与开发
 
-在 Windows 11、RTX 4060 Laptop 8 GB、Bob 0.1.9 和 Python 3.14 上验证。没有实测其他硬件平台。下列验收脚本另外需要 Pillow，在临时目录检查输出、中文路径、错误返回和防覆盖。
+在 Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1 和 Python 3.14 上验证。没有实测其他硬件平台。下列验收脚本另外需要 Pillow，在临时目录检查输出、中文路径、错误返回和防覆盖。
 
 ~~~powershell
+npm ci --ignore-scripts
+py -3 -X utf8 tests/check_studio.py
 py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx
 ~~~
 
-只有修改网页代码时才需要 Node.js。运行 `npm ci --ignore-scripts` 和 `npm run build` 即可从 viewer.js 重新打包。Three.js 许可随包与生成网页保留，见 [THREE-LICENSE.txt](skills/yf-3d/assets/THREE-LICENSE.txt)。
+修改网页或运行 Khronos 校验时需要 Node.js。运行 `npm ci --ignore-scripts` 和 `npm run build` 即可从 viewer.js 重新打包。Three.js 许可随包与生成网页保留，见 [THREE-LICENSE.txt](skills/yf-3d/assets/THREE-LICENSE.txt)。
 
 本项目原创代码与示例采用 [MIT 许可](LICENSE)。第三方工具和素材分别遵循各自许可。

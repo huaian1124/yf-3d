@@ -1,23 +1,29 @@
 ---
 name: yf-3d
-description: 用 Bob 脚本建模并交付可编辑的产品可视化，支持 Windows NVIDIA RTX 棚拍渲染、Poly Haven 环境光、Three.js 离线交互模型和 Bob GIF 转台动画。适用于产品图、工业零件展示、模型检查和 3D 网页交付。已有 .pipe 时复用。
+description: 用 Bob 制作产品模型，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
 ---
 
-# YF 3D
+# YF 3D 1.1
 
-用 Bob 生成几何。先读已安装的 bob 技能（如有）并运行 `bob version` 和 `bob spec`。下文路径相对本技能目录，示例使用 Windows PowerShell。已有独立 GLB 无需重建几何，可直接用已安装的 vk_gltf_renderer 查看。脚本入口接收 .pipe。
+使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.1 验收。下文命令相对技能根目录，路径有空格时加引号。
 
-1. 在工程目录编写 UTF-8 脚本。以米为单位，Z 向上。对准产品中心设置相机，脚本和交付使用同一宽高比。需要转台时让相机方位随 `360*frame/frames` 改变，避免重复末帧。贴图相对源文件放置，交付时另附引用的文件。
-2. 在源文件目录运行 `bob eval --json product.pipe`。检查每个实体的 watertight、体积、孔数、组件数、包围盒与接触关系，处理 warnings。多颗按键可以是多个组件。预览用 `bob eval --preview --render draft.png product.pipe`。检查裁切、阴影、反光和文字方向。
-3. 根据实际需求选参数，在全新输出目录运行。最小命令为 `py -3 -X utf8 scripts/render.py product.pipe delivery`。脚本调用 Bob 导出整场景 GLB 和 PNG，保留脚本与报告。
+1. 复用已有 .pipe。以米为单位，Z 向上。已有 OBJ、STL 可在源目录写 `part = load("mesh.obj")`。已有独立 GLB 可用 vk_gltf_renderer 查看，不支持把任意 GLB 当作 .pipe 输入。
+2. 使用原生 Bob 材质，或写 `mat("yf/gold")`。可选名称和实际参数在 [材质库](assets/materials.json)。后者由 render.py 展开，单独运行 Bob 时要用交付目录内展开后的 source.pipe。外部贴图、导入网格需另附，保留相对路径。
+3. 小图试渲染，例如 `py -3 -X utf8 scripts/render.py product.pipe draft --size 480 360 --spp 8`。读 report.json 并看实图。检查封闭性、体积、孔数、组件数、包围盒、接触关系与 warnings。Bob 简版 JSON 可能省略默认值 components=1 和 genus=0。封闭检查不能排除穿插或验证制造公差。错误回到对应脚本或灯光，携带证据修正，连续三次不通过时说明限制。
+4. RTX 静帧示例为 `py -3 -X utf8 scripts/render.py product.pipe final --rtx --studio industrial --proof --size 1600 1200 --spp 128 --web`。每次使用新输出目录。可复用同源自包含模型，加 `--reuse draft`。只复用可信的本项目交付目录，改动脚本、升级引擎或引用外部资源时重新建模。
+5. 交付前检查最终图、模型与报告。多视角要核实画面确实不同。网页打开后实测旋转和复位，GIF 检查帧变化与首尾衔接。GLB 可能损失程序纹理、面积光和镜头特效，网页独立布光。只记录验收通过的场景与参数。
 
-| 需求 | 增加的参数 |
+## 棚拍选择
+
+[八套摄影棚](assets/studios.json) 包括 white 白棚、dark 暗棚、soft 柔光、tech 科技、industrial 工业、daylight 日光、cinema 电影和 paper 论文浅底。已有相机时默认沿用其构图，尽量匹配脚本宽高比。
+
+| 需求 | 参数 |
 | --- | --- |
-| RTX 产品静帧 | `--rtx --size 1600 1200 --spp 128`。依赖已配置的 NVIDIA 渲染器与 CUDA，检查报告中的 optix_gpu_ms |
-| 自选棚拍 | `--rtx --hdr studio.hdr --exposure 1.3`。自带地面、透明物或室内场景可加 `--no-floor` |
-| 旋转查看结构 | `--web`，浏览器直接打开 viewer.html。使用 Three.js 独立布光 |
-| 脚本动画预览 | `--gif`，Bob 渲染 24 帧 400×300。先确认脚本具有时间变化 |
+| 自动取景 | 无相机时自动启用，也可 `--angle 30` 覆盖镜头。角度单位为度 |
+| 多视角 | `--views 3 --angle 25` 从 25° 起环拍，最多 8 张。低显存或大图自动串行 |
+| 换光 | `--hdr studio.hdr --exposure 1.3`。已建地面、透明物、低机位可加 `--no-floor` |
+| 小样测光 | `--proof` 需要 Pillow。先检查第一机位，最多三轮，重点检查反光、暗部和裁切 |
+| 离线展示 | `--web` 生成单文件 viewer.html，需 WebGL 2 |
+| 时间轴预览 | `--gif` 由 Bob 渲染 400×300、24 帧。脚本需要 frame 或 t 驱动，例如 `a = radians(360*frame/frames)` |
 
-4. 检查最终 PNG、GLB 和 report.json。网页实际打开并拖动，GIF 核对帧变化与循环衔接。GLB 材质和灯光可能有损转换，按各自交付物验收。几何检查不能代替工程公差与安全验证。
-
-缺 Bob 时按 [上游安装说明](https://github.com/Bndrwe/bob) 配置。RTX 配置文件位于 `%LOCALAPPDATA%\yf-3d\runtime.txt`。需要安装时使用 `py -3 -X utf8 scripts/setup_rtx.py D:\Tools\yf-3d`，下载 NVIDIA 官方渲染器、CUDA 12 运行库和一张 Poly Haven HDR。遵守环境授权和第三方许可。RTX 模式失败时说明原因，不把 CPU 输出标为 GPU 渲染。
+用户配置在 `%LOCALAPPDATA%\yf-3d\runtime.txt`。经授权可用 `py -3 -X utf8 scripts/setup_rtx.py D:\Tools\yf-3d` 安装渲染器、CUDA 12 运行库与八张 Poly Haven HDR。基础模式仅需 Python 和 [Bob](https://github.com/Bndrwe/bob)。RTX 输出需报告有效 optix_gpu_ms。失败时说明原因，不把 CPU 结果标成 RTX。

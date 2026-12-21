@@ -1,0 +1,106 @@
+{
+  "industrial": {
+    "hdr": "studio_small_09_1k.hdr",
+    "rotation": 90,
+    "exposure": 1.65,
+    "floor": [
+      0.19,
+      0.23,
+      0.29
+    ],
+    "yaw": 28,
+    "pitch": 21,
+    "fov": 34
+  },
+  "white": {
+    "hdr": "studio_small_03_1k.hdr",
+    "rotation": 45,
+    "exposure": 0.72,
+    "floor": [
+      0.95,
+      0.95,
+      0.95
+    ],
+    "yaw": 24,
+    "pitch": 17,
+    "fov": 32
+  },
+  "dark": {
+    "hdr": "studio_small_08_1k.hdr",
+    "rotation": 125,
+    "exposure": 1.25,
+    "floor": [
+      0.012,
+      0.014,
+      0.021
+    ],
+    "yaw": 36,
+    "pitch": 12,
+    "fov": 31
+  },
+  "soft": {
+    "hdr": "photo_studio_01_1k.hdr",
+    "rotation": 15,
+    "exposure": 1.5,
+    "floor": [
+      0.67,
+      0.57,
+      0.48
+    ],
+    "yaw": -23,
+    "pitch": 23,
+    "fov": 35
+  },
+  "tech": {
+    "hdr": "studio_small_05_1k.hdr",
+    "rotation": 125,
+    "exposure": 3.5,
+    "floor": [
+      0.034,
+      0.077,
+      0.14
+    ],
+    "yaw": -32,
+    "pitch": 46,
+    "fov": 33
+  },
+  "daylight": {
+    "hdr": "brown_photostudio_02_1k.hdr",
+    "rotation": 125,
+    "exposure": 1.5,
+    "floor": [
+      0.43,
+      0.35,
+      0.28
+    ],
+    "yaw": 22,
+    "pitch": 25,
+    "fov": 38
+  },
+  "cinema": {
+    "hdr": "studio_small_02_1k.hdr",
+    "rotation": 165,
+    "exposure": 1.25,
+    "floor": [
+      0.028,
+      0.019,
+      0.021
+    ],
+    "yaw": -40,
+    "pitch": 10,
+    "fov": 29
+  },
+  "paper": {
+    "hdr": "studio_small_07_1k.hdr",
+    "rotation": 35,
+    "exposure": 0.48,
+    "floor": [
+      1,
+      1,
+      1
+    ],
+    "yaw": 20,
+    "pitch": 52,
+    "fov": 32
+  }
+}

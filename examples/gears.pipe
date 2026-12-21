@@ -1,0 +1,12 @@
+# 30 齿与 18 齿直齿轮，共用 4 毫米模数
+smooth(34)
+
+a = 60*frame/frames
+drive = gear(30,module=0.004,h=0.013,bore=0.009) | cut(cyl(0.011,0.035,segs=48),at=[(0.034*cos(radians(i)),0.034*sin(radians(i)),0) for i in range(0,360,60)]) | rot(0,0,a) | mat("brass",roughness=0.28)
+idler = gear(18,module=0.004,h=0.013,bore=0.006) | rot(0,0,10-5*a/3) | move(0.096,0,0) | mat("yf/steel")
+def axle(x,r) = cyl(r,0.031,segs=48,z0=-0.018,at=(x,0,0)) | bevel(top_rim,0.001,segs=4)
+shafts = [axle(0,0.009),axle(0.096,0.006)] | mat("yf/titanium")
+plate = box(0.226,0.153,0.010) | bevel(vertical,0.019,segs=12) | bevel(rim,0.002,segs=3) | move(0.036,0,-0.023) | mat("yf/anodized")
+bolts = [cyl(0.005,0.002,segs=32) | cut(polygon(6,0.002,0.002,at=(0,0,0.001))) | move(x,y,-0.017) for x in (-0.064,0.136) for y in (-0.063,0.063)] | mat("yf/aluminum")
+camera((0.124,-0.224,0.265),(0.036,0,-0.006),fov=39)
+render(size=(960,720),spp=32)

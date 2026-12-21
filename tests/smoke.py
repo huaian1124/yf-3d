@@ -48,6 +48,19 @@ camera((8*sin(a),-8*cos(a),5),(0,0,0),fov=35)
     assert data.startswith(b"glTF") and base64.b64encode(data).decode() in page
     assert source.stem in page and "__JS__" not in page
     assert run(source,dest).returncode != 0 and (dest/"model.glb").read_bytes() == data
+    if args.rtx:
+        other = Path(tmp)/"views"
+        multi = run(source,other,"--rtx","--reuse",dest,"--views","2","--angle","35",
+                    "--size","320","240","--studio","industrial","--proof","--spp","16")
+        assert multi.returncode==0, multi.stderr
+        details=json.loads((other/"report.json").read_bytes())
+        assert details["reused"] and details["proof"] and (other/"model.glb").read_bytes()==data
+        assert (other/"render.png").read_bytes()!=(other/"view-02.png").read_bytes()
+        assert len(details["images"])==2 and all(p["optix_gpu_ms"]>0 for p in details["images"])
+        (other/"model.glb").write_bytes(data+b"x")
+        assert run(source,Path(tmp)/"tampered","--rtx","--reuse",other).returncode!=0
+        source.write_text("sample = box(2)",encoding="utf8")
+        assert run(source,Path(tmp)/"stale","--rtx","--reuse",dest).returncode!=0
     source.write_text("sample = invalid_shape()",encoding="utf8")
     failed = Path(tmp)/"bad"
     assert run(source,failed).returncode != 0 and not failed.exists()
