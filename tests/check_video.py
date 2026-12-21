@@ -45,14 +45,17 @@ camera((2,-2,2),(0,0,0),fov=35)
 
     opts=["--shot","explode","--rig",rig,"--web"]
     first=run("first",*opts)
-    assert first["frames"]==15 and first["resumed"]==0
+    assert first["fps"]==60 and first["frames"]==30 and first["resumed"]==0
     pages=(wd/"first/viewer.html").read_text("utf8")
     assert "__RIG__" not in pages and "播放拆装" in pages
     frames=sorted(cache.rglob("*.jpg"))
     frames[1].write_bytes(b"bad")
-    assert run("repair",*opts, "--encoder","libx264")["resumed"]==14
-    assert run("resume",*opts)["resumed"]==15
-    assert run("native","--shot","timeline","--video-spp","2")["resumed"]==0
+    assert run("repair",*opts, "--encoder","libx264")["resumed"]==29
+    assert run("resume",*opts)["resumed"]==30
+    native=run("native","--shot","timeline","--video-spp","2")
+    assert native["fps"]==60 and native["frames"]==30 and native["resumed"]==0
+    slower=run("compat",*opts,"--fps","30")
+    assert slower["fps"]==30 and slower["frames"]==15 and slower["resumed"]==0
     assert run("drive","--shot","mechanism","--rig",rig,"--fps","60")["frames"]==30
     run("odd","--video-size","321","240",fail=True)
     run("no-rig","--shot","mechanism",fail=True)
@@ -63,4 +66,4 @@ camera((2,-2,2),(0,0,0),fov=35)
         except SystemExit:
             continue
         raise AssertionError(bad)
-print("通过拆装、断点修复、CPU 编码、Bob 时间轴、60 FPS 联动和参数检查")
+print("通过拆装、断点修复、CPU 编码、Bob 时间轴、默认 60 FPS、30 FPS 兼容与联动和参数检查")

@@ -1,4 +1,4 @@
-# YF 3D 1.2.0 · 视频与交互
+# YF 3D 1.2.1 · 视频与交互
 
 ![相机拆装、变色与复位](showcase.gif)
 
@@ -23,12 +23,14 @@ py -3 -m playwright install chromium
 
 ~~~powershell
 $entry = "skills/yf-3d/scripts/render.py"
-py -3 -X utf8 $entry examples/camera.pipe camera-out --web --rig examples/camera.json --mp4 --shot showcase --seconds 6 --fps 30 --resume frame-cache
+py -3 -X utf8 $entry examples/camera.pipe camera-out --web --rig examples/camera.json --mp4 --shot showcase --seconds 6 --fps 60 --resume frame-cache
 py -3 -X utf8 $entry examples/gears.pipe gears-out --web --rig examples/gears.json --mp4 --shot mechanism --seconds 6 --fps 60
 py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --shot timeline --video-size 640 360 --video-spp 16 --seconds 2
 ~~~
 
-- `--mp4` 默认 1920 × 1080、30 FPS、4 秒。用 `--video-size 宽 高` 指定两个 128 到 3840 之间的偶数，`--fps` 支持 30 和 60，`--seconds` 为 0.2 到 60 秒。总帧数按帧率和时长的乘积取整。用 `--size` 单独控制静帧。
+- `--mp4` 默认 1920 × 1080、60 FPS、4 秒。用 `--video-size 宽 高` 指定两个 128 到 3840 之间的偶数，`--fps` 支持 60 和 30，`--seconds` 为 0.2 到 60 秒。总帧数按帧率和时长的乘积取整。用 `--size` 单独控制静帧。
+- 优先交付 60 FPS 的 MP4。需要降低成本时可显式选择 30 FPS。两档使用不同帧缓存，切换后按新时间点重新渲染。同样时长下，60 FPS 的帧数是 30 FPS 的两倍。
+- Bob 的 [GIF 写入器](https://github.com/Bndrwe/bob/blob/v1.0.1/src/export.rt#L1024) 把帧间隔限制在至少 20 毫秒。本工具的 GIF 预览用 100 帧表示 2 秒，标称 50 FPS。网页跟随浏览器刷新，实际流畅度由设备决定。
 - `--encoder auto` 对本机执行短编码测试，优先 h264_nvenc，其次 libx264。显式指定某个编码器后，测试失败即停。交付前使用 ffprobe 检查实际编码、尺寸、帧率和可解码帧数。
 - **从首次执行开始**加 `--resume 缓存目录`。中断后使用相同参数重新运行。如果交付目录已存在，换一个新输出目录。缓存必须在输出目录以外。每帧由 SHA-256 校验，损坏或缺失时补渲。Bob 每八帧一批，恢复时会重算缺帧所在批次，保留已验证帧。视频仍会重新编码。仅使用自己的缓存目录。长视频会占用较大磁盘空间。
 - `--reuse 旧交付目录` 复用 RTX 的几何，与视频缓存分开。改变脚本或运动配置后应生成新版本。压缩包中的 source.pipe 已展开材质，可配合原目录里的 rig.json 复现动作。
@@ -67,6 +69,6 @@ py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --
 
 ## 实测结果
 
-Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1、FFmpeg 9.1。相机 1080p30 共 180 帧，齿轮 1080p60 共 360 帧，微距焦点 640×360 共 60 帧。三段均使用 NVENC，完整解码检查通过。另测了 CPU 编码、九种镜头、损坏缓存补帧、源模型验证和非法参数拒绝。
+Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1、FFmpeg 9.1。相机 1080p60 共 360 帧，齿轮 1080p60 共 360 帧，微距焦点 640×360、60 FPS 共 120 帧。三段均使用 NVENC，完整解码检查通过。另测了 CPU 编码、九种镜头、损坏缓存补帧、源模型验证和非法参数拒绝。
 
 桌面浏览器实测离线交互、高清 PNG 导出及窗口铺满。390×844 是浏览器模拟视口，未验证实体手机触摸手感和独占全屏。

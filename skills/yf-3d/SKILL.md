@@ -3,7 +3,7 @@ name: yf-3d
 description: 用 Bob 制作产品模型，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4 或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
 ---
 
-# YF 3D 1.2
+# YF 3D 1.2.1
 
 使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.1 验收。下文命令相对技能根目录，路径有空格时加引号。
 
@@ -24,14 +24,14 @@ description: 用 Bob 制作产品模型，交付 GLB、RTX 棚拍图、多视角
 | 换光 | `--hdr studio.hdr --exposure 1.3`。已建地面、透明物、低机位可加 `--no-floor` |
 | 小样测光 | `--proof` 需要 Pillow。先检查第一机位，最多三轮，重点检查反光、暗部和裁切 |
 | 离线展示 | `--web` 生成单文件 viewer.html，需 WebGL 2 |
-| 时间轴预览 | `--gif` 由 Bob 渲染 400×300、24 帧。脚本需要 frame 或 t 驱动，例如 `a = radians(360*frame/frames)` |
+| 时间轴预览 | `--gif` 由 Bob 渲染 400×300、50 FPS，共 100 帧。Bob 的 GIF 最短帧间隔是 20 毫秒。需要 60 FPS 时交付 MP4。脚本需要 frame 或 t 驱动，例如 `a = radians(360*frame/frames)` |
 
 用户配置在 `%LOCALAPPDATA%\yf-3d\runtime.txt`。经授权可用 `py -3 -X utf8 scripts/setup_rtx.py D:\Tools\yf-3d` 安装渲染器、CUDA 12 运行库与八张 Poly Haven HDR。基础模式仅需 Python 和 [Bob](https://github.com/Bndrwe/bob)。RTX 输出需报告有效 optix_gpu_ms。失败时说明原因，不把 CPU 结果标成 RTX。
 
 ## 视频和交互
 
 - 加 `--web` 后，网页可以点选零件、改色、透明、剖切、读包围盒尺寸和播放拆装。剖切不封口，尺寸按原始 XYZ 轴计。移动端检查布局与触控。自动爆炸方向只供演示，有装配要求时按零件指定路径。
-- 默认 `--mp4` 为 1920×1080、30 FPS、4 秒，无音轨。可选 `--fps 60 --seconds 6 --video-size 1920 1080`。从第一次运行就加 `--resume 帧缓存目录`，中断后复用相同参数和可信缓存。旧交付目录不能覆盖。视频与静帧的尺寸、采样、引擎相互独立。
+- 默认 `--mp4` 为 1920×1080、60 FPS、4 秒，无音轨。优先按 60 FPS 原生渲染，保持原时长，避免重复帧补足。明确要求或有平台限制时可选 `--fps 30`。从第一次运行就加 `--resume 帧缓存目录`，中断后复用相同参数和可信缓存。旧交付目录不能覆盖。视频与静帧的尺寸、采样、引擎相互独立。
 - WebGL 镜头用 Bob 导出的第零帧模型。可选 `--shot orbit` 环绕，push 推近，pull 拉远，dive 俯冲，explode 拆开，assemble 装回，showcase 拆开变色复位，mechanism 刚体联动。最后一种需提供非零 turns。WebGL 视频需要 Python playwright 与 Chromium 或 Chrome。
 - `--rig rig.json` 使用导出零件名作为键，例如 `{"rotor":{"move":[0,0,0.05],"pivot":[0,0,0],"axis":[0,0,1],"turns":2,"color":"#138a82"}}`。坐标为 Bob 的 Z 向上、单位米。move 为相对位移，pivot 为世界旋转中心，turns 为总圈数，color 为 showcase 中间色。遗漏位移则自动分散。需固定时用 [0,0,0]。名称核对 report.json。按真实齿数比与旋向安排联动，检查拆装方向、悬空、碰撞和循环衔接。
 - 原生脚本动画、可变几何、灯光与景深用 `--shot timeline`，先用 `--video-size 640 360 --video-spp 4` 检查。frame、frames 和 t 保留为内置变量，不要重定义。外部资源的原生时间轴不能用帧缓存。含外部资源时交付其副本。

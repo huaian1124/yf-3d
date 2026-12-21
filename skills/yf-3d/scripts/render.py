@@ -200,7 +200,7 @@ def main():
     parser.add_argument("--size",type=int,nargs=2,default=(1200,900))
     parser.add_argument("--spp",type=int,default=64)
     parser.add_argument("--web",action="store_true",help="生成单文件交互预览")
-    parser.add_argument("--gif",action="store_true",help="按脚本时间轴生成 24 帧动画")
+    parser.add_argument("--gif",action="store_true",help="按脚本时间轴生成 2 秒 50 FPS 动画")
     parser.add_argument("--studio",choices=STUDIOS,help="RTX 摄影棚，默认 industrial")
     parser.add_argument("--angle",type=float,help="覆盖原相机，按方位角自动取景")
     parser.add_argument("--views",type=int,default=1,help="等角度环拍 1–8 个视角")
@@ -210,7 +210,7 @@ def main():
     parser.add_argument("--shot",choices=SHOTS,help="视频镜头，默认 orbit")
     parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，默认 1920 1080")
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
-    parser.add_argument("--fps",type=int,choices=(30,60))
+    parser.add_argument("--fps",type=int,choices=(30,60),help="MP4 帧率，默认 60")
     parser.add_argument("--encoder",choices=("auto","h264_nvenc","libx264"))
     parser.add_argument("--resume",type=Path,help="可复用的独立帧缓存目录")
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
@@ -223,7 +223,7 @@ def main():
         parser.error("视频参数需要 --mp4")
     args.video_size=args.video_size or [1920,1080]
     args.seconds=4 if args.seconds is None else args.seconds
-    args.fps=args.fps or 30
+    args.fps=args.fps or 60
     args.shot=args.shot or "orbit"
     args.encoder=args.encoder or "auto"
     if not 0.2<=args.seconds<=60 or any(v%2 or not 128<=v<=3840 for v in args.video_size):
@@ -279,7 +279,8 @@ def main():
             files.append(work/"viewer.html")
         if args.gif:
             gif=work/"motion.gif"
-            bob(source,args.source.parent,"--render",gif,"--size","400x300","--frames","24","--fps","12","--spp","4")
+            # Bob 的 GIF 帧间隔至少 20 毫秒，按 50 FPS 保持两秒时长。
+            bob(source,args.source.parent,"--render",gif,"--size","400x300","--frames","100","--fps","50","--spp","4")
             if gif.read_bytes()[:3]!=b"GIF":
                 raise SystemExit("动画导出失败")
             files.append(gif)
