@@ -1,0 +1,4 @@
+interface:
+  display_name: "YF 3D"
+  short_description: "用 Bob 建模，输出 RTX 产品图、三维交互网页和旋转动画"
+  default_prompt: "使用 $yf-3d 制作一个产品模型，检查几何并交付渲染图。"

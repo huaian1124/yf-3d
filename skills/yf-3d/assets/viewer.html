@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:">
+<title>YF 3D · 模型预览</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at 50% 46%,#fff,#dfdfdc);color:#202326;font:14px system-ui}
+canvas{display:block;width:100vw;height:100dvh}
+header,footer,output{position:fixed;left:5vw;right:5vw;display:flex;align-items:center;justify-content:space-between}
+header{top:5vh;font:600 13px monospace;letter-spacing:.1em}
+b{border-left:6px solid #eb5222;padding-left:10px}footer{bottom:5vh;gap:14px}
+output{top:45%;justify-content:center}output[hidden]{display:none}
+button{border:1px solid #0002;background:#fff9;border-radius:24px;padding:12px 18px;font:inherit;cursor:pointer}
+button:first-child{color:white;background:#202326;margin-right:8px}
+button:hover,button:focus-visible{outline:2px solid #e25429}
+@media(max-width:580px){footer{flex-direction:column}header{font-size:11px}}
+</style>
+<canvas aria-label="可旋转和缩放的三维模型"></canvas>
+<header><b>YF 3D</b><span>__NAME__</span></header>
+<output>正在加载模型…</output>
+<footer><span>拖动旋转 · 滚轮或双指缩放</span><div><button id="turn" aria-pressed="false">自动旋转</button><button id="reset">复位</button></div></footer>
+<script type="application/octet-stream" id="model">__MODEL__</script>
+<script>__JS__</script>
+<!-- __LICENSE__ -->
+</html>
