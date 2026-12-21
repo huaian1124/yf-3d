@@ -6,6 +6,7 @@
   "abs": "color=(0.84,0.81,0.75), roughness=0.37",
   "matte": "color=(0.13,0.15,0.17), roughness=0.62",
   "translucent": "color=(0.95,0.93,0.88), transmission=0.55, roughness=0.35, ior=1.46",
+  "opal": "color=(1,0.9,0.72), roughness=0.34, emissive=(1,0.64,0.25), emission=5",
   "optical": "\"glass\", ior=1.52, transmission=0.98, roughness=0.035",
   "frosted": "\"glass\", transmission=0.89, roughness=0.3",
   "amber": "\"glass\", color=(1,0.58,0.21), transmission=0.92, roughness=0.09",

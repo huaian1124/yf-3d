@@ -1,11 +1,22 @@
 ---
 name: yf-3d
-description: 用 Bob 制作产品模型，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4 或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
+description: 从中文需求或参数化装配计划自动生成 Bob 模型，支持主体审图、纠错及增量修改，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4 或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
 ---
 
-# YF 3D 1.2.1
+# YF 3D 2.0.0
 
 使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.1 验收。下文命令相对技能根目录，路径有空格时加引号。
+
+## 从需求开始
+
+- 先明确产品主体、尺寸、材质、用途和交付物，复用已有 .pipe 或 plan.json。任意自然语言由使用技能的助手理解，离线命令只识别约定词汇。
+- 快速建模。将“橙色桌面音箱，宽20厘米，双单元，工业棚”等短句保存为 UTF-8 的 .txt，再执行 `py -3 -X utf8 scripts/render.py brief.txt first --rtx --web`。支持音箱（单单元、双单元）、台灯和香水瓶。宽度用 mm 或 cm。配色可用橙色、墨绿、深蓝、米白、红色、黑色、白色、黄色。未指定的尺寸和色彩来自示例设计，须向用户披露。
+- 其他可拆解产品按 [零件计划](references/plan.md) 编写 JSON。需要曲面、布尔运算、复杂运动时编写原生 Bob 脚本。禁止强行匹配无关模板。
+- 增量改色示例为 `py -3 -X utf8 scripts/render.py first/plan.json second --edit body.material=#146057 --rtx --reuse first`。尺寸、倒角或偏移改变后去掉 --reuse，由父子关系重新求位。每次使用新输出目录。
+- 计划输出附 plan.json、source.pipe、report.json。RTX 模式自动对所有机位执行小样审图，依赖 Pillow。原始 .pipe 加 --rtx --proof 可启用同样流程。CPU 模式只做几何和基础图像检查。
+- 查看报告和最终实际图像，核对主体与需求、零件关系、色彩、材质、背景和可见性。自动规则能测量投影、裁切与曝光，不能判断产品是否符合语义。保留问题证据，仅在安全范围内修正，连续三次不通过时停下并说明原因。
+
+## 制作与验收
 
 1. 复用已有 .pipe。以米为单位，Z 向上。已有 OBJ、STL 可在源目录写 `part = load("mesh.obj")`。已有独立 GLB 可用 vk_gltf_renderer 查看，不支持把任意 GLB 当作 .pipe 输入。
 2. 使用原生 Bob 材质，或写 `mat("yf/gold")`。可选名称和实际参数在 [材质库](assets/materials.json)。后者由 render.py 展开，单独运行 Bob 时要用交付目录内展开后的 source.pipe。外部贴图、导入网格需另附，保留相对路径。
@@ -22,7 +33,7 @@ description: 用 Bob 制作产品模型，交付 GLB、RTX 棚拍图、多视角
 | 自动取景 | 无相机时自动启用，也可 `--angle 30` 覆盖镜头。角度单位为度 |
 | 多视角 | `--views 3 --angle 25` 从 25° 起环拍，最多 8 张。低显存或大图自动串行 |
 | 换光 | `--hdr studio.hdr --exposure 1.3`。已建地面、透明物、低机位可加 `--no-floor` |
-| 小样测光 | `--proof` 需要 Pillow。先检查第一机位，最多三轮，重点检查反光、暗部和裁切 |
+| 小样审图 | `--proof` 需要 Pillow。逐机位检查主体、取景和曝光，每个机位最多三轮，重点检查反光、暗部和裁切 |
 | 离线展示 | `--web` 生成单文件 viewer.html，需 WebGL 2 |
 | 时间轴预览 | `--gif` 由 Bob 渲染 400×300、50 FPS，共 100 帧。Bob 的 GIF 最短帧间隔是 20 毫秒。需要 60 FPS 时交付 MP4。脚本需要 frame 或 t 驱动，例如 `a = radians(360*frame/frames)` |
 

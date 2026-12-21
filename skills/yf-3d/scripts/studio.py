@@ -46,7 +46,7 @@ def add_floor(scene, data, center, span, bottom, color):
     return data
 
 
-def stage(model, path, parts, preset, size, angle, floor):
+def stage(model, path, parts, preset, size, angle, floor, position=None):
     scene, data = read_glb(model)
     lo = [min(p["bbox_min"][i] for p in parts) for i in range(3)]
     hi = [max(p["bbox_max"][i] for p in parts) for i in range(3)]
@@ -69,8 +69,16 @@ def stage(model, path, parts, preset, size, angle, floor):
         scene["scenes"][scene.get("scene",0)]["nodes"].append(len(scene["nodes"]))
         scene["nodes"].append(dict(camera=0,translation=pos,rotation=[-cy*sp,sy*cp,sy*sp,cy*cp]))
         scene["cameras"]=[dict(type="perspective",perspective=dict(yfov=fov,aspectRatio=aspect,znear=span/1000,zfar=dist+span*80))]
+    if position is not None:
+        camera=next(n for n in scene["nodes"] if n.get("camera")==0)
+        camera["translation"]=position
     if floor:
         data = add_floor(scene,data,center,span,lo[2],preset["floor"])
+    write_glb(path,scene,data)
+    return 0
+
+
+def write_glb(path,scene,data):
     raw = json.dumps(scene,separators=(",",":"),allow_nan=False).encode()
     raw += b" "*(-len(raw)%4)
     with path.open("wb") as f:
@@ -78,4 +86,3 @@ def stage(model, path, parts, preset, size, angle, floor):
         f.write(raw)
         f.write(struct.pack("<I4s",len(data),b"BIN\0"))
         f.write(data)
-    return 0

@@ -1,0 +1,78 @@
+{
+  "studio": "soft",
+  "parts": {
+    "body": {
+      "shape": "box",
+      "size": [
+        110,
+        68,
+        25
+      ],
+      "bevel": 6,
+      "material": "#E46432"
+    },
+    "dial": {
+      "shape": "cylinder",
+      "size": [
+        46,
+        14
+      ],
+      "bevel": 2,
+      "parent": "body",
+      "offset": [
+        -20,
+        0
+      ],
+      "material": "#222832"
+    },
+    "mark": {
+      "shape": "box",
+      "size": [
+        2,
+        9,
+        0.6
+      ],
+      "parent": "dial",
+      "offset": [
+        0,
+        14
+      ],
+      "material": "#FFFFFF"
+    },
+    "key_a": {
+      "shape": "cylinder",
+      "size": [
+        18,
+        4
+      ],
+      "parent": "body",
+      "offset": [
+        26,
+        13
+      ],
+      "material": "#F1E8CF"
+    },
+    "key_b": {
+      "shape": "cylinder",
+      "size": [
+        18,
+        4
+      ],
+      "parent": "body",
+      "offset": [
+        26,
+        -13
+      ],
+      "material": "#F1E8CF"
+    },
+    "led": {
+      "shape": "sphere",
+      "size": [
+        4
+      ],
+      "parent": "body",
+      "face": "front",
+      "material": "#86EFAC"
+    }
+  }
+}

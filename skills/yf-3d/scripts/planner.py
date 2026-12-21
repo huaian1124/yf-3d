@@ -1,0 +1,334 @@
+"""将简短中文需求或毫米制零件清单编译成可复查的 Bob 脚本。"""
+
+import json
+import math
+import re
+
+from studio import MATERIALS, STUDIOS, read_glb, write_glb
+
+COLORS = {
+    "橙色": "#eb5821",
+    "米白": "#f0e4ce",
+    "深蓝": "#164773",
+    "墨绿": "#146057",
+    "红色": "#bd2825",
+    "黑色": "#23272d",
+    "白色": "#f5f2ed",
+    "黄色": "#f4b226",
+}
+LOOKS = {
+    "工业": "industrial",
+    "白棚": "white",
+    "暗棚": "dark",
+    "柔光": "soft",
+    "科技": "tech",
+    "日光": "daylight",
+    "电影": "cinema",
+    "论文": "paper",
+}
+FACES = {
+    "top": (2, 1),
+    "bottom": (2, -1),
+    "front": (1, -1),
+    "back": (1, 1),
+    "left": (0, -1),
+    "right": (0, 1),
+}
+DIMS = {"box": 3, "cylinder": 2, "ring": 3, "sphere": 1, "cone": 3}
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def brief(text):
+    """仅接受可准确拆解的属性，避免遗漏用户要求。"""
+    fields = {}
+    tokens = {
+        "音箱": "product",
+        "音响": "product",
+        "台灯": "product",
+        "香水瓶": "product",
+        "单单元": "drivers",
+        "双单元": "drivers",
+        **dict.fromkeys(COLORS, "color"),
+        **dict.fromkeys(LOOKS, "studio"),
+    }
+    rest = re.sub(r"[\s,，、。；;]|请|制作|生成|做|一个|一台|一盏|桌面|的|风格", "", text)
+    while rest:
+        size = re.match(r"(?:宽度?|直径)?(\d+(?:\.\d+)?)(毫米|厘米|mm|cm)", rest, re.IGNORECASE)
+        if size:
+            key = "width"
+            val = float(size[1]) * (10 if size[2].lower() in ("厘米", "cm") else 1)
+            rest = rest[size.end() :]
+        else:
+            val = next((word for word in tokens if rest.startswith(word)), None)
+            require(val is not None, "无法识别需求片段 " + rest + "，请使用零件计划或 .pipe")
+            key = tokens[val]
+            rest = rest[len(val) :]
+            if key == "studio":
+                rest = rest.removeprefix("棚")
+        require(key not in fields, "同一属性出现多次 " + key)
+        fields[key] = val
+    product = fields.get("product")
+    require(product, "缺少产品名，支持音箱、台灯、香水瓶")
+    if product == "音响":
+        product = "音箱"
+    require(product == "音箱" or "drivers" not in fields, "单元数仅用于音箱")
+    width, paint, look = {
+        "音箱": (200, "橙色", "industrial"),
+        "台灯": (240, "墨绿", "dark"),
+        "香水瓶": (84, "深蓝", "soft"),
+    }[product]
+    color = COLORS[fields.get("color", paint)]
+    parts = {}
+
+    def put(name, kind, dim, material, parent=None, face="top", offset=(0, 0), bevel=0):
+        p = {"shape": kind, "size": dim, "material": material}
+        if parent:
+            p.update(parent=parent, face=face, offset=list(offset))
+        if bevel:
+            p["bevel"] = bevel
+        parts[name] = p
+
+    if product == "音箱":
+        put("body", "box", [200, 78, 108], color, bevel=9)
+        put("panel", "box", [188, 4, 96], "matte", "body", "front", bevel=1.8)
+        dual = fields.get("drivers") != "单单元"
+        for i, x in enumerate([-45, 45] if dual else [0]):
+            rim = f"rim{i}"
+            put(rim, "cylinder", [79, 3], "gold", "panel", "front", (x, 0), 1)
+            put(f"cone{i}", "cylinder", [75, 3], "rubber", rim, "front", bevel=1.3)
+            put(f"roll{i}", "ring", [68, 53, 6], "matte", f"cone{i}", "front")
+            put(f"cap{i}", "cylinder", [33, 7], "titanium", f"cone{i}", "front", bevel=3)
+        for i, x in enumerate([-68, 68]):
+            put(f"foot{i}", "box", [24, 54, 6], "rubber", "body", "bottom", (x, 0), 2)
+        for i, x in enumerate([42, 68]):
+            put(f"knob{i}", "cylinder", [21, 10], "gold", "body", "top", (x, 0), 1.5)
+        for i in range(8):
+            put(f"slot{i}", "box", [2, 33, 0.8], "matte", "body", "top", (-68 + 6 * i, 0), 0.3)
+    elif product == "台灯":
+        put("base", "cylinder", [160, 23], "stone", bevel=7)
+        put("collar", "cylinder", [50, 15], "gold", "base", bevel=3)
+        put("stem", "cylinder", [14, 170], "gold", "collar")
+        put("globe", "sphere", [86], "opal", "stem")
+        put("shade", "cone", [240, 104, 100], color, "globe")
+        put("crown", "cylinder", [104, 7], "gold", "shade", bevel=2)
+        put("switch", "cylinder", [16, 9], color, "base", offset=(50, 0), bevel=3)
+    else:
+        put("bottle", "box", [84, 52, 108], color, bevel=10)
+        put("shoulder", "box", [72, 40, 4], "gold", "bottle", bevel=1.5)
+        put("neck", "cylinder", [23, 13], "gold", "shoulder")
+        put("stopper", "cylinder", [41, 33], "matte", "neck", bevel=4)
+        put("coin", "cylinder", [28, 1], "gold", "stopper")
+        put("badge", "box", [43, 2, 46], "abs", "bottle", "front", bevel=0.8)
+        for i, h in enumerate([13, 25, 19]):
+            put(f"bar{i}", "box", [3, 1, h], "gold", "badge", "front", ((i - 1) * 7, 0))
+    factor = fields.get("width", width) / width
+    require(0.2 <= factor <= 5, "宽度超出当前产品的参数范围")
+    for p in parts.values():
+        for field in ("size", "offset"):
+            if field in p:
+                p[field] = [round(x * factor, 6) for x in p[field]]
+        if "bevel" in p:
+            p["bevel"] *= factor
+    return {"studio": LOOKS.get(fields.get("studio"), look), "parts": parts}
+
+
+def number(x):
+    return type(x) in (float, int) and abs(x) <= 100000
+
+
+def paint(value):
+    require(isinstance(value, str), "材质必须是名称或十六进制颜色")
+    if value in MATERIALS:
+        return MATERIALS[value]
+    require(re.fullmatch("#[0-9a-fA-F]{6}", value), "未知材质 " + value)
+    rgb = ",".join(f"{int(value[i : i + 2], 16) / 255:.8f}" for i in (1, 3, 5))
+    return f"color=({rgb}),roughness=0.34"
+
+
+def plan_input(path, edits):
+    text = path.read_text("utf-8-sig")
+    try:
+        plan = brief(text) if path.suffix.lower() == ".txt" else json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"零件清单 JSON 错误 {exc}")
+    require(isinstance(plan, dict) and set(plan) <= {"studio", "parts"}, "计划仅接受 studio 和 parts")
+    parts = plan.get("parts")
+    require(isinstance(parts, dict) and 1 <= len(parts) <= 256, "需要 1 至 256 组零件")
+    require(
+        isinstance(plan.get("studio", "industrial"), str) and plan.get("studio", "industrial") in STUDIOS,
+        "未知摄影棚",
+    )
+    changes = []
+    for expr in edits:
+        key, sep, value = expr.partition("=")
+        name, _, field = key.partition(".")
+        require(
+            sep
+            and name in parts
+            and isinstance(parts[name], dict)
+            and field in ("size", "offset", "bevel", "material"),
+            "无效修改 " + expr,
+        )
+        if field != "material":
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                raise SystemExit("数值或数组不合法 " + expr)
+        changes.append({"field": key, "before": parts[name].get(field), "after": value})
+        parts[name][field] = value
+    return plan, changes
+
+
+def compile_plan(plan, aspect):
+    parts = plan["parts"]
+    bounds = {}
+    lines = ["# 尺寸源自 plan.json，Bob 脚本使用米", "smooth(36)"]
+    repairs = []
+    pending = dict(parts)
+    for name in parts:
+        require(
+            name not in {"rim", "all", "top_rim", "bottom_rim", "frames", "frame", "t", "pi"}
+            and re.fullmatch("[a-z][a-z0-9_]{0,47}", name),
+            "零件名格式错误或使用保留字 " + name,
+        )
+    while pending:
+        start = len(pending)
+        for name, p in list(pending.items()):
+            require(
+                isinstance(p, dict)
+                and set(p) <= {"shape", "size", "material", "bevel", "face", "parent", "offset"},
+                name + " 含未知属性",
+            )
+            parent = p.get("parent")
+            require(parent is None or (isinstance(parent, str) and parent in parts), name + " 缺少父件")
+            if parent in pending:
+                continue
+            shape = p.get("shape")
+            dims = p.get("size")
+            require(
+                isinstance(shape, str)
+                and shape in DIMS
+                and isinstance(dims, list)
+                and len(dims) == DIMS[shape]
+                and all(number(v) and v >= 0.05 for v in dims),
+                name + " 的形状或毫米尺寸无效",
+            )
+            face = p.get("face", "top")
+            require(
+                isinstance(face, str) and face in FACES and (parent or face == "top"), name + " 安装面无效"
+            )
+            axis, sign = FACES[face]
+            offset = p.get("offset", [0, 0])
+            require(
+                isinstance(offset, list) and len(offset) == 2 and all(map(number, offset)),
+                name + " 需要两个偏移值",
+            )
+            d = [x / 1000 for x in dims]
+            if shape == "box":
+                extent = d[:]
+                expr = f"box({d[0]:.10f},{d[1]:.10f},{d[2]:.10f})"
+            elif shape == "sphere":
+                extent = [d[0]] * 3
+                expr = f"sphere({d[0] / 2:.10f},segs=64,rings=40)"
+            else:
+                extent = [max(d[:-1])] * 3
+                extent[axis] = d[-1]
+                if shape == "ring":
+                    require(d[0] > d[1], name + " 外径须大于内径")
+                    expr = f"pipe({d[0] / 2:.10f},{d[1] / 2:.10f},{d[2]:.10f},segs=96)"
+                elif shape == "cone":
+                    expr = f"cone({d[0] / 2:.10f},{d[1] / 2:.10f},{d[2]:.10f},segs=96)"
+                else:
+                    expr = f"cyl({d[0] / 2:.10f},{d[1]:.10f},segs=96)"
+            bevel = p.get("bevel", 0)
+            require(
+                number(bevel) and bevel >= 0 and (not bevel or shape in ("box", "cylinder")),
+                name + " 倒角参数无效",
+            )
+            if bevel:
+                safe = min(bevel, min(dims) * 0.45)
+                if safe < bevel - 1e-9:
+                    repairs.append({"part": name, "field": "bevel", "before": bevel, "after": safe})
+                    p["bevel"] = safe
+                edge = "all" if shape == "box" else "rim"
+                expr += f" | bevel({edge},{safe / 1000:.10f},segs=6)"
+            if shape not in ("box", "sphere") and axis != 2:
+                expr += " | rot(" + (f"0,{sign * 90},0" if axis == 0 else f"{-sign * 90},0,0") + ")"
+            pos = [0, 0, 0]
+            if parent:
+                base, span = bounds[parent]
+                pos = base[:]
+                pos[axis] += sign * (span[axis] + extent[axis]) / 2
+            else:
+                pos[2] = extent[2] / 2
+            for k, delta in zip([k for k in range(3) if k != axis], offset):
+                if parent:
+                    require(abs(delta / 1000) < (span[k] + extent[k]) / 2, name + " 偏移导致与父件完全分离")
+                pos[k] += delta / 1000
+            bounds[name] = (pos, extent)
+            move = ",".join(f"{x:.10f}" for x in pos)
+            lines.append(f"{name} = {expr} | move({move}) | mat({paint(p.get('material'))})")
+            del pending[name]
+        require(start != len(pending), "零件依赖存在环路 " + str(list(pending)))
+    lo = [min(c[i] - s[i] / 2 for c, s in bounds.values()) for i in range(3)]
+    hi = [max(c[i] + s[i] / 2 for c, s in bounds.values()) for i in range(3)]
+    x, y, z = [(a + b) / 2 for a, b in zip(lo, hi)]
+    radius = math.dist(lo, hi) * 1.78 / min(1, aspect)
+    lines.extend(
+        [
+            "a = radians(24+360*frame/frames)",
+            f"camera(({x:.9f}+{radius:.9f}*sin(a),{y:.9f}-{radius:.9f}*cos(a),{z + radius * 0.37:.9f}),({x:.9f},{y:.9f},{z:.9f}),fov=34)",
+            "render(size=(960,720),spp=32)",
+        ]
+    )
+    if "a" in parts:
+        lines[-3:] = [re.sub(r"\ba\b", "_yf_angle", line) for line in lines[-3:]]
+    return ("\n".join(lines) + "\n").encode(), bounds, repairs
+
+
+def check_parts(bounds, report):
+    require(set(bounds) == set(report["parts"]), "导出零件与计划不符")
+    for name, (center, size) in bounds.items():
+        p = report["parts"][name]
+        for side, sign in (("bbox_min", -1), ("bbox_max", 1)):
+            expected = [a + sign * b / 2 for a, b in zip(center, size)]
+            require(
+                all(math.isclose(a, b, abs_tol=0.00006, rel_tol=0.001) for a, b in zip(expected, p[side])),
+                name + " 实际包围盒与计划不符",
+            )
+
+
+def recolor(previous, plan, aspect, old_source, model, target):
+    """仅在材料类型不变、源脚本与原计划完全相符时更新 GLB 颜色。"""
+    old, _ = plan_input(previous / "plan.json", [])
+    require(compile_plan(old, aspect)[0] == old_source, "旧计划与原始脚本不匹配")
+    require(old["parts"].keys() == plan["parts"].keys(), "增减零件需要重新建模")
+    scene, data = read_glb(model)
+    meshes = {m["name"]: m for m in scene["meshes"]}
+    for name, spec in plan["parts"].items():
+        before = old["parts"][name]
+        if spec == before:
+            continue
+        color = spec["material"]
+        require(
+            {**before, "material": color} == spec
+            and color.startswith("#")
+            and before["material"].startswith("#"),
+            "仅纯色到纯色的修改可复用网格，其他改动请去掉 --reuse",
+        )
+        factor = []
+        for i in (1, 3, 5):
+            v = int(color[i : i + 2], 16) / 255
+            factor.append(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
+        for primitive in meshes[name]["primitives"]:
+            idx = primitive["material"]
+            require(
+                sum(p.get("material") == idx for m in meshes.values() for p in m["primitives"]) == 1,
+                "材质被多个零件共享，请重新建模",
+            )
+            scene["materials"][idx]["pbrMetallicRoughness"]["baseColorFactor"] = factor + [1]
+    write_glb(target, scene, data)

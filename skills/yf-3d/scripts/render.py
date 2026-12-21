@@ -7,6 +7,7 @@ import base64
 import html
 import json
 import math
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 
+from planner import plan_input, compile_plan, check_parts, recolor
+from review import review
 from video import movie, load_rig, SHOTS
 from setup_rtx import CONFIG, CUDA, RTX
 from studio import stage, read_glb, STUDIOS, MATERIALS
@@ -47,7 +50,7 @@ def web(path, glb, label,rig):
     path.write_text(page.replace("__NAME__", html.escape(label)), encoding="utf8")
 
 
-def render_rtx(args, parts, folder, png, angle, size, samples, exposure):
+def render_rtx(args, parts, folder, png, angle, size, samples, exposure, position=None):
     root = Path(CONFIG.read_text("utf8").strip())
     exe = root / RTX / "vk_gltf_renderer.exe"
     preset = STUDIOS[args.studio]
@@ -55,7 +58,7 @@ def render_rtx(args, parts, folder, png, angle, size, samples, exposure):
     env = os.environ.copy()
     env["PATH"] = str(root / CUDA / "bin") + os.pathsep + env["PATH"]
     model = png.with_suffix(".glb")
-    camera = stage(folder/"model.glb",model,parts,preset,size,angle,not args.no_floor)
+    camera = stage(folder/"model.glb",model,parts,preset,size,angle,not args.no_floor,position)
     rot = math.radians(preset["rotation"])/2
     cmd = [exe, "--headless", "--scenefile", model, "--hdrfile", hdr, "--envSystem", "1",
            "--envRotation","0",str(math.sin(rot)),"0",str(math.cos(rot)), "--size", *map(str,size),
@@ -101,19 +104,24 @@ def expand_materials(text):
     return re.sub(r'mat\(\s*"yf/([a-z0-9_-]+)"\s*\)',replace,text)
 
 
-def build(args,work,source):
+def build(args,work,source,plan):
     glb=work/"model.glb"
     png=work/"render.png"
     if args.reuse:
         old=args.reuse
         report=json.loads((old/"report.json").read_bytes())
-        if (re.search(rb"\b(?:load|import)\s*\(",source)
-                or hashlib.sha256(source).hexdigest()!=report.get("source_sha256")
-                or b".hdr" in source.lower() or (old/"source.pipe").read_bytes()!=source
+        original=(old/"source.pipe").read_bytes()
+        if (re.search(rb"\b(?:load|import)\s*\(",original) or b".hdr" in original.lower()
+                or hashlib.sha256(original).hexdigest()!=report.get("source_sha256")
                 or hashlib.sha256((old/"model.glb").read_bytes()).hexdigest()!=report.get("model_sha256")):
             raise SystemExit("外部资源、源脚本或模型校验不符，请去掉 --reuse 重新构建")
-        shutil.copyfile(old/"model.glb",glb)
-        for key in ("proof","images","rendering","size","total_s","build_s"):
+        if original==source:
+            shutil.copyfile(old/"model.glb",glb)
+        elif plan and args.edit and (old/"plan.json").is_file():
+            recolor(old,plan,args.size[0]/args.size[1],original,old/"model.glb",glb)
+        else:
+            raise SystemExit("源脚本已改变，请去掉 --reuse 重新构建")
+        for key in ("proof","images","rendering","size","total_s","build_s","plan","edits","repairs"):
             report.pop(key,None)
     else:
         flags=["--scene","--out",glb]
@@ -153,45 +161,63 @@ def photos(args,work,report):
     if args.views>1:
         start=preset["yaw"] if args.angle is None else args.angle
         angles=[start+360*i/args.views for i in range(args.views)]
-    if args.proof:
-        size=[max(32,round(n*400/max(args.size))) for n in args.size]
-        report["proof"]=[]
-        for i in range(3):
-            trial=work/f"proof{i}.png"
-            render_rtx(args,parts,work,trial,angles[0],size,16,exposure)
-            stats=inspect_image(trial,size)
-            if stats["checked"]!="pixels":
-                raise SystemExit("--proof 需要 Pillow")
-            report["proof"].append(dict(exposure=exposure,**stats))
-            if stats["mean"]<23 or stats["black"]>0.65:
-                exposure=min(exposure*2,100)
-            elif stats["mean"]>246 or stats["white"]>0.72:
-                exposure/=2
-            else:
-                break
-        else:
-            raise SystemExit("三次小样曝光异常，停止高清渲染 "+str(report["proof"]))
     def shot(i):
         png=work/("render.png" if not i else f"view-{i+1:02}.png")
         angle=angles[i]
+        position=None
+        level=exposure
+        attempts=[]
+        if args.proof:
+            size=[max(1,round(n*400/max(args.size))) for n in args.size]
+            if min(size)<32:
+                raise SystemExit("小样宽高比过大，请使用更接近的宽高")
+            for attempt in range(1,4):
+                trial=work/f"proof-{i+1:02}-{attempt}.png"
+                render_rtx(args,parts,work,trial,angle,size,16,level,position)
+                stats,corrected=review(work/"model.glb",trial)
+                attempts.append(dict(view=i+1,file=trial.name,angle=angle,exposure=level,position=position,**stats))
+                issues=stats["issues"]
+                if not issues:
+                    break
+                if "near_plane" in issues:
+                    angle=preset["yaw"] if angle is None else angle
+                    position=None
+                elif set(issues)&{"edge","small","offscreen"}:
+                    position=corrected
+                if "dark" in issues:
+                    level=min(level*(8 if stats["black"]>0.9 else 3),100)
+                elif "bright" in issues:
+                    level/=8 if stats["white"]>0.9 else 3
+            else:
+                raise SystemExit("三次小样未通过，终止交付 "+json.dumps(attempts))
         if args.rtx:
-            info=render_rtx(args,parts,work,png,angle,args.size,args.spp,exposure)
+            info=render_rtx(args,parts,work,png,angle,args.size,args.spp,level,position)
         else:
             info=dict(engine="Bob",spp=args.spp)
-        return dict(file=png.name,**info,**inspect_image(png,args.size))
+        entry=dict(file=png.name,**info,**inspect_image(png,args.size))
+        if args.proof:
+            entry["subject"],_=review(work/"model.glb",png)
+            if entry["subject"]["issues"]:
+                raise SystemExit("成片复检未通过 "+json.dumps(entry))
+        return entry,info,attempts
 
     report["workers"]=workers(args,work/"model.glb")
     with ThreadPoolExecutor(max_workers=report["workers"]) as pool:
-        report["images"]=list(pool.map(shot,range(len(angles))))
-    report["rendering"]={k:v for k,v in report["images"][0].items()
-                         if k not in ("file","mean","black","white","checked")}
+        shots=list(pool.map(shot,range(len(angles))))
+    report["images"]=[entry for entry,_,_ in shots]
+    report["rendering"]=shots[0][1]
+    if args.proof:
+        report["proof"]=[a for _,_,attempts in shots for a in attempts]
+        for a in report["proof"]:
+            yield work/a["file"]
     for entry in report["images"]:
         yield work/entry["file"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source",type=Path)
+    parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt 或零件计划 .json")
+    parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
     parser.add_argument("--rtx",action="store_true",help="使用 NVIDIA 路径追踪和 OptiX")
     parser.add_argument("--hdr",type=Path,help="自选 HDR 环境光，配合 --rtx")
@@ -204,7 +230,7 @@ def main():
     parser.add_argument("--studio",choices=STUDIOS,help="RTX 摄影棚，默认 industrial")
     parser.add_argument("--angle",type=float,help="覆盖原相机，按方位角自动取景")
     parser.add_argument("--views",type=int,default=1,help="等角度环拍 1–8 个视角")
-    parser.add_argument("--proof",action="store_true",help="小样测光后渲染，需要 Pillow")
+    parser.add_argument("--proof",action="store_true",help="逐机位主体审图与自动纠错，需要 Pillow")
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
     parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
     parser.add_argument("--shot",choices=SHOTS,help="视频镜头，默认 orbit")
@@ -237,14 +263,16 @@ def main():
     if not args.rtx and (args.hdr or args.no_floor or args.studio or args.angle is not None
                          or args.views!=1 or args.reuse or args.proof or args.exposure is not None):
         parser.error("摄影棚、复用与视角参数需要 --rtx")
-    args.studio=args.studio or "industrial"
     if not 1<=args.views<=8 or (args.angle is not None and not math.isfinite(args.angle)):
         parser.error("视角数应为 1–8，方位角应为有限数字")
     args.source=args.source.resolve(strict=True)
     if args.output.exists():
         parser.error("输出已存在，请使用新目录")
-    if args.source.suffix.lower() != ".pipe" or not args.source.is_file():
-        parser.error("请输入 Bob .pipe 文件")
+    suffix=args.source.suffix.lower()
+    if suffix not in (".pipe",".json",".txt") or not args.source.is_file():
+        parser.error("请输入 .pipe、.txt 或 .json 文件")
+    if args.edit and suffix==".pipe":
+        parser.error("--edit 用于中文需求或零件计划")
     if not (all(32<=v<=8192 for v in args.size) and 4<=args.spp<=4096 and (args.exposure is None or 0<args.exposure<=100)):
         parser.error("宽高范围 32–8192，采样范围 4–4096，曝光范围 (0,100]")
     if args.rtx and not CONFIG.is_file():
@@ -253,20 +281,38 @@ def main():
         parser.error("请使用发布包，或在源码根目录运行 npm ci 和 npm run build")
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
-    source=expand_materials(args.source.read_text("utf-8-sig")).encode()
+    plan=None
+    if suffix==".pipe":
+        source=expand_materials(args.source.read_text("utf-8-sig")).encode()
+    else:
+        plan,changes=plan_input(args.source,args.edit)
+        source,bounds,repairs=compile_plan(plan,args.size[0]/args.size[1])
+        args.studio=args.studio or plan.get("studio")
+        args.proof=args.rtx
+        if args.studio:
+            plan["studio"]=args.studio
+    args.studio=args.studio or "industrial"
+    if args.proof and find_spec("PIL") is None:
+        parser.error("投影审图需要 Pillow")
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         work=Path(tmp).resolve()
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
         glb=work/"model.glb"
-        report=build(args,work,source)
+        report=build(args,work,source,plan)
+        if plan:
+            check_parts(bounds,report)
+            report.update(edits=changes,repairs=repairs)
+            (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
         report["build_s"]=round(time.perf_counter()-start,4)
         report.pop("video",None)
         rig=load_rig(args.rig,report["parts"])
         if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
             parser.error("联动视频需要 --rig 指定 turns")
         files=[glb,*photos(args,work,report)]
+        if plan:
+            files.append(work/"plan.json")
         if need_web:
             web(work/"viewer.html",glb,args.source.stem,rig)
         if args.rig:
