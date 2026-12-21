@@ -28,6 +28,8 @@ def solids(path):
         points = (
             np.asarray(list(values(scene, data, prim["attributes"]["POSITION"])), dtype=np.float32) * 1000
         )
+        # GLB 为 Y 向上，运动轴和支点使用 Bob 的 Z 向上坐标。
+        points[:,1],points[:,2]=-points[:,2],points[:,1].copy()
         faces = np.asarray(list(values(scene, data, prim["indices"])), dtype=np.uint32).reshape(-1, 3)
         if not np.isfinite(points).all() or faces.max() >= len(points):
             raise SystemExit("无效网格 " + name)

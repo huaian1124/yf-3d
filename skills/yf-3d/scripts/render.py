@@ -51,6 +51,35 @@ def web(path, glb, label,rig):
 
 
 def render_rtx(args, parts, folder, png, angle, size, samples, exposure, position=None):
+    stage(folder/"model.glb",png.with_suffix(".glb"),parts,STUDIOS[args.studio],size,angle,not args.no_floor,position)
+    return trace(args,png,size,samples,exposure,angle)
+
+
+def run_renderer(cmd,env):
+    # 有些驱动在 NGX 初始化时启动更新子进程。只约束本次渲染的进程树。
+    try:
+        import win32job
+    except ImportError:
+        raise SystemExit("Windows RTX 需要 pywin32 来清理渲染子进程")
+    job=win32job.CreateJobObject(None,"")
+    try:
+        info=win32job.QueryInformationJobObject(job,win32job.JobObjectExtendedLimitInformation)
+        info["BasicLimitInformation"]["LimitFlags"]|=win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        win32job.SetInformationJobObject(job,win32job.JobObjectExtendedLimitInformation,info)
+        with subprocess.Popen(cmd,cwd=cmd[0].parent,env=env,stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW) as child:
+            try:
+                win32job.AssignProcessToJobObject(job,int(child._handle))
+                output,_=child.communicate(timeout=1800)
+            except BaseException:
+                child.kill()
+                raise
+            return subprocess.CompletedProcess(cmd,child.returncode,output)
+    finally:
+        job.Close()
+
+
+def trace(args,png,size,samples,exposure,angle):
     root = Path(CONFIG.read_text("utf8").strip())
     exe = root / RTX / "vk_gltf_renderer.exe"
     preset = STUDIOS[args.studio]
@@ -58,7 +87,6 @@ def render_rtx(args, parts, folder, png, angle, size, samples, exposure, positio
     env = os.environ.copy()
     env["PATH"] = str(root / CUDA / "bin") + os.pathsep + env["PATH"]
     model = png.with_suffix(".glb")
-    camera = stage(folder/"model.glb",model,parts,preset,size,angle,not args.no_floor,position)
     rot = math.radians(preset["rotation"])/2
     cmd = [exe, "--headless", "--scenefile", model, "--hdrfile", hdr, "--envSystem", "1",
            "--envRotation","0",str(math.sin(rot)),"0",str(math.cos(rot)), "--size", *map(str,size),
@@ -66,12 +94,12 @@ def render_rtx(args, parts, folder, png, angle, size, samples, exposure, positio
            "--tmMethod","3","--tmAutoExposure","0","--tmExposure",str(exposure),
            "--dlssEnable","0","--oidnEnable","0","--optixEnable","1",
            "--optixAutoDenoiseEnabled","1","--optixAutoDenoiseSpp",str(samples//2),
-           "--output",png,"--gltfCamera",str(camera)]
-    result = subprocess.run(cmd,cwd=exe.parent,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=1800)
+           "--output",png,"--gltfCamera","0"]
+    result=run_renderer(cmd,env)
     log = result.stdout.decode("utf8","replace")
     count = re.search(r"HEADLESS_SUMMARY .*?effective_spp=(\d+)",log)
     timing = re.search(r"DENOISER_TIMING optix .*?invoke_gpu_ms=([0-9.]+)",log)
-    if (result.returncode or not count or int(count[1]) != samples or not timing
+    if (result.returncode or "VK_ERROR_" in log or not count or int(count[1]) != samples or not timing
             or float(timing[1]) <= 0 or "HDR environment:" not in log):
         raise SystemExit("RTX、HDR 或 OptiX 未通过验收\n" + log[-2400:])
     return dict(engine="Vulkan RTX",hdr=hdr.name,spp=samples,optix_gpu_ms=float(timing[1]),
@@ -265,15 +293,16 @@ def main():
     parser.add_argument("--views",type=int,default=1,help="等角度环拍 1–8 个视角")
     parser.add_argument("--proof",action="store_true",help="逐机位主体审图与自动纠错，需要 Pillow")
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
+    parser.add_argument("--quality",choices=("preview","standard","cinematic"),help="视频预览、标准或 RTX 离线光追")
     parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
     parser.add_argument("--shot",choices=SHOTS,help="视频镜头，默认 orbit")
-    parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，默认 1920 1080")
+    parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，preview 默认 1280 720，其他默认 1920 1080")
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
     parser.add_argument("--fps",type=int,choices=(30,60),help="MP4 帧率，默认 60")
     parser.add_argument("--encoder",choices=("auto","h264_nvenc","libx264"))
     parser.add_argument("--resume",type=Path,help="可复用的独立帧缓存目录")
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
-    parser.add_argument("--video-spp",type=int,help="Bob 原生时间轴每像素采样数，默认 4")
+    parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
     if not 0<=args.tolerance<=1 or (not args.assembly and args.tolerance!=0.05):
         parser.error("请配合 --assembly 使用 0 至 1 毫米的阈值")
@@ -283,21 +312,30 @@ def main():
         parser.error("择优输出单张，不能同时指定多视角输出")
     if args.candidates or args.focus_part:
         args.proof=True
-    if args.video_spp is not None and (not args.mp4 or args.shot!="timeline" or not 1<=args.video_spp<=1024):
-        parser.error("--video-spp 需要 --mp4 --shot timeline，范围 1–1024")
-    args.video_spp=args.video_spp or 4
-    if not args.mp4 and any(v is not None for v in (args.fps,args.seconds,args.shot,args.encoder,args.video_size,args.resume)):
+    if not args.mp4 and any(v is not None for v in (args.fps,args.seconds,args.shot,args.encoder,args.video_size,args.resume,args.quality,args.video_spp)):
         parser.error("视频参数需要 --mp4")
-    args.video_size=args.video_size or [1920,1080]
+    args.quality=args.quality or "standard"
+    cinematic=args.quality=="cinematic"
+    if cinematic:
+        args.rtx=True
+        if args.shot=="timeline":
+            parser.error("原生时间轴请使用 standard，RTX 仅支持 GLB 机位与刚体动画")
+        if find_spec("numpy") is None:
+            parser.error("RTX 离线视频需要 numpy")
+    if args.video_spp is not None and ((args.shot!="timeline" and not cinematic)
+            or not (8 if cinematic else 1)<=args.video_spp<=1024):
+        parser.error("采样数仅用于 timeline 1–1024 或 cinematic 8–1024")
+    args.video_spp=args.video_spp or (32 if cinematic else 4)
+    args.video_size=args.video_size or ([1280,720] if args.quality=="preview" else [1920,1080])
     args.seconds=4 if args.seconds is None else args.seconds
     args.fps=args.fps or 60
     args.shot=args.shot or "orbit"
     args.encoder=args.encoder or "auto"
     if not 0.2<=args.seconds<=60 or any(v%2 or not 128<=v<=3840 for v in args.video_size):
         parser.error("时长应为 0.2–60 秒，宽高均需为 128–3840 范围内的偶数")
-    need_web=args.web or (args.mp4 and args.shot!="timeline")
-    if args.rig and not need_web:
-        parser.error("--rig 需要 --web 或 WebGL 视频")
+    need_web=args.web or (args.mp4 and not cinematic and args.shot!="timeline")
+    if args.rig and not (need_web or cinematic):
+        parser.error("--rig 需要 --web 或 GLB 视频")
     if args.resume and args.resume.resolve().is_relative_to(args.output.resolve()):
         parser.error("帧缓存必须放在输出目录之外")
     start=time.perf_counter()
@@ -349,7 +387,8 @@ def main():
         if args.assembly:
             from assembly import solids, inspect
             parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
-            report["assembly"]=inspect(solids(glb),parents,args.tolerance)
+            bodies=solids(glb)
+            report["assembly"]=inspect(bodies,parents,args.tolerance)
             if report["assembly"]["issues"] and args.assembly=="strict":
                 raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
         if args.pbr:
@@ -363,6 +402,9 @@ def main():
         rig=load_rig(args.rig,report["parts"])
         if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
             parser.error("联动视频需要 --rig 指定 turns")
+        if args.assembly and cinematic and args.shot in ("mechanism","assemble","explode","showcase"):
+            from cinematic import check_path
+            report["assembly"]["motion"]=check_path(bodies,args,report["parts"],rig)
         files=[glb,*photos(args,work,report)]
         if plan:
             files.append(work/"plan.json")
@@ -372,7 +414,7 @@ def main():
             (work/"rig.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf8")
             files.append(work/"rig.json")
         if args.mp4:
-            report["video"]=movie(args,work,source,bob)
+            report["video"]=movie(args,work,source,bob,report,rig,trace)
             files.append(work/"motion.mp4")
         if args.web:
             files.append(work/"viewer.html")

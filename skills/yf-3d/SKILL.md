@@ -1,9 +1,9 @@
 ---
 name: yf-3d
-description: 从中文需求或参数化装配计划自动生成 Bob 模型，支持主体审图、纠错及增量修改，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4 或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
+description: 从中文需求或参数化装配计划自动生成 Bob 模型，支持主体审图、纠错及增量修改，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4、逐帧 RTX 离线视频或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
 ---
 
-# YF 3D 2.1.0
+# YF 3D 2.2.0
 
 使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.2 验收。下文命令相对技能根目录，路径有空格时加引号。
 
@@ -44,6 +44,10 @@ description: 从中文需求或参数化装配计划自动生成 Bob 模型，�
 用户配置在 `%LOCALAPPDATA%\yf-3d\runtime.txt`。经授权可用 `py -3 -X utf8 scripts/setup_rtx.py D:\Tools\yf-3d` 安装渲染器、CUDA 12 运行库与八张 Poly Haven HDR。基础模式仅需 Python 和 [Bob](https://github.com/Bndrwe/bob)。RTX 输出需报告有效 optix_gpu_ms。失败时说明原因，不把 CPU 结果标成 RTX。
 
 ## 视频和交互
+
+- 使用 --mp4 --quality preview 先检查 720p 运镜。standard 默认 1080p，保留旧版 WebGL 或 Bob 时间轴。最终需要路径追踪时用 --mp4 --quality cinematic --shot push --seconds 2 --video-spp 32 --resume frame-cache。默认 1080p60，支持除 timeline 外的八种 GLB 镜头。--rtx 单独使用只决定静帧引擎。
+- Windows RTX 需要 pywin32 管理本次渲染的子进程。cinematic 还需 numpy。采用单进程逐帧提交，每帧需启动一次渲染器，估算耗时后再跑长片。保留缓存，换版本或机器用新目录。若报告设备丢失先停止，排查系统资源后恢复。
+- cinematic 叠加 --assembly report 可采样检查拆装、展示和联动轨迹中的交叠。最多 17 个时间点，无法证明帧间没有碰撞。检查 report.json 中 video.audit 的重复、突变、闪光和循环候选，回放可疑帧，保留意图明确的停顿。
 
 - 加 `--web` 后，网页可以点选零件、改色、透明、剖切、读包围盒尺寸和播放拆装。剖切不封口，尺寸按原始 XYZ 轴计。移动端检查布局与触控。自动爆炸方向只供演示，有装配要求时按零件指定路径。
 - 默认 `--mp4` 为 1920×1080、60 FPS、4 秒，无音轨。优先按 60 FPS 原生渲染，保持原时长，避免重复帧补足。明确要求或有平台限制时可选 `--fps 30`。从第一次运行就加 `--resume 帧缓存目录`，中断后复用相同参数和可信缓存。旧交付目录不能覆盖。视频与静帧的尺寸、采样、引擎相互独立。

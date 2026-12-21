@@ -2,7 +2,15 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v2.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.1.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 2.1 贴图、模型和候选小样](https://github.com/huaian1124/yf-3d/releases/download/v2.1.0/yf-3d-gallery-v2.1.0.zip)
+[下载 v2.2.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.2.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 RTX 视频与模型](https://github.com/huaian1124/yf-3d/releases/download/v2.2.0/yf-3d-gallery-v2.2.0.zip)
+
+## RTX 离线视频
+
+![木纹音箱的 RTX 推镜](docs/rtx.gif)
+
+使用 --mp4 --quality cinematic 逐帧计算 Vulkan 路径追踪和 OptiX 降噪。NVENC 负责视频编码。支持 720p 预览、1080p 标准和 1080p RTX 三档，默认 60 FPS。[视频参数、限制与实测](docs/video.md)
+
+**Windows RTX 用户请升级到 2.2.0 或更高版本并安装 pywin32**。实测部分 NVIDIA 驱动在渲染进程退出后仍留下更新子进程。新版使用 Windows 作业对象约束每次渲染创建的进程树，并串行渲染视频帧。
 
 ## 实拍 PBR 材质、网格检测和多候选择优
 
@@ -10,10 +18,10 @@
 | --- | --- |
 | ![音箱](docs/wood.png) | ![玻璃瓶](docs/glass.png) |
 
-用 [Poly Haven Wood Table 001](https://polyhaven.com/a/wood_table_001) 的颜色、法线和 ARM 贴图渲染音箱。素材采用 [CC0](https://polyhaven.com/license)。从 2.1 样例包解压 gallery 文件夹到仓库根目录，配置好 RTX 后运行以下命令。Windows x64 本次验证使用 Python 3.14。
+用 [Poly Haven Wood Table 001](https://polyhaven.com/a/wood_table_001) 的颜色、法线和 ARM 贴图渲染音箱。素材采用 [CC0](https://polyhaven.com/license)。从 [2.1 样例包](https://github.com/huaian1124/yf-3d/releases/download/v2.1.0/yf-3d-gallery-v2.1.0.zip)解压 gallery 文件夹到仓库根目录，配置好 RTX 后运行以下命令。Windows x64 本次验证使用 Python 3.14。
 
 ~~~powershell
-py -3 -m pip install numpy Pillow manifold3d==4.0.0
+py -3 -m pip install numpy Pillow manifold3d==4.0.0 pywin32
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/speaker.txt walnut --pbr gallery/wood.json --assembly strict --rtx --web --focus-part cap0 --candidates 4
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/glass.pipe glass --studio soft --candidates 4 --rtx --web
 ~~~
@@ -59,7 +67,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.1.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.2.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -93,7 +101,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe animation --we
 需要 NVIDIA RTX 显卡、兼容 Vulkan 和 CUDA 12 的驱动及约 1 GB 可用空间。安装目录可自行指定。先查看 [NVIDIA 许可](https://docs.nvidia.com/cuda/eula/index.html) 和 [渲染器许可](https://github.com/nvpro-samples/vk_gltf_renderer/blob/v2026.12/LICENSE)。
 
 ~~~powershell
-py -3 -m pip install Pillow
+py -3 -m pip install Pillow pywin32
 py -3 -X utf8 skills/yf-3d/scripts/setup_rtx.py D:\Tools\yf-3d
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe studio --rtx --size 1600 1200 --spp 128 --web --gif
 ~~~
@@ -123,7 +131,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v2.1.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v2.2.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -146,6 +154,7 @@ py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx
 # 视频测试另需 FFmpeg、Playwright 和 Chromium 或 Chrome
 py -3 -X utf8 tests/check_video.py
+py -3 -X utf8 tests/check_cinematic.py
 ~~~
 
 修改网页或运行 Khronos 校验时需要 Node.js。运行 `npm ci --ignore-scripts` 和 `npm run build` 即可从 viewer.js 重新打包。Three.js 许可随包与生成网页保留，见 [THREE-LICENSE.txt](skills/yf-3d/assets/THREE-LICENSE.txt)。

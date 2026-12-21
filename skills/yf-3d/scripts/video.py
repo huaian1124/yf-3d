@@ -84,15 +84,22 @@ def web_frames(page_file,missing,count,args,save):
         browser.close()
 
 
-def movie(args,work,source,bob):
+def movie(args,work,source,bob,report,rig,trace):
     ffmpeg,probe=tool("ffmpeg"),tool("ffprobe")
     encoder=choose_encoder(ffmpeg,args.encoder)
     count=round(args.fps*args.seconds)
     size="%dx%d"%tuple(args.video_size)
     native=args.shot=="timeline"
     page=work/"viewer.html"
-    suffix="png" if native else "jpg"
-    key=hashlib.sha256(source if native else page.read_bytes())
+    cinematic=args.quality=="cinematic"
+    suffix="png" if native or cinematic else "jpg"
+    extra={}
+    if cinematic:
+        from cinematic import fingerprint,render_frames
+        exposure=report["rendering"]["exposure"]
+        key=fingerprint(work,args,rig,exposure)
+    else:
+        key=hashlib.sha256(source if native else page.read_bytes())
     key.update(str((args.shot,size,count,args.fps,args.video_spp,"1.2.0")).encode())
     if args.resume and native:
         if re.search(rb'\b(?:load|import)\s*\(|\.hdr',source,re.I):
@@ -108,7 +115,7 @@ def movie(args,work,source,bob):
         path=image(i)
         stamp=path.with_suffix(".sha256")
         return (not path.is_symlink() and not stamp.is_symlink() and path.is_file() and stamp.is_file() and
-                hashlib.sha256(path.read_bytes()).hexdigest()==stamp.read_text("ascii"))
+                hashlib.sha256(path.read_bytes()).hexdigest()==stamp.read_bytes().decode("ascii","replace"))
     def save(i,data):
         path=image(i)
         if path.is_symlink() or path.with_suffix(".sha256").is_symlink():
@@ -117,7 +124,9 @@ def movie(args,work,source,bob):
         if args.resume:
             path.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest(),encoding="ascii")
     missing=[i for i in range(count) if not args.resume or not valid(i)]
-    if native:
+    if cinematic:
+        extra=render_frames(work,args,report["parts"],rig,exposure,missing,count,save,trace)
+    elif native:
         for start in range(0,count,8):
             length=min(8,count-start)
             if not any(i in missing for i in range(start,start+length)):
@@ -138,12 +147,9 @@ def movie(args,work,source,bob):
     subprocess.run([ffmpeg,"-nostdin","-v","error","-xerror","-framerate",str(args.fps),
                     "-i",f"%06d.{suffix}","-frames:v",str(count),"-an","-c:v",encoder,*quality,
                     "-pix_fmt","yuv420p","-movflags","+faststart",target],cwd=cache,check=True)
-    result=subprocess.check_output([probe,"-v","error","-count_frames","-select_streams","v:0",
-        "-show_entries","stream=codec_name,nb_read_frames,width,height,avg_frame_rate","-of","json",target])
-    stream=json.loads(result)["streams"][0]
-    if ([stream["width"],stream["height"]]!=list(args.video_size) or stream["codec_name"]!="h264"
-            or int(stream["nb_read_frames"])!=count or stream["avg_frame_rate"]!=f"{args.fps}/1"):
-        raise SystemExit("视频尺寸、编码、帧数或帧率与请求不符")
-    return dict(shot=args.shot,engine="Bob" if native else "Three.js",encoder=encoder,
+    from temporal import audit
+    extra["audit"]=audit(target,ffmpeg,probe,count,args.fps,args.video_size,
+                         args.shot in ("orbit","showcase","mechanism"))
+    return dict(shot=args.shot,engine="Vulkan RTX" if cinematic else "Bob" if native else "Three.js",encoder=encoder,quality=args.quality,**extra,
                 frames=count,fps=args.fps,size=args.video_size,resumed=count-len(missing),
-                **({"spp":args.video_spp} if native else {}))
+                **({"spp":args.video_spp} if native or cinematic else {}))

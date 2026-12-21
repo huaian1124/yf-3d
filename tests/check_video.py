@@ -41,6 +41,7 @@ camera((2,-2,2),(0,0,0),fov=35)
             "-map","0:v","-f","framemd5","-"]).splitlines()
         hashes=[line.split(b",")[-1] for line in frames if not line.startswith(b"#")]
         assert len(hashes)==report["frames"] and len(set(hashes))>4
+        assert report["audit"]["decoded"]==len(hashes)
         return report
 
     opts=["--shot","explode","--rig",rig,"--web"]
