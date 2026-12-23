@@ -1,16 +1,21 @@
 ---
 name: yf-3d
-description: 从中文需求或参数化装配计划自动生成 Bob 模型，支持主体审图、纠错及增量修改，交付 GLB、RTX 棚拍图、多视角渲染、离线 Three.js 交互页、拆装与联动动画、MP4、逐帧 RTX 离线视频或 GIF。适用于工业零件、电子产品、产品图和已有 .pipe 场景的材质、布光、取景与模型检查。
+description: 用 Bob 制作或优化 3D 产品和可漫游世界。适用于 3A 环境写实精修、PBR 贴图、TripoSR 本地单图重建、PCB、开发板和机械零件、物理走查及虚幻引擎 UE5 导入与渲染验收。也支持 .pipe 与参数化装配、产品棚拍、RTX、GLB、交互页、拆装动画和 60 FPS MP4。
 ---
 
-# YF 3D 2.2.0
+# YF 3D
 
-使用 Bob 建模。先读已安装的 bob 技能并运行 `bob version` 与 `bob spec`，再按需查看 `bob spec materials` 或 `bob spec anim`。本版以 Bob 1.0.2 验收。下文命令相对技能根目录，路径有空格时加引号。
+## 先选工作流
+
+- 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
+- 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 2.3.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- 参考图建模与材质检索见 [离线工具](references/offline.md)。单物体 PNG/JPEG 可用 --width-mm 运行本地 TripoSR，先检查粗模再决定如何重建。工程外观用参数化，电子板没有电气连接信息。世界制作按 [八款游戏的制作对照表](references/production.md) 选择可验证的优化试验。
 
 ## 从需求开始
 
 - 先明确产品主体、尺寸、材质、用途和交付物，复用已有 .pipe 或 plan.json。任意自然语言由使用技能的助手理解，离线命令只识别约定词汇。
-- 快速建模。将“橙色桌面音箱，宽20厘米，双单元，工业棚”等短句保存为 UTF-8 的 .txt，再执行 `py -3 -X utf8 scripts/render.py brief.txt first --rtx --web`。支持音箱（单单元、双单元）、台灯和香水瓶。宽度用 mm 或 cm。配色可用橙色、墨绿、深蓝、米白、红色、黑色、白色、黄色。未指定的尺寸和色彩来自示例设计，须向用户披露。
+- 快速建模。将“橙色桌面音箱，宽20厘米，双单元，工业棚”等短句保存为 UTF-8 的 .txt，再执行 `py -3 -X utf8 scripts/render.py brief.txt first --rtx --web`。支持音箱（单单元、双单元）、相机、无线耳机、智能手表、PCB、电源模块、开发板、齿轮箱、电机、机械支架、台灯和香水瓶。宽度用 mm 或 cm。配色可用橙色、墨绿、深蓝、米白、红色、黑色、白色、黄色。未指定的尺寸和色彩来自示例设计，须向用户披露。
 - 其他可拆解产品按 [零件计划](references/plan.md) 编写 JSON。需要曲面、布尔运算、复杂运动时编写原生 Bob 脚本。禁止强行匹配无关模板。
 - 增量改色示例为 `py -3 -X utf8 scripts/render.py first/plan.json second --edit body.material=#146057 --rtx --reuse first`。尺寸、倒角或偏移改变后去掉 --reuse，由父子关系重新求位。每次使用新输出目录。
 - 计划输出附 plan.json、source.pipe、report.json。RTX 模式自动对所有机位执行小样审图，依赖 Pillow。原始 .pipe 加 --rtx --proof 可启用同样流程。CPU 模式只做几何和基础图像检查。
@@ -24,7 +29,7 @@ description: 从中文需求或参数化装配计划自动生成 Bob 模型，�
 
 1. 复用已有 .pipe。以米为单位，Z 向上。已有 OBJ、STL 可在源目录写 `part = load("mesh.obj")`。已有独立 GLB 可用 vk_gltf_renderer 查看，不支持把任意 GLB 当作 .pipe 输入。
 2. 使用原生 Bob 材质，或写 `mat("yf/gold")`。可选名称和实际参数在 [材质库](assets/materials.json)。后者由 render.py 展开，单独运行 Bob 时要用交付目录内展开后的 source.pipe。外部贴图、导入网格需另附，保留相对路径。
-3. 小图试渲染，例如 `py -3 -X utf8 scripts/render.py product.pipe draft --size 480 360 --spp 8`。读 report.json 并看实图。检查封闭性、体积、孔数、组件数、包围盒、接触关系与 warnings。Bob 简版 JSON 可能省略默认值 components=1 和 genus=0。封闭检查不能排除穿插或验证制造公差。错误回到对应脚本或灯光，携带证据修正，连续三次不通过时说明限制。
+3. 小图试渲染，例如 `py -3 -X utf8 scripts/render.py product.pipe draft --size 480 360 --spp 8`。读 report.json 并看实图。检查封闭性、体积、孔数、组件数、包围盒、接触关系与 warnings。Bob 简版 JSON 可能把极小体积舍入为零。遇到微小零件用 bob eval --full，当前脚本已采用完整精度。封闭检查不能排除穿插或验证制造公差。错误回到对应脚本或灯光，携带证据修正，连续三次不通过时说明限制。
 4. RTX 静帧示例为 `py -3 -X utf8 scripts/render.py product.pipe final --rtx --studio industrial --proof --size 1600 1200 --spp 128 --web`。每次使用新输出目录。可复用同源自包含模型，加 `--reuse draft`。只复用可信的本项目交付目录，改动脚本、升级引擎或引用外部资源时重新建模。
 5. 交付前检查最终图、模型与报告。多视角要核实画面确实不同。网页打开后实测旋转和复位，GIF 检查帧变化与首尾衔接。GLB 可能损失程序纹理、面积光和镜头特效，网页独立布光。只记录验收通过的场景与参数。
 

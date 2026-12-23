@@ -4,6 +4,7 @@ import json
 import math
 import re
 
+from products import PRODUCTS, populate
 from studio import MATERIALS, STUDIOS, read_glb, write_glb
 
 COLORS = {
@@ -34,7 +35,7 @@ FACES = {
     "left": (0, -1),
     "right": (0, 1),
 }
-DIMS = {"box": 3, "cylinder": 2, "ring": 3, "sphere": 1, "cone": 3}
+DIMS = {"ellipsoid": 3, "gear": 3, "box": 3, "cylinder": 2, "ring": 3, "sphere": 1, "cone": 3}
 
 
 def require(ok, message):
@@ -46,6 +47,7 @@ def brief(text):
     """仅接受可准确拆解的属性，避免遗漏用户要求。"""
     fields = {}
     tokens = {
+        **dict.fromkeys(PRODUCTS, "product"),
         "音箱": "product",
         "音响": "product",
         "台灯": "product",
@@ -56,6 +58,13 @@ def brief(text):
         **dict.fromkeys(LOOKS, "studio"),
     }
     rest = re.sub(r"[\s,，、。；;]|请|制作|生成|做|一个|一台|一盏|桌面|的|风格", "", text)
+    rest = re.sub(r"(深蓝|米白|墨绿)色", r"\1", rest)
+    rest = (
+        re.sub("pcb", "PCB", rest, flags=re.IGNORECASE)
+        .replace("电路板", "PCB")
+        .replace("步进电机", "电机")
+        .replace("蓝牙耳机", "无线耳机")
+    )
     while rest:
         size = re.match(r"(?:宽度?|直径)?(\d+(?:\.\d+)?)(毫米|厘米|mm|cm)", rest, re.IGNORECASE)
         if size:
@@ -72,11 +81,12 @@ def brief(text):
         require(key not in fields, "同一属性出现多次 " + key)
         fields[key] = val
     product = fields.get("product")
-    require(product, "缺少产品名，支持音箱、台灯、香水瓶")
+    require(product, "缺少产品名")
     if product == "音响":
         product = "音箱"
     require(product == "音箱" or "drivers" not in fields, "单元数仅用于音箱")
     width, paint, look = {
+        **PRODUCTS,
         "音箱": (200, "橙色", "industrial"),
         "台灯": (240, "墨绿", "dark"),
         "香水瓶": (84, "深蓝", "soft"),
@@ -88,11 +98,15 @@ def brief(text):
         p = {"shape": kind, "size": dim, "material": material}
         if parent:
             p.update(parent=parent, face=face, offset=list(offset))
+        elif any(offset):
+            p["offset"] = list(offset)
         if bevel:
             p["bevel"] = bevel
         parts[name] = p
 
-    if product == "音箱":
+    if product in PRODUCTS:
+        populate(product, color, put, parts)
+    elif product == "音箱":
         put("body", "box", [200, 78, 108], color, bevel=9)
         put("panel", "box", [188, 4, 96], "matte", "body", "front", bevel=1.8)
         dual = fields.get("drivers") != "单单元"
@@ -131,6 +145,8 @@ def brief(text):
         for field in ("size", "offset"):
             if field in p:
                 p[field] = [round(x * factor, 6) for x in p[field]]
+        if "holes" in p:
+            p["holes"] = [[round(v * factor, 6) for v in row] for row in p["holes"]]
         if "bevel" in p:
             p["bevel"] *= factor
     return {"studio": LOOKS.get(fields.get("studio"), look), "parts": parts}
@@ -170,7 +186,7 @@ def plan_input(path, edits):
             sep
             and name in parts
             and isinstance(parts[name], dict)
-            and field in ("size", "offset", "bevel", "material"),
+            and field in ("size", "offset", "bevel", "material", "holes", "teeth", "angle"),
             "无效修改 " + expr,
         )
         if field != "material":
@@ -200,7 +216,20 @@ def compile_plan(plan, aspect):
         for name, p in list(pending.items()):
             require(
                 isinstance(p, dict)
-                and set(p) <= {"shape", "size", "material", "bevel", "face", "parent", "offset"},
+                and set(p)
+                <= {
+                    "shape",
+                    "size",
+                    "material",
+                    "bevel",
+                    "face",
+                    "parent",
+                    "offset",
+                    "holes",
+                    "teeth",
+                    "angle",
+                    "hole_axis",
+                },
                 name + " 含未知属性",
             )
             parent = p.get("parent")
@@ -228,7 +257,33 @@ def compile_plan(plan, aspect):
                 name + " 需要两个偏移值",
             )
             d = [x / 1000 for x in dims]
-            if shape == "box":
+            require("holes" not in p or shape in ("box", "gear"), name + " 只有盒体或齿轮支持通孔")
+            require(
+                "hole_axis" not in p or ("holes" in p and p["hole_axis"] in ("x", "y", "z")),
+                name + " 请选择孔轴 x、y 或 z",
+            )
+            require(
+                not ({"teeth", "angle"} & p.keys()) or shape == "gear",
+                name + " 只有齿轮支持 teeth 和 angle",
+            )
+            if shape == "ellipsoid":
+                extent = d[:]
+                expr = f"sphere(0.5,segs=64,rings=40) | scale({d[0]:.10f},{d[1]:.10f},{d[2]:.10f})"
+            elif shape == "gear":
+                teeth = p.get("teeth")
+                angle = p.get("angle", 0)
+                require(
+                    type(teeth) is int
+                    and 12 <= teeth <= 160
+                    and teeth % 4 == 0
+                    and number(angle)
+                    and axis == 2
+                    and d[2] < d[0] * (teeth - 2.5) / (teeth + 2),
+                    name + " 齿轮参数错误",
+                )
+                extent = [d[0], d[0], d[1]]
+                expr = f"gear({teeth},module={d[0] / (teeth + 2):.10f},h={d[1]:.10f},bore={d[2] / 2:.10f}) | rot(0,0,{angle})"
+            elif shape == "box":
                 extent = d[:]
                 expr = f"box({d[0]:.10f},{d[1]:.10f},{d[2]:.10f})"
             elif shape == "sphere":
@@ -256,7 +311,43 @@ def compile_plan(plan, aspect):
                     p["bevel"] = safe
                 edge = "all" if shape == "box" else "rim"
                 expr += f" | bevel({edge},{safe / 1000:.10f},segs=6)"
-            if shape not in ("box", "sphere") and axis != 2:
+            if "holes" in p:
+                holes = p["holes"]
+                hole_axis = p.get("hole_axis", "z")
+                line = "xyz".index(hole_axis)
+                plane = [i for i in range(3) if i != line]
+                require(isinstance(holes, list) and 1 <= len(holes) <= 64, name + " 需提供 1–64 个孔位")
+                for j, row in enumerate(holes):
+                    require(
+                        isinstance(row, list) and len(row) == 3 and all(number(v) for v in row),
+                        name + " 孔位格式错误",
+                    )
+                    x, y, diameter = row
+                    require(diameter >= 0.05, name + " 孔径不能低于 0.05 毫米")
+                    if shape == "gear":
+                        root_radius = dims[0] * (teeth - 2.5) / (teeth + 2) / 2
+                        require(
+                            line == 2
+                            and dims[2] / 2 + diameter / 2 < math.hypot(x, y) < root_radius - diameter / 2,
+                            name + " 孔位须在轴孔与齿根之间",
+                        )
+                    else:
+                        require(
+                            all(
+                                abs(a) + diameter / 2 + (safe if bevel else 0) < b / 2
+                                for a, b in zip(row[:2], [dims[i] for i in plane])
+                            ),
+                            name + " 孔位超出平面",
+                        )
+                    require(
+                        all(math.hypot(x - u, y - v) > (diameter + r) / 2 for u, v, r in holes[:j]),
+                        name + " 孔位重叠",
+                    )
+                    at = [0, 0, 0]
+                    at[plane[0]], at[plane[1]] = x / 1000, y / 1000
+                    location = ",".join(f"{u:.10f}" for u in at)
+                    expr += f" | cut(cyl({diameter / 2000:.10f},{extent[line] * 2:.10f},segs=48,axis={hole_axis}),at=({location}))"
+            if shape not in ("box", "sphere", "ellipsoid") and axis != 2:
                 expr += " | rot(" + (f"0,{sign * 90},0" if axis == 0 else f"{-sign * 90},0,0") + ")"
             pos = [0, 0, 0]
             if parent:
@@ -277,11 +368,12 @@ def compile_plan(plan, aspect):
     lo = [min(c[i] - s[i] / 2 for c, s in bounds.values()) for i in range(3)]
     hi = [max(c[i] + s[i] / 2 for c, s in bounds.values()) for i in range(3)]
     x, y, z = [(a + b) / 2 for a, b in zip(lo, hi)]
-    radius = math.dist(lo, hi) * 1.78 / min(1, aspect)
+    flat = hi[2] - lo[2] < 0.43 * max(hi[0] - lo[0], hi[1] - lo[1])
+    radius = math.dist(lo, hi) * (1.25 if flat else 1.78) / min(1, aspect)
     lines.extend(
         [
             "a = radians(24+360*frame/frames)",
-            f"camera(({x:.9f}+{radius:.9f}*sin(a),{y:.9f}-{radius:.9f}*cos(a),{z + radius * 0.37:.9f}),({x:.9f},{y:.9f},{z:.9f}),fov=34)",
+            f"camera(({x:.9f}+{radius:.9f}*sin(a),{y:.9f}-{radius:.9f}*cos(a),{z + radius * (0.93 if flat else 0.37):.9f}),({x:.9f},{y:.9f},{z:.9f}),fov=34)",
             "render(size=(960,720),spp=32)",
         ]
     )
@@ -290,12 +382,30 @@ def compile_plan(plan, aspect):
     return ("\n".join(lines) + "\n").encode(), bounds, repairs
 
 
-def check_parts(bounds, report):
+def check_parts(bounds, report, plan=None):
     require(set(bounds) == set(report["parts"]), "导出零件与计划不符")
     for name, (center, size) in bounds.items():
         p = report["parts"][name]
+        if plan and "holes" in plan["parts"][name]:
+            require(
+                p.get("genus", 0)
+                == len(plan["parts"][name]["holes"]) + (plan["parts"][name]["shape"] == "gear"),
+                name + " 实际通孔数量不符",
+            )
         for side, sign in (("bbox_min", -1), ("bbox_max", 1)):
             expected = [a + sign * b / 2 for a, b in zip(center, size)]
+            # 齿轮外径是齿顶圆直径，旋转后外接盒小于齿顶圆。
+            if plan and plan["parts"][name]["shape"] == "gear":
+                teeth = plan["parts"][name]["teeth"]
+                for i, actual in enumerate(p[side][:2]):
+                    radius = size[i] / 2
+                    require(
+                        radius * math.cos(math.pi / teeth) - 0.00006
+                        <= sign * (actual - center[i])
+                        <= radius + 0.00006,
+                        name + " 齿顶圆不符",
+                    )
+                expected[:2] = p[side][:2]
             require(
                 all(math.isclose(a, b, abs_tol=0.00006, rel_tol=0.001) for a, b in zip(expected, p[side])),
                 name + " 实际包围盒与计划不符",

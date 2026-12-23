@@ -75,7 +75,7 @@ def web_frames(page_file,missing,count,args,save):
         browser=chrome.launch(headless=True,**options)
         page=browser.new_page(viewport={"width":960,"height":540},offline=True)
         page.set_content(page_file.read_text("utf8"))
-        page.wait_for_function("typeof window.yfFrame==='function'",timeout=30000)
+        page.locator("output[hidden]").wait_for(state="attached",timeout=30000)
         loop=args.shot in ("orbit","showcase","mechanism")
         for i in missing:
             phase=i/(count if loop else count-1)

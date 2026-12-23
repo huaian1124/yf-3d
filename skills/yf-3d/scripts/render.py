@@ -30,7 +30,7 @@ def bob(source, folder, *flags):
     binary = shutil.which("bob")
     if not binary:
         raise SystemExit("请先安装 Bob 并检查 bob version")
-    result = subprocess.run([binary, "eval", "--json", *flags, "-"], input=source,
+    result = subprocess.run([binary, "eval", "--full", *flags, "-"], input=source,
                             cwd=folder, stdout=subprocess.PIPE)
     if not result.stdout:
         raise SystemExit("Bob 没有返回 JSON，请检查命令和输出路径")
@@ -166,7 +166,7 @@ def build(args,work,source,plan):
     report["reused"]=bool(args.reuse)
     parts=list(report["parts"].values())
     if not parts or any(not p["watertight"] or p["volume"]<=0 for p in parts):
-        raise SystemExit("存在空件或未封闭零件，请用 bob eval --json 定位")
+        raise SystemExit("存在空件或未封闭零件，请用 bob eval --full 定位")
     for warning in report.get("warnings",[]):
         print("Bob 警告",warning,file=sys.stderr)
     read_glb(glb)
@@ -272,7 +272,8 @@ def photos(args,work,report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt 或零件计划 .json")
+    parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或 TripoSR 单图")
+    parser.add_argument("--width-mm",type=float,help="PNG/JPEG 单图重建目标宽度，毫米")
     parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
     parser.add_argument("--pbr",type=Path,help="GLB/RTX 的逐零件纹理清单")
@@ -348,9 +349,14 @@ def main():
     if args.output.exists():
         parser.error("输出已存在，请使用新目录")
     suffix=args.source.suffix.lower()
-    if suffix not in (".pipe",".json",".txt") or not args.source.is_file():
-        parser.error("请输入 .pipe、.txt 或 .json 文件")
-    if args.edit and suffix==".pipe":
+    photo=suffix in (".png",".jpg",".jpeg")
+    if (not photo and suffix not in (".pipe",".json",".txt")) or not args.source.is_file():
+        parser.error("请输入 .pipe、.txt、.json 或单物体 PNG/JPEG 文件")
+    if photo and (not args.width_mm or not 1<=args.width_mm<=100000 or args.reuse):
+        parser.error("单图需要 --width-mm 1–100000，不能使用 --reuse")
+    if not photo and args.width_mm is not None:
+        parser.error("--width-mm 仅用于图片")
+    if args.edit and (suffix==".pipe" or photo):
         parser.error("--edit 用于中文需求或零件计划")
     if not (all(32<=v<=8192 for v in args.size) and 4<=args.spp<=4096 and (args.exposure is None or 0<args.exposure<=100)):
         parser.error("宽高范围 32–8192，采样范围 4–4096，曝光范围 (0,100]")
@@ -361,7 +367,12 @@ def main():
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
     plan=None
-    if suffix==".pipe":
+    if photo:
+        from setup_tripo import CONFIG as TRIPO
+        if not TRIPO.is_file():
+            parser.error("请先运行 setup_tripo.py")
+        root=Path(TRIPO.read_text("utf8").strip())
+    elif suffix==".pipe":
         source=expand_materials(args.source.read_text("utf-8-sig")).encode()
     else:
         plan,changes=plan_input(args.source,args.edit)
@@ -378,10 +389,15 @@ def main():
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
+        if photo:
+            subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
+                Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
+            args.source=work/"proxy.pipe"
+            source=b'proxy = load("mesh.obj") | smooth() | mat("plastic",color=(0.57,0.62,0.66))\n'
         glb=work/"model.glb"
         report=build(args,work,source,plan)
         if plan:
-            check_parts(bounds,report)
+            check_parts(bounds,report,plan)
             report.update(edits=changes,repairs=repairs)
             (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
         if args.assembly:
@@ -406,6 +422,9 @@ def main():
             from cinematic import check_path
             report["assembly"]["motion"]=check_path(bodies,args,report["parts"],rig)
         files=[glb,*photos(args,work,report)]
+        if photo:
+            report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
+            files.extend([work/"mesh.obj",work/"colored.glb"])
         if plan:
             files.append(work/"plan.json")
         if need_web:

@@ -2,7 +2,25 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v2.2.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.2.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 RTX 视频与模型](https://github.com/huaian1124/yf-3d/releases/download/v2.2.0/yf-3d-gallery-v2.2.0.zip)
+[下载 v2.3.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.3.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+
+## 2.3 新增电子与机械建模、单图重建
+
+| 开发板 · 138 组零件 | 电源模块 · 33 组零件 | 齿轮箱 · 32 与 20 齿 |
+| --- | --- | --- |
+| ![开发板](docs/devboard.png) | ![电源模块](docs/power.png) | ![齿轮箱](docs/gearbox.png) |
+
+输入 UTF-8 文本可以生成 12 类可编辑外观方案。已有尺寸与公差要求时请检查 plan.json，整体缩放也会改变孔径与引脚间距。PCB 和开发板用于展示，没有真实网表、布线规则或通电验证。
+
+~~~powershell
+$entry = "skills/yf-3d/scripts/render.py"
+py -3 -X utf8 $entry examples/devboard.txt board-demo --web
+py -3 -X utf8 $entry examples/gearbox.txt gear-demo --rig examples/gearbox.json --web --mp4 --shot mechanism --seconds 8
+~~~
+
+- [本地单图重建与免费材质](skills/yf-3d/references/offline.md) 可选安装 TripoSR、U²-Net 后使用 PNG 或 JPEG。支持下载并缓存粗木、金属板、锈蚀金属三套 2K 贴图。无需云端账户，初次安装下载依赖与权重。代码包不含模型权重。
+- [漫游世界工作流](skills/yf-3d/references/world.md) 与 [八款游戏的制作对照表](skills/yf-3d/references/production.md) 提供场景诊断、分级精修、物理复查、光照、体积雾和 UE 交付检查。UE 和混元 3D 没有内置运行后端。
+- [验收数据与输入边界](docs/products.md) · [2.2 RTX 样片](https://github.com/huaian1124/yf-3d/releases/download/v2.2.0/yf-3d-gallery-v2.2.0.zip)
 
 ## RTX 离线视频
 
@@ -37,7 +55,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/glass.pipe glass --studio 
 | [![橙色音箱](docs/speaker.png)](examples/speaker.txt) | ![墨绿音箱](docs/jade.png) |
 | [![墨绿台灯](docs/tablelight.png)](examples/tablelight.txt) | [![深蓝香水瓶](docs/bottle.png)](examples/bottle.txt) |
 
-离线文本入口只识别音箱、台灯和香水瓶的约定属性。其他题材由 AI 助手根据需求编写 [装配计划](skills/yf-3d/references/plan.md) 或自由造型脚本。无需在线模型或付费 API。见 [2.0 验收与限制](docs/validation-2.md)。
+离线文本入口识别 12 类产品的约定属性。其他题材由 AI 助手根据需求编写 [装配计划](skills/yf-3d/references/plan.md) 或自由造型脚本。无需在线模型或付费 API。见 [2.0 验收与限制](docs/validation-2.md)。
 
 配置好 Bob 后可直接生成首稿。后两行示例需要已经安装 RTX 组件和 Pillow。
 
@@ -67,13 +85,13 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.2.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.3.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
 ~~~
 
-输出目录必须是新路径。直接双击 `output/viewer.html` 即可离线旋转和缩放，不依赖本地服务器。若只想看效果，也可以直接解压上方样例。
+输出目录必须是新路径。直接双击 `output/viewer.html` 即可离线旋转和缩放，不依赖本地服务器。若只想交互查看，请解压单独的离线交互页包。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -131,7 +149,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v2.2.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v2.3.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -149,6 +167,7 @@ GIF 和原生时间轴需要脚本使用 frame、frames 或 t 驱动运动。示
 npm ci --ignore-scripts
 py -3 -X utf8 tests/check_studio.py
 py -3 -X utf8 tests/check_quality.py
+py -3 -X utf8 tests/check_products.py
 py -3 -X utf8 tests/check_plans.py --rtx
 py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx
