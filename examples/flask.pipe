@@ -1,0 +1,9 @@
+def rim(z,x,y) = [(x*cos(2*pi*i/96)/1000,y*sin(2*pi*i/96)/1000,z/1000) for i in range(96)]
+foot = loft([rim(0,43,29),rim(2,45,31),rim(6,45,31),rim(8,43,30)]) | smooth() | mat("gold")
+lower = loft([rim(8,43,30),rim(14,46,31),rim(24,54,33),rim(39,62,36),rim(55,68,39),rim(71,70,40),rim(85,69,39),rim(98,65,37),rim(110,58,34)]) | smooth() | mat(color=(0.07,0.42,0.43),roughness=0.4)
+band = loft([rim(110,58,34),rim(114,55,33)]) | smooth() | mat("gold")
+neck = loft([rim(114,55,33),rim(122,48,31),rim(133,36,27),rim(142,27,23),rim(149,23,21),rim(157,21,20),rim(170,20,20),rim(193,20,20)]) | smooth() | mat(color=(0.82,0.78,0.64),roughness=0.36)
+top = loft([rim(193,20,20),rim(195,23,23),rim(199,23,23),rim(200,22,22)]) | smooth() | mat("gold")
+a = radians(90*frame)
+camera((0.67*sin(a),-0.67*cos(a),0.1),(0,0,0.1),ortho=true)
+render(transparent=true)

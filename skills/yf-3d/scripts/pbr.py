@@ -8,7 +8,7 @@ from review import values
 from studio import read_glb, write_glb
 
 
-def apply_maps(path, config):
+def apply_maps(path, config, wrap=False):
     import numpy as np
     from PIL import Image
 
@@ -52,6 +52,11 @@ def apply_maps(path, config):
 
     report = {}
     for name, spec in maps.items():
+        profile = isinstance(spec, dict) and spec.get("projection") == "profile"
+        if profile:
+            if set(spec) != {"projection", "base"}:
+                raise SystemExit("轮廓投影只接受一张外观图")
+            spec = {"base": spec["base"]}
         allowed = {"base", "normal", "height", "arm", "roughness", "metallic", "ao", "tile_mm"}
         if not isinstance(spec, dict) or not set(spec) <= allowed or not set(spec) - {"tile_mm"}:
             raise SystemExit("无效 PBR 字段 " + name)
@@ -86,8 +91,35 @@ def apply_maps(path, config):
         u = np.eye(3)[(axis + 1) % 3]
         v = np.eye(3)[(axis + 2) % 3]
         uv = np.column_stack(((xyz * u).sum(1), (xyz * v).sum(1))) * 1000 / tile
+        if profile or wrap:
+            # Bob 导出为 Y 向上。同一高度的椭圆环以 X 极值求半径，背面镜像以避免接缝。
+            y = xyz[:, 1]
+            _, row = np.unique(y, return_inverse=True)
+            radii = np.zeros(row.max() + 1)
+            np.maximum.at(radii, row, np.abs(xyz[:, 0]))
+            if np.ptp(y) <= 0 or radii.min() <= 0:
+                raise SystemExit("轮廓投影需要非零半径的水平椭圆环")
+            uv = np.column_stack(
+                (np.arccos(np.clip(-xyz[:, 0] / radii[row], -1, 1)) / np.pi, (y.max() - y) / np.ptp(y))
+            )
+            if profile:
+                # GLB 默认重复采样。留出半个纹素，避免顶部混入底色。
+                size = np.array(loaded["base"].size)
+                uv = (uv * (size - 1) + 0.5) / size
+            else:
+                # 在最宽截面估算半周长。端盖保留平面投影，侧面切线沿水平环。
+                wall = np.abs(normals[:, 1]) < 0.99999
+                arc = np.pi * (np.ptp(xyz[:, 0]) + np.ptp(xyz[:, 2])) / 4
+                uv[~wall] = xyz[~wall][:, [0, 2]] * 1000 / tile
+                uv[wall] *= np.array([arc, np.ptp(y)]) * 1000 / tile
+                u[~wall], v[~wall] = (1, 0, 0), (0, 0, 1)
+                v[wall] = (0, -1, 0)
+                u[wall] = np.cross(normals[wall], v[wall]) * np.where(xyz[wall, 2:] < 0, -1, 1)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
-        if sum(q.get("material")==prim["material"] for m in scene["meshes"] for q in m["primitives"])!=1:
+        if (
+            sum(q.get("material") == prim["material"] for m in scene["meshes"] for q in m["primitives"])
+            != 1
+        ):
             raise SystemExit("共用材质请先按零件拆分")
         mat = scene["materials"][prim["material"]]
         pbr = mat["pbrMetallicRoughness"]
@@ -124,7 +156,13 @@ def apply_maps(path, config):
                 for key in ("metallic", "roughness"):
                     if key in loaded:
                         pbr[key + "Factor"] = 1
-        report[name] = {"tile_mm": tile, "maps": sorted(set(spec) - {"tile_mm"})}
+        report[name] = (
+            {"projection": "profile", "maps": ["base"]}
+            if profile
+            else {"tile_mm": tile, "maps": sorted(set(spec) - {"tile_mm"})}
+        )
+        if wrap and not profile:
+            report[name]["projection"] = "mirrored_wrap"
     scene["buffers"][0]["byteLength"] = len(buf)
     write_glb(path, scene, buf)
     return report

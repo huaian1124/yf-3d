@@ -374,19 +374,21 @@ def compile_plan(plan, aspect):
         require(start != len(pending), "零件依赖存在环路 " + str(list(pending)))
     lo = [min(c[i] - s[i] / 2 for c, s in bounds.values()) for i in range(3)]
     hi = [max(c[i] + s[i] / 2 for c, s in bounds.values()) for i in range(3)]
-    x, y, z = [(a + b) / 2 for a, b in zip(lo, hi)]
-    flat = hi[2] - lo[2] < 0.43 * max(hi[0] - lo[0], hi[1] - lo[1])
-    radius = math.dist(lo, hi) * (1.25 if flat else 1.78) / min(1, aspect)
-    lines.extend(
-        [
-            "a = radians(24+360*frame/frames)",
-            f"camera(({x:.9f}+{radius:.9f}*sin(a),{y:.9f}-{radius:.9f}*cos(a),{z + radius * (0.93 if flat else 0.37):.9f}),({x:.9f},{y:.9f},{z:.9f}),fov=34)",
-            "render(size=(960,720),spp=32)",
-        ]
-    )
+    lines.extend(camera_lines(lo, hi, aspect))
     if "a" in parts:
         lines[-3:] = [re.sub(r"\ba\b", "_yf_angle", line) for line in lines[-3:]]
     return ("\n".join(lines) + "\n").encode(), bounds, repairs
+
+
+def camera_lines(lo, hi, aspect):
+    x, y, z = [(a + b) / 2 for a, b in zip(lo, hi)]
+    flat = hi[2] - lo[2] < 0.43 * max(hi[0] - lo[0], hi[1] - lo[1])
+    radius = math.dist(lo, hi) * (1.25 if flat else 1.78) / min(1, aspect)
+    return [
+        "a = radians(24+360*frame/frames)",
+        f"camera(({x:.9f}+{radius:.9f}*sin(a),{y:.9f}-{radius:.9f}*cos(a),{z + radius * (0.93 if flat else 0.37):.9f}),({x:.9f},{y:.9f},{z:.9f}),fov=34)",
+        "render(size=(960,720),spp=32)",
+    ]
 
 
 def check_parts(bounds, report, plan=None):

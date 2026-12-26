@@ -24,6 +24,18 @@ def foreground_image(source, src):
         rgba = ImageOps.exif_transpose(im).convert("RGBA")
         foreground = "alpha"
         if rgba.getchannel("A").getextrema() == (255, 255):
+            if src is None:
+                from importlib.util import find_spec
+
+                if find_spec("onnxruntime") is None:
+                    raise SystemExit("非透明图片需要 onnxruntime 或改用透明背景 PNG")
+                from setup_vision import CONFIG, FILES
+                from setup_tripo import verify
+
+                if not CONFIG.is_file():
+                    raise SystemExit("非透明图片需先运行 setup_vision.py，或提供透明背景 PNG")
+                src = Path(CONFIG.read_text("utf8").strip())
+                verify(src / "u2netp.onnx", FILES["u2netp.onnx"][1])
             foreground = "u2netp"
             net = session(src / "u2netp.onnx")
             rgb = np.asarray(rgba.convert("RGB").resize((320, 320)), dtype=np.float32)

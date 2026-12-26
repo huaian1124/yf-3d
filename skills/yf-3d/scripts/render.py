@@ -156,9 +156,10 @@ def build(args,work,source,plan):
         for key in ("proof","images","rendering","size","total_s","build_s","plan","edits","repairs"):
             report.pop(key,None)
     else:
-        flags=["--scene","--out",glb]
+        # Bob 也用 --size 写入 GLB 相机的宽高比，独立 RTX 出图时同样需要传入。
+        flags=["--scene","--out",glb,"--size","%dx%d"%tuple(args.size)]
         if not args.rtx:
-            flags += ["--render",png,"--spp",str(args.spp),"--size","%dx%d"%tuple(args.size)]
+            flags += ["--render",png,"--spp",str(args.spp)]
         report=bob(source,args.source.parent,*flags)
     report.pop("written",None)
     report["source_sha256"]=hashlib.sha256(source).hexdigest()
@@ -273,6 +274,8 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或 TripoSR 单图")
+    parser.add_argument("--profile",action="store_true",help="从直立单体正视图生成 Bob 椭圆放样")
+    parser.add_argument("--side",type=Path,help="配合 --profile 的右侧正交视图")
     parser.add_argument("--design",action="store_true",help="根据图片或中文短句生成三份可编辑方案并择优")
     parser.add_argument("--reference",type=Path,help="本地 PNG/JPEG 参考图，对照审查或配合 --design")
     parser.add_argument("--width-mm",type=float,help="PNG/JPEG 单图重建目标宽度，毫米")
@@ -360,6 +363,12 @@ def main():
         parser.error("--width-mm 仅用于图片")
     if args.edit and (suffix==".pipe" or photo):
         parser.error("--edit 用于中文需求或零件计划")
+    if args.side and (not args.profile or not args.side.is_file()):
+        parser.error("--side 需要 --profile 和有效的侧面图")
+    if args.profile and (not photo or args.design):
+        parser.error("--profile 需要正视图，不能和 --design 同时使用")
+    if args.profile and any(find_spec(k) is None for k in ("PIL","numpy")):
+        parser.error("--profile 依赖 Pillow 和 numpy")
     if photo and args.reference:
         parser.error("图片输入本身就是参考图，请省略 --reference")
     if args.design and (not photo and suffix!=".txt" or args.edit or args.reuse):
@@ -377,7 +386,7 @@ def main():
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
     plan=None
-    if args.design:
+    if args.design or args.profile:
         args.proof=args.rtx
     elif photo:
         from setup_tripo import CONFIG as TRIPO
@@ -412,13 +421,21 @@ def main():
                 if not args.studio:
                     args.studio=plan["studio"]
                 plan["studio"]=args.studio
-        if photo and not args.design:
+        if args.profile:
+            from profiles import build_profile,validate_profile
+            bake=not args.pbr
+            source,meta,views=build_profile(args.source,args.side,args.width_mm,args.size[0]/args.size[1],work,bake)
+            if bake:
+                args.pbr=work/"surface.json"
+        elif photo and not args.design:
             subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
                 Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
             args.source=work/"proxy.pipe"
             source=b'proxy = load("mesh.obj") | smooth() | mat("plastic",color=(0.57,0.62,0.66))\n'
         glb=work/"model.glb"
         report=build(args,work,source,plan)
+        if args.profile:
+            validate_profile(glb,meta,views,report)
         if plan:
             check_parts(bounds,report,plan)
             report.update(edits=changes,repairs=repairs)
@@ -432,7 +449,7 @@ def main():
                 raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
         if args.pbr:
             from pbr import apply_maps
-            report["pbr"]=apply_maps(glb,args.pbr)
+            report["pbr"]=apply_maps(glb,args.pbr,wrap=args.profile)
             report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
         if args.focus_part and args.focus_part not in report["parts"]:
             parser.error("指定零件不存在")
@@ -448,7 +465,10 @@ def main():
         files=[glb,*photos(args,work,report)]
         if args.design or args.reference:
             files.extend(finish(work,report,judge,ref,vision))
-        if photo and not args.design:
+        if args.profile:
+            if bake:
+                files.extend([work/"surface.png",work/"surface.json"])
+        elif photo and not args.design:
             report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
             files.extend([work/"mesh.obj",work/"colored.glb"])
         if plan:
