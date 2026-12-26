@@ -109,6 +109,10 @@ def build_room(path, enhanced=False, terrace=False):
             material = f'color="#{color}",shader=wood,color2="#{("573723" if color == wood else "976543")}",scale=2.5,roughness=0.48'
         elif enhanced and color == gold:
             material = 'color="#cda460",metallic=.87,roughness=.30'
+        elif enhanced and color == "stoneware":
+            material = 'color="#244e49",roughness=.26,clearcoat=.58'
+        elif enhanced and color == "bronze":
+            material = 'color="#866042",metallic=.79,roughness=.41'
         elif color == "light":
             material = 'color="#fff0cd",emissive=(1,0.82,0.5),emission=2'
         else:
@@ -434,6 +438,57 @@ def build_room(path, enhanced=False, terrace=False):
                 gold,
                 rot=(0, 0, i * 6),
             )
+        # 茶壶为独立壶身、壶盖、铜钮、提梁和弯嘴，杯柄朝向座位。
+        tx, ty = x + 0.035, y + 0.155
+        cyl("table", (tx, ty, 0.468), 0.146, 0.016, wood)
+        part(
+            "table",
+            "revolve([(0,0),(.065,0),(.092,.024),(.099,.072),(.089,.11),(.058,.136),(.052,.136),(.052,.129),(.082,.102),(.09,.07),(.085,.028),(.058,.009),(0,.009)],segs=64) | smooth()",
+            (tx, ty, 0.476),
+            "stoneware",
+        )
+        part(
+            "table",
+            "revolve([(0,0),(.069,0),(.065,.008),(.026,.018),(0,.018)],segs=48) | smooth()",
+            (tx, ty, 0.612),
+            "stoneware",
+        )
+        cyl("table", (tx, ty, 0.638), 0.015, 0.016, gold)
+        part(
+            "table",
+            "tube([(.083*cos(pi*i/28),0,.102+.124*sin(pi*i/28)) for i in range(29)],r=.006,segs=10) | smooth()",
+            (tx, ty, 0.476),
+            "bronze",
+        )
+        part(
+            "table",
+            "tube([(.073,-.032,.054),(.112,-.049,.072),(.134,-.064,.113),(.16,-.071,.127)],r=[.031,.022,.012,.015],segs=18) | smooth()",
+            (tx, ty, 0.476),
+            "stoneware",
+        )
+        part(
+            "table",
+            "tube([(.045+.042*sin(pi*i/20),0,.03*cos(pi*i/20)) for i in range(21)],r=.006,segs=10) | smooth()",
+            (x + 0.013, y - 0.215, 0.514),
+            "ece0c4",
+        )
+        part("table", "pipe(.0565,.055,.0025,segs=48)", (x + 0.013, y - 0.215, 0.558), gold)
+        # 手工装订书页、书签与细框眼镜。
+        for i in range(3):
+            a = math.radians(i * 6)
+            for j in range(3):
+                box(
+                    "table",
+                    (x - 0.32 + 0.14 * math.sin(a), y - 0.14 * math.cos(a), 0.47 + i * 0.038 + j * 0.009),
+                    (0.32, 0.0025, 0.0075),
+                    "dcc6a5",
+                    rot=(0, 0, 6 * i),
+                )
+        box("table", (x - 0.425, y - 0.173, 0.542), (0.023, 0.096, 0.002), "743c28", rot=(0, 0, 12))
+        for sign in (-1, 1):
+            part("table", "pipe(.034,.032,.003,segs=36)", (x - 0.32 + sign * 0.042, y, 0.576), gold)
+            box("table", (x - 0.32 + sign * 0.075, y + 0.047, 0.578), (0.003, 0.094, 0.003), "bronze")
+        box("table", (x - 0.32, y, 0.576), (0.018, 0.003, 0.003), gold)
     # 分层书架与书脊。
     x, y = center("shelf")
     box("shelf", (x + 0.19, y, 1.22), (0.04, 2.64, 2.44), wood)

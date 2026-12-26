@@ -2,7 +2,24 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v3.6.0](https://github.com/huaian1124/yf-3d/releases/tag/v3.6.0) · [湖岸完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-gallery-v3.6.0.zip) · [湖岸离线漫游](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-shore-v3.6.0.html) · [湖畔书房完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-gallery-v3.5.0.zip) · [单文件漫游网页](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-lakeside-v3.5.0.html) · [午后书房漫游包](https://github.com/huaian1124/yf-3d/releases/download/v3.4.0/yf-3d-gallery-v3.4.0.zip) · [梅瓶陈列与 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.3.0/yf-3d-gallery-v3.3.0.zip) · [3.2 模型](https://github.com/huaian1124/yf-3d/releases/download/v3.2.0/yf-3d-gallery-v3.2.0.zip) · [3.1 放样模型](https://github.com/huaian1124/yf-3d/releases/download/v3.1.0/yf-3d-gallery-v3.1.0.zip) · [3.0 三案样例](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+[下载 v3.7.0](https://github.com/huaian1124/yf-3d/releases/tag/v3.7.0) · [UE 渲染与完整模型](https://github.com/huaian1124/yf-3d/releases/download/v3.7.0/yf-3d-gallery-v3.7.0.zip) · [新版离线漫游](https://github.com/huaian1124/yf-3d/releases/download/v3.7.0/yf-3d-shore-v3.7.0.html) · [湖岸完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-gallery-v3.6.0.zip) · [湖岸离线漫游](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-shore-v3.6.0.html) · [湖畔书房完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-gallery-v3.5.0.zip) · [单文件漫游网页](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-lakeside-v3.5.0.html) · [午后书房漫游包](https://github.com/huaian1124/yf-3d/releases/download/v3.4.0/yf-3d-gallery-v3.4.0.zip) · [梅瓶陈列与 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.3.0/yf-3d-gallery-v3.3.0.zip) · [3.2 模型](https://github.com/huaian1124/yf-3d/releases/download/v3.2.0/yf-3d-gallery-v3.2.0.zip) · [3.1 放样模型](https://github.com/huaian1124/yf-3d/releases/download/v3.1.0/yf-3d-gallery-v3.1.0.zip) · [3.0 三案样例](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+
+## 3.7 从 Bob 到 Unreal Engine 5.9
+
+| UE 书房 | UE 湖岸 |
+| --- | --- |
+| ![UE 书房](docs/ue-room.png) | ![UE 湖岸](docs/ue-dock.png) |
+
+新版为茶几补上壶身、提梁、口沿、书页和眼镜，为栈桥加入三股绳、灯罩护笼、金属箍、铆钉和系缆桩。GLB 可以在独立的 UE 工程中完成标尺检查、关卡导入、重新加载与静态拍摄。参见 [UE 使用说明](skills/yf-3d/references/unreal.md)。
+
+运行以下命令前先完成引擎和 [湖岸素材](skills/yf-3d/references/shore.md) 的安装。shore 为解压后的样例目录，目标工程目录须为新目录。
+
+~~~powershell
+py -3 -X utf8 skills/yf-3d/scripts/ue_stage.py gallery/shore D:/Projects/Lakeside --editor "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" --hdr D:/Tools/yf-3d/lodge/shudu_lake_4k.hdr
+py -3 -X utf8 tests/check_ue.py gallery/shore --project D:/Projects/Lakeside
+~~~
+
+本机用 UE 5.9.0 完成导入和重开，实测 1,405 个实例与 1,208 个独立网格。项目保留 4 台相机、1 个 HDRI 背景。UE 负责本节中的静态拍摄。样例包内的 60 FPS 视频由 Three.js 渲染，网页交互与风场仅在网页中运行。技能不包含引擎安装文件。
 
 ## 3.6 湖岸栈桥
 
@@ -137,7 +154,7 @@ py -3 -X utf8 $entry examples/gearbox.txt gear-demo --rig examples/gearbox.json 
 ~~~
 
 - [本地单图重建与免费材质](skills/yf-3d/references/offline.md) 可选安装 TripoSR、U²-Net 后使用 PNG 或 JPEG。支持下载并缓存粗木、金属板、锈蚀金属三套 2K 贴图。无需云端账户，初次安装下载依赖与权重。代码包不含模型权重。
-- [漫游世界工作流](skills/yf-3d/references/world.md) 与 [八款游戏的制作对照表](skills/yf-3d/references/production.md) 提供场景诊断、分级精修、物理复查、光照、体积雾和 UE 交付检查。UE 和混元 3D 没有内置运行后端。
+- [漫游世界工作流](skills/yf-3d/references/world.md) 与 [八款游戏的制作对照表](skills/yf-3d/references/production.md) 提供场景诊断、分级精修、物理复查、光照、体积雾和 UE 交付检查。UE 需要单独安装编辑器，混元 3D 没有内置运行后端。
 - [验收数据与输入边界](docs/products.md) · [2.2 RTX 样片](https://github.com/huaian1124/yf-3d/releases/download/v2.2.0/yf-3d-gallery-v2.2.0.zip)
 
 ## RTX 离线视频
@@ -203,7 +220,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v3.6.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v3.7.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -267,7 +284,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v3.6.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v3.7.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 

@@ -1,0 +1,20 @@
+# 用 Unreal Editor 导入和拍摄湖岸场景
+
+适用于已由 YF 3D 生成的湖岸静态场景，使用本机 UE 5.9 的 Python、Interchange、Editor Scripting Utilities 和 HDRI Backdrop。不会安装或分发引擎。网页中的交互、碰撞、雾和风场是 Three.js 逻辑，不会随 GLB 自动迁移。
+
+## 准备与运行
+
+1. 按 [湖岸栈桥](shore.md) 生成场景，或将完整样例解压。输入目录需包含 model.glb 与 report.json。只处理本人信任的本地资产，保持原文件不变。引擎执行脚本前先确认来源。
+2. 在技能目录运行下列命令，按实际安装位置替换路径。选择全新项目目录。仅生成工程骨架时省略 --editor。没有 --hdr 时只做导入和重开，适用于核查尺度和数量。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_stage.py gallery/shore D:/Projects/Lakeside --editor "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" --hdr D:/Tools/yf-3d/lodge/shudu_lake_4k.hdr
+~~~
+
+3. 先校验 GLB 与报告的一致性，再生成一件 1 × 0.5 × 0.25 米的 Bob 标尺。导入阶段测量 UE 中的尺寸，按升序与 25、50、100 厘米比较，容差 0.1 厘米。之后以 Interchange 场景模式导入关卡、保存、关闭编辑器、再启动并比对实例数。尺寸排序无法检查轴向，另看实拍结果。
+4. 传入 HDR 时另启一次编辑器，为湖岸配置可移动光源、环境图和四个摄像机。单独对针叶网格关闭 Nanite，保留遮罩覆盖率，复核细叶。使用编辑器高分辨率截图，输出 Renders 下的 room.png、dock.png、tea.png 和 mooring.png。曝光和相机参数为此示例设计。首次运行需等待着色器编译。
+5. 依次检查 import.json、verify.json 和拍摄时的 capture.json，以及 Content/Scale.umap、Content/Shore.umap 和四张实际图像。在 Unreal Editor 中打开 YFShore.uproject，选择 Shore 关卡。导入异常时检查 Saved/Logs，保留失败工程，用新目录重试。脚本不覆盖既有项目。
+
+项目旁的 YFDerivedDataCache 用于本次进程的派生数据。系统组件和启动器仍可能在用户配置目录写入日志。发布时只分享有权分发的素材、脚本与输出，避免上传本机的自动生成配置、缓存或凭据。静帧验收不代表 UE 实时性能、物理碰撞、交互或 MRQ 视频验收。
+
+工作流依据 [Epic 的 Interchange 场景导入说明](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-assets-using-interchange-in-unreal-engine) 和 [UE 编辑器 Python 自动化截图](https://dev.epicgames.com/documentation/unreal-engine/write-editor-tests-with-python-in-unreal-engine?application_version=5.9)。

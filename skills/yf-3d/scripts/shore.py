@@ -53,13 +53,50 @@ def boardwalk(room, box, cyl, part):
             cyl("cap", (u, s * 0.935, 0.693), 0.087, 0.04, brass)
             cyl("beacon", (u, s * 0.935, 0.768), 0.057, 0.11, "light")
             cyl("cap", (u, s * 0.935, 0.837), 0.076, 0.028, "443830")
-            if i < 4:
-                part(
-                    "rope",
-                    "tube([(-1.56*i/16,0,.56-.18*sin(pi*i/16)) for i in range(17)],r=.016,segs=8)",
-                    (u, s * 0.935, 0),
-                    "ab9067",
+            # 防护笼、灯帽、柱脚铸件与钢索穿孔套。
+            part(
+                "hood",
+                "revolve([(0,0),(.089,0),(.088,.008),(.026,.042),(0,.042)],segs=40) | smooth()",
+                (u, s * 0.935, 0.851),
+                "bronze",
+            )
+            cyl("cap", (u, s * 0.935, 0.898), 0.014, 0.01, brass)
+            for j in range(6):
+                a = j * math.pi / 3
+                cyl(
+                    "cage",
+                    (u + 0.061 * math.cos(a), s * 0.935 + 0.061 * math.sin(a), 0.768),
+                    0.0038,
+                    0.112,
+                    "bronze",
                 )
+            for z in (0.041, 0.544, 0.594):
+                part("collar", "pipe(.086,.079,.027,segs=48)", (u, s * 0.935, z), "bronze")
+            for j in (-1, 1):
+                part(
+                    "rivet",
+                    "cyl(.012,.01,segs=12) | rot(90,0,0)",
+                    (u, s * 0.853, 0.544 if j < 0 else 0.594),
+                    brass,
+                )
+            if i < 4:
+                # 三股绳以相差 120 度的相位沿下垂中心线缠绕。
+                for strand, c in enumerate(("ab9067", "a68558", "b99c70")):
+                    twist = f"2*pi*(i/9+{strand}/3)"
+                    part(
+                        "rope",
+                        f"tube([(-1.56*i/189,.009*cos({twist}),.56-.18*sin(pi*i/189)+.009*sin({twist})) for i in range(190)],r=.0088,segs=6) | smooth()",
+                        (u, s * 0.935, 0),
+                        c,
+                    )
+        # 末端系缆桩，两端锚固，避让通行中心线。
+        q = x - 9.39
+        box("cleat", (q, s * 0.855, 0.014), (0.258, 0.117, 0.028), "bronze", 0.01)
+        for side in (-1, 1):
+            cyl("cleat", (q + side * 0.061, s * 0.855, 0.052), 0.023, 0.05, "bronze")
+            for offset in (-1, 1):
+                cyl("bolt", (q + side * 0.096, s * 0.855 + offset * 0.034, 0.032), 0.008, 0.008, brass)
+        box("cleat", (q, s * 0.855, 0.091), (0.326, 0.05, 0.04), "bronze", 0.016)
     box("eave", (x - 0.42, 0, h + 0.09), (1.1, d + 0.4, 0.18), walnut)
 
 

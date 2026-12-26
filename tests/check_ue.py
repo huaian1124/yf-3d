@@ -1,0 +1,72 @@
+"""验证隔离建项、源文件一致性、重用拒绝和真实编辑器记录。"""
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+repo = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("source", type=Path)
+parser.add_argument("--skill", type=Path, default=repo / "skills/yf-3d")
+parser.add_argument("--project", type=Path)
+args = parser.parse_args()
+sys.path.insert(0, str(args.skill.resolve() / "scripts"))
+from ue_stage import stage, digest
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    dest = root / "Standalone"
+    hdr = args.project / "SourceArt/Environment.hdr" if args.project else None
+    manifest = stage(args.source, dest, hdr if hdr and hdr.is_file() else None)
+    assert manifest["files"]["Shore.glb"] == digest(args.source / "model.glb")
+    assert manifest["scale_cm"] == [25, 50, 100]
+    assert (dest / "YFShore.uproject").is_file() and not list((dest / "Content").iterdir())
+    compile((dest / "ue_import.py").read_text("utf8"), "ue_import.py", "exec")
+    bad = root / "bad"
+    bad.mkdir()
+    (bad / "report.json").write_bytes((args.source / "report.json").read_bytes())
+    (bad / "model.glb").write_bytes(b"truncated")
+    for src, folder in [(args.source, dest), (bad, root / "rejected")]:
+        try:
+            stage(src, folder)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("应拒绝覆盖或损坏的输入")
+    assert not (root / "rejected").exists()
+    assert digest(dest / "SourceArt/Shore.glb") == manifest["files"]["Shore.glb"]
+    print("已验证工程准备、重用拒绝和损坏输入拦截")
+if args.project:
+    original = json.loads((args.project / "SourceArt/manifest.json").read_bytes())
+    assert original["files"] == manifest["files"]
+    for name, expected in original["files"].items():
+        assert name in ("Scale.glb", "Shore.glb", "Environment.hdr")
+        assert digest(args.project / "SourceArt" / name) == expected
+    for name in ("Scale", "Shore"):
+        assert (args.project / "Content" / (name + ".umap")).stat().st_size > 0
+    for phase in ("import", "verify"):
+        record = json.loads((args.project / (phase + ".json")).read_bytes())
+        assert record["phase"] == phase and record["success"]
+        assert record["instances"] == manifest["instances"]
+        assert all(abs(a - b) < 0.1 for a, b in zip(record["scale_cm"], manifest["scale_cm"]))
+        print(phase, record["engine"], record["instances"], record["unique_meshes"])
+
+    capture = args.project / "capture.json"
+    if (args.project / "SourceArt/Environment.hdr").exists():
+        from PIL import Image, ImageStat
+
+        status = json.loads(capture.read_bytes())
+        assert status["success"] and set(status["images"]) == {
+            "room.png",
+            "dock.png",
+            "tea.png",
+            "mooring.png",
+        }
+        assert status["pine_triangles"] > 100000
+        for name in status["images"]:
+            with Image.open(args.project / "Renders" / name) as image:
+                assert image.size == (1920, 1080)
+                assert ImageStat.Stat(image.convert("L")).stddev[0] > 10
+        print("已复核四张 UE 静帧、尺寸、亮度分布与针叶网格")

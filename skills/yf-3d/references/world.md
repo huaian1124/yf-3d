@@ -65,6 +65,8 @@
 
 ## 5. UE 导入、性能与最终验收
 
+对于 YF 3D 湖岸样例，先按照 [UE 自动导入与拍摄](unreal.md) 运行，再检查以下各项。
+
 1. 确认目标 UE 版本、工程副本、插件、平台和允许的输出。已有 UE 世界在关卡副本中修改，保留蓝图、Data Layers、碰撞、导航、流送与交互。不要把整张地图转换成扁平 GLB 往返。
 2. 非 UE 来源先整理资产、实例变换、材质和碰撞映射。使用目标版本支持的 [glTF / Interchange 导入](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-gltf-files-into-unreal-engine)，先用 1 米标尺和带方向标记的单件验证比例与朝向。Bob 为米制 Z 向上，glTF 通常 Y 向上，UE 默认厘米制、左手系 Z 向上。参见 [单位](https://dev.epicgames.com/documentation/en-us/unreal-engine/units-of-measurement-in-unreal-engine) 与 [轴向](https://dev.epicgames.com/documentation/en-us/unreal-engine/coordinate-system-and-spaces-in-unreal-engine)。标尺在默认单位应为 100 cm，避免二次缩放。
 3. 核对导入日志、实例数量、变换、层级、插槽、切线、透明、双面、法线、材质通道和骨架。按版本与资产实测 [Nanite](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine)、实例化、LOD/HLOD 和 [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine)，已有项目不要无条件转换。为高成本植被、透明和动态光分别测开销。
