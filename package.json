@@ -1,6 +1,6 @@
 {
   "name": "yf-3d",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "private": true,
   "scripts": {
     "build": "esbuild viewer.js --bundle --minify --legal-comments=inline --outfile=skills/yf-3d/assets/viewer.min.js"

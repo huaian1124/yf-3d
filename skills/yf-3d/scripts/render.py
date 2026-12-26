@@ -40,13 +40,19 @@ def bob(source, folder, *flags):
     return report
 
 
-def web(path, glb, label,rig,room=None):
+def web(path, glb, label,rig,room=None,hdr=None):
     template = (ASSETS / ("room.html" if room else "viewer.html")).read_text("utf8")
     js = (ASSETS / "viewer.min.js").read_text("utf8")
     license_text = (ASSETS / "THREE-LICENSE.txt").read_text("utf8")
     data = base64.b64encode(glb.read_bytes()).decode("ascii")
     page = template.replace("__MODEL__", data).replace("__JS__", js).replace("__LICENSE__", license_text)
     page=page.replace("__RIG__",json.dumps(room or rig).replace("<",r"\u003c"))
+    if room:
+        sky=""
+        if hdr:
+            from room_kit import panorama
+            sky=base64.b64encode(panorama(hdr)).decode("ascii")
+        page=page.replace("__SKY__",sky)
     path.write_text(page.replace("__NAME__", html.escape(label)), encoding="utf8")
 
 
@@ -295,6 +301,7 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或产品参考图")
+    parser.add_argument("--room-kit",type=Path,help="使用已校验的山居材质目录，开启双房间漫游")
     parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
     parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
@@ -339,6 +346,18 @@ def main():
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
+    kit_hdr=None
+    if args.room_kit:
+        if not args.room or args.pbr or args.hdr:
+            parser.error("--room-kit 需要 --room，使用配套环境光和贴图")
+        if any(find_spec(k) is None for k in ("cv2","numpy","PIL")):
+            parser.error("材质包需要 OpenCV、numpy、Pillow")
+        from room_kit import prepare
+        kit_hdr=prepare(args.room_kit)
+        if args.rtx:
+            args.hdr=kit_hdr
+            if args.env_rotation is None:
+                args.env_rotation=195
     if args.room:
         if (args.source.suffix.lower()!=".json" or args.scene or args.rig or args.reuse or args.edit
                 or args.reference or args.proof or args.candidates or args.focus_part or args.gif
@@ -441,7 +460,7 @@ def main():
     plan=room=None
     if args.room:
         from room import build_room
-        source,room=build_room(args.source)
+        source,room=build_room(args.source,enhanced=bool(kit_hdr))
     elif args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
@@ -506,6 +525,10 @@ def main():
         if room:
             from room import verify_room
             verify_room(room,report)
+            if kit_hdr:
+                from pbr import apply_maps
+                report["pbr"]=apply_maps(glb,args.room_kit,room_kit=True)
+                report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
             report["room"]=room
         if args.profile:
             validate_profile(glb,meta,views,report)
@@ -565,7 +588,7 @@ def main():
         if plan:
             files.append(work/"plan.json")
         if need_web:
-            web(work/"viewer.html",glb,args.source.stem,rig,room)
+            web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr)
         if room:
             (work/"room.json").write_bytes(args.source.read_bytes())
             files.append(work/"room.json")

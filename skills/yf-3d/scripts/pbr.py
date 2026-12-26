@@ -8,15 +8,15 @@ from review import values
 from studio import read_glb, write_glb
 
 
-def apply_maps(path, config, wrap=False):
+def apply_maps(path, config, wrap=False, *, room_kit=False):
     import numpy as np
     from PIL import Image
 
     scene, binary = read_glb(path)
     buf = bytearray(binary)
-    maps = json.loads(config.read_text("utf-8-sig"))
+    maps = None if room_kit else json.loads(config.read_text("utf-8-sig"))
     by_name = {mesh["name"]: mesh for mesh in scene["meshes"]}
-    if not isinstance(maps, dict) or not maps or not maps.keys() <= by_name.keys():
+    if not room_kit and (not isinstance(maps, dict) or not maps or not maps.keys() <= by_name.keys()):
         raise SystemExit("贴图配置需匹配 GLB 零件名")
     root = config.resolve().parent
 
@@ -39,6 +39,13 @@ def apply_maps(path, config, wrap=False):
         )
         scene["bufferViews"][-1]["target"] = 34962
         return i
+
+    if room_kit:
+        from room_kit import furnish
+        report=furnish(config,scene,binary,append,attr)
+        scene["buffers"][0]["byteLength"]=len(buf)
+        write_glb(path,scene,buf)
+        return report
 
     def texture(image):
         stream = io.BytesIO()

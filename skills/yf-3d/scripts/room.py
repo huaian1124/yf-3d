@@ -82,25 +82,29 @@ def layout(config):
     )
 
 
-def build_room(path):
+def build_room(path, enhanced=False):
     config = json.loads(path.read_text("utf-8-sig"))
     room = layout(config)
+    if enhanced:
+        room["annex"] = 2.65
     w, d, h = room["size"]
     X, Y = w / 2, d / 2
     lines = ["# 阅读室，米制 Z 向上"]
     rng = random.Random(34)
-    wood = "7d5137"
-    oak = "bc895d"
+    wood = "885a3c" if enhanced else "7d5137"
+    oak = "c88f60" if enhanced else "bc895d"
     cream = "eae0ce"
     black = "302827"
     gold = "bd8547"
     jade = "29615b"
-    clay = "b45632"
+    clay = "aa4c29" if enhanced else "b45632"
 
     def part(name, shape, at, color):
         move = ",".join(f"{v:.6f}" for v in at)
         if color in (wood, oak):
             material = f'color="#{color}",shader=wood,color2="#{("573723" if color == wood else "976543")}",scale=2.5,roughness=0.48'
+        elif enhanced and color == gold:
+            material = 'color="#cda460",metallic=.87,roughness=.30'
         elif color == "light":
             material = 'color="#fff0cd",emissive=(1,0.82,0.5),emission=2'
         else:
@@ -134,7 +138,7 @@ def build_room(path):
                 (b - a - 0.002, d / rows - 0.002, 0.11),
                 oak,
             )
-    for j, color in enumerate(["aec7c8", "829e9d", "496c66"]):
+    for j, color in enumerate([] if enhanced else ["aec7c8", "829e9d", "496c66"]):
         points = [(-23, -5), (23, -5)]
         for k in range(115, -116, -1):
             v = k / 5
@@ -153,11 +157,92 @@ def build_room(path):
     for lo, hi in ((-X, 0.02), (1.28, X)):
         box("wall", ((lo + hi) / 2, -Y - 0.06, h / 2), (hi - lo, 0.12, h), cream)
     box("lintel", (0.65, -Y - 0.06, (h + 2.35) / 2), (1.26, 0.12, h - 2.35), cream)
-    box("entry", (0.65, -Y - 0.09, 1.175), (1.26, 0.06, 2.35), wood)
-    box("entry", (1.08, -Y - 0.035, 1.03), (0.23, 0.05, 0.044), gold, 0.012)
+    track = 0.205 if enhanced else 0.09
+    box("entry", (0.65, -Y - track, 1.175), (1.26, 0.06, 2.35), wood)
+    box("entry", (1.08, -Y - track + 0.055, 1.03), (0.23, 0.05, 0.044), gold, 0.012)
     box("sill", (-X - 0.05, 0, 0.16), (0.1, d, 0.32), wood)
     box("frame", (-X - 0.05, 0, h - 0.16), (0.1, d, 0.32), wood)
+    if enhanced:
+        # 滑门后的玄关与阅读室共用地坪，关闭时门扇完整覆盖洞口。
+        depth = room["annex"]
+        z = -Y - depth / 2 - 0.12
+        box("floor", (0, z, -0.055), (w, depth + 0.24, 0.11), oak)
+        box("annex", (0, z, h + 0.05), (w, depth, 0.1), cream)
+        box("annex", (0, -Y - depth - 0.18, h / 2), (w, 0.12, h), cream)
+        for sign in (-1, 1):
+            box("annex", (sign * (X + 0.06), z, h / 2), (0.12, depth, h), cream)
+        # 靠墙长凳、挂画、黄铜壁灯。
+        box("bench", (0, z - 1.01, 0.43), (2.1, 0.43, 0.09), wood, 0.025)
+        for sign in (-1, 1):
+            box("bench", (sign * 0.78, z - 1.01, 0.1925), (0.12, 0.38, 0.385), wood, 0.012)
+            part("globe", "sphere(.11,segs=24,rings=12) | smooth()", (sign * 1.32, z - 1.18, 1.72), "light")
+        box("mirror", (0, z - 1.29, 1.61), (1.15, 0.05, 1.53), gold, 0.018)
+        box("mirror", (0, z - 1.256, 1.61), (1.094, 0.02, 1.47), jade)
+        part("mirror", "cyl(.34,.02,segs=64) | rot(90,0,0)", (0, z - 1.23, 1.61), gold)
+        for i in range(8):
+            for sign in (-1, 1):
+                box(
+                    "doorstrip",
+                    (0.115 + i * 0.149, -Y - track + sign * 0.036, 1.175),
+                    (0.012, 0.012, 2.33),
+                    black,
+                )
+        box("entry", (0.19, -Y - track - 0.054, 1.14), (0.043, 0.048, 0.51), gold, 0.009)
+        box("rail", (0.65, -Y - track, 2.39), (3.9, 0.1, 0.08), black)
+        for sign in (-1, 1):
+            box("sash", (-X - 0.145, sign * (d - 0.1) / 8, h / 2), (0.045, 0.042, h - 0.64), wood)
+            box("sash", (-X - 0.145, 0, h / 2 + sign * (h / 2 - 0.35)), (0.045, (d - 0.1) / 4, 0.06), wood)
+        box("sash", (-X - 0.145, 0, 1.18), (0.045, (d - 0.1) / 4, 0.04), wood)
+        box("sash", (-X - 0.112, 0.24, 1.22), (0.028, 0.16, 0.035), gold)
+        # 窗外树群由枝干和三维叶簇组成，环境贴图只负责远景。
+        grove = random.Random(71)
+        for j in range(6):
+            gx = -X - 1.3 - grove.random() * 2.4
+            gy = -3 + j * 1.58
+            top = grove.uniform(2.65, 4.8)
+            part(
+                "bark",
+                f"tube([(0,0,-3),(.12,0,.9),(-.07,.1,{top})],r=[.14,.085,.016],segs=10)",
+                (gx, gy, 0),
+                "574936",
+            )
+            for k in range(12):
+                a = 2.4 * k
+                reach = 1.12 - 0.046 * k
+                u, v = math.cos(a) * reach, math.sin(a) * reach
+                level = top - 2.7 + 0.208 * k
+                part(
+                    "bark",
+                    f"tube([(.05,0,{level - 0.39}),({u * 0.6},{v * 0.6},{level - 0.18}),({u},{v},{level})],r=[.026,.014,.004],segs=6)",
+                    (gx, gy, 0),
+                    "615139",
+                )
+                for q in range(13):
+                    pos = (
+                        gx + u * grove.uniform(0.5, 1.22) + grove.uniform(-0.23, 0.23),
+                        gy + v + grove.uniform(-0.3, 0.3),
+                        level + grove.uniform(-0.18, 0.22),
+                    )
+                    tip = (gx + u, gy + v, level)
+                    part("twig", f"tube([{tip},{pos}],r=.003,segs=5)", (0, 0, 0), "594635")
+                    part(
+                        "leaf",
+                        f"sphere(1,segs=8,rings=4) | scale(.145,.062,.017) | rot(0,{grove.randint(-45, 45)},{grove.randint(0, 180)}) | smooth()",
+                        pos,
+                        grove.choice(["7a8b39", "324623", "4f642d", "849549", "9b9e49"]),
+                    )
+        for j in range(2):
+            for i in range(9):
+                box(
+                    "blind",
+                    (-X + 0.04, (d / 2) * (j - 0.5), h - 0.39 - i * 0.066),
+                    (0.108, d / 2 - 0.035, 0.012),
+                    oak,
+                    rot=(0, 22, 0),
+                )
     for i in range(9):
+        if enhanced and i == 4:
+            continue
         box("frame", (-X - 0.04, (d - 0.10) * (i / 8 - 0.5), h / 2), (0.1, 0.08, h - 0.64), wood)
     box("frame", (-X - 0.04, 0, h - 0.79), (0.12, d, 0.05), wood)
     for i in range(15):
@@ -168,15 +253,80 @@ def build_room(path):
     box("trim", (X - 0.009, 0, 0.06), (0.018, d, 0.12), wood)
     # 并排软垫、木扶手和倾斜靠枕。
     x, y = center("sofa")
+    if enhanced:
+        # 鼓起的超椭圆靠枕，边缘收紧并沿中缝包边。
+        def pillow(sign):
+            loops = []
+            for i in range(15):
+                a = math.pi * (i + 0.12) / 14.24
+                ring = []
+                for k in range(40):
+                    t = 2 * math.pi * k / 40
+
+                    def power(v):
+                        return math.copysign(abs(v) ** 0.42, v)
+
+                    f = math.sin(a) ** 0.54
+                    ripple = 1 + 0.018 * math.sin(t * 8 + sign) * math.sin(a) ** 4
+                    ring.append(
+                        (
+                            round(0.258 * f * power(math.cos(t)) * ripple, 5),
+                            round(0.121 * math.cos(a) * (1 - 0.17 * math.sin(a) ** 5), 5),
+                            round(0.26 * f * power(math.sin(t)), 5),
+                        )
+                    )
+                loops.append(ring)
+            turn = f" | rot(-13,{sign * 16},{sign * 13})"
+            pos = (x + sign * 0.973, y - 0.21, 0.741)
+            part(
+                "pillow",
+                f"loft({loops})" + turn + " | smooth(angle=80)",
+                pos,
+                jade if sign < 0 else "e3c68c",
+            )
+            part(
+                "cord",
+                f"tube({loops[7] + [loops[7][0]]},r=.004,segs=6)" + turn,
+                pos,
+                "294234" if sign < 0 else "af834a",
+            )
+
     box("sofa", (x, y, 0.15), (2.94, 0.96, 0.18), wood, 0.035)
     box("sofa", (x, y + 0.35, 0.6), (2.98, 0.30, 0.84), "bf603b", 0.095)
     for i in (-1, 0, 1):
+        if enhanced:
+            for side in (-1, 1):
+                path = [
+                    (
+                        round(
+                            0.405
+                            * math.copysign(abs(math.cos(t * 0.15708)) ** 0.24, math.cos(t * 0.15708)),
+                            5,
+                        ),
+                        round(
+                            0.422
+                            * math.copysign(abs(math.sin(t * 0.15708)) ** 0.24, math.sin(t * 0.15708)),
+                            5,
+                        ),
+                        0,
+                    )
+                    for t in range(40)
+                ]
+                part(
+                    "piping",
+                    f"tube({path + [path[0]]},r=.004,segs=6)",
+                    (x + i * 0.83, y - 0.11, 0.365 + side * 0.085),
+                    "92442c",
+                )
         box("sofa", (x + i * 0.83, y - 0.11, 0.365), (0.824, 0.86, 0.25), "d5784b", 0.07)
         box("sofa", (x + i * 0.83, y + 0.145, 0.735), (0.824, 0.225, 0.60), "ce6b41", 0.08, (-10, 0, 0))
     for sign in (-1, 1):
         for j in (-1, 1):
             cyl("sofa", (x + sign * 1.32, y + j * 0.37, 0.03), 0.045, 0.06, black)
         box("sofa", (x + sign * 1.375, y - 0.03, 0.478), (0.245, 0.98, 0.53), "bd5b35", 0.078)
+        if enhanced:
+            pillow(sign)
+            continue
         box(
             "sofa",
             (x + sign * 0.994, y - 0.148, 0.695),
@@ -190,6 +340,15 @@ def build_room(path):
         u = i * 0.795
         box("art", (u, Y - 0.038, 1.91), (0.74, 0.068, 1.13), black, 0.012)
         box("art", (u, Y - 0.076, 1.91), (0.696, 0.012, 1.086), "f6e8cd")
+        if enhanced:
+            box("mount", (u, Y - 0.084, 1.91), (0.641, 0.004, 0.959), gold)
+            box(
+                "print" + str((53681, 55433, 36539)[i + 1]),
+                (u, Y - 0.087, 1.91),
+                (0.632, 0.002, 0.95),
+                "faf5e9",
+            )
+            continue
         part(
             "art",
             "cyl(.201,.009,segs=64) | rot(90,0,0)",
@@ -226,6 +385,30 @@ def build_room(path):
         (x + 0.31, y, 0.46),
         jade,
     )
+    if enhanced:
+        # 茶几上的果碗、陶杯和铜杯垫。
+        for u, v, r, c in [
+            (0.255, -0.025, 0.047, "df8b22"),
+            (0.354, -0.037, 0.05, "c75925"),
+            (0.319, 0.048, 0.044, "e1ad31"),
+        ]:
+            part("table", f"sphere({r},segs=24,rings=12) | smooth()", (x + u, y + v, 0.474 + r), c)
+        cyl("table", (x + 0.013, y - 0.215, 0.465), 0.081, 0.01, gold)
+        part(
+            "table",
+            "revolve([(0,0),(.043,0),(.056,.089),(.052,.089),(.039,.006),(0,.006)],segs=48) | smooth()",
+            (x + 0.013, y - 0.215, 0.47),
+            "ece0c4",
+        )
+        cyl("table", (x + 0.013, y - 0.215, 0.545), 0.049, 0.003, "432312")
+        for i in range(3):
+            box(
+                "table",
+                (x - 0.32, y - 0.14, 0.48 + i * 0.038),
+                (0.21, 0.003, 0.006),
+                gold,
+                rot=(0, 0, i * 6),
+            )
     # 分层书架与书脊。
     x, y = center("shelf")
     box("shelf", (x + 0.19, y, 1.22), (0.04, 2.64, 2.44), wood)
@@ -248,6 +431,14 @@ def build_room(path):
             else:
                 for k in range(rng.randint(5, 10)):
                     ht = rng.uniform(0.20, 0.315)
+                    if enhanced:
+                        for line in (0.036, ht - 0.031, ht - 0.023):
+                            box(
+                                "foil",
+                                (x - 0.153, v - 0.35 + k * 0.069, z + 0.02 + line),
+                                (0.002, 0.055, 0.003),
+                                gold,
+                            )
                     box(
                         "shelf",
                         (x - 0.025, v - 0.35 + k * 0.069, z + 0.02 + ht / 2),
@@ -258,6 +449,12 @@ def build_room(path):
     cyl("lamp", (x, y, 0.025), 0.22, 0.05, black)
     cyl("lamp", (x, y, 0.77), 0.018, 1.47, gold)
     part("lamp", "sphere(.233,segs=48,rings=24) | smooth()", (x, y, 1.68), "light")
+    if enhanced:
+        cyl("lamp", (x, y, 1.46), 0.08, 0.03, gold)
+        for n in range(8):
+            z = (n - 3.5) * 0.047
+            r = math.sqrt(0.234**2 - z * z)
+            part("lamp", f"pipe({r + 0.003},{r - 0.002},.006,segs=64)", (x, y, 1.68 + z), gold)
     room["lamp"] = [x, y, 1.68]
     x, y = center("tree")
     part("tree", "cone(.17,.235,.44,segs=48,z0=0) | smooth()", (x, y, 0), "bb7555")
@@ -280,6 +477,8 @@ def build_room(path):
                 (x + u * (r - 0.08 * j * j), y + v * (r - 0.08 * j * j), z - 0.15 * j * j),
                 rng.choice(["355437", "697843", "4d6838"]),
             )
+    if enhanced:
+        lines.append(f'light("point",at=({X - 1.25},0,2.61),color=(1,.86,.68),power=16,radius=.16)')
     lines.extend(
         [
             "world(top=(0.62,0.8,1),horizon=(1,0.94,0.83),strength=1.1)",

@@ -1,4 +1,9 @@
 import * as T from "three";
+import {EffectComposer} from "three/addons/postprocessing/EffectComposer.js";
+import {RenderPass} from "three/addons/postprocessing/RenderPass.js";
+import {GTAOPass} from "three/addons/postprocessing/GTAOPass.js";
+import {SMAAPass} from "three/addons/postprocessing/SMAAPass.js";
+import {OutputPass} from "three/addons/postprocessing/OutputPass.js";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 
 // 使用固定种子的微纹理，视频逐帧渲染时保持纹理相位。
@@ -26,18 +31,22 @@ function surface(wood){
 }
 
 // 房间内的静态物件按外观合批。原始 GLB 仍保留每个网格。
-export function walk(renderer,scene,model,room){
+export async function walk(renderer,scene,model,room){
   const canvas=renderer.domElement, $=id=>document.getElementById(id);
   const [w,d]=room.size, radius=room.radius;
   const camera=new T.PerspectiveCamera(58,1,.035,80);
   const groups=new Map(),grain=surface(true),linen=surface(false);
+  const lodge=!!room.annex;
+  const door=new T.Group(),sash=new T.Group(),blinds=[];
+  scene.add(door,sash);
   model.updateMatrixWorld();
   model.traverse(n=>{
     if(n.isLight)n.visible=false;
     if(!n.isMesh)return;
     const m=n.material;
     const wood=m.userData.bob_shader==="wood";
-    if(wood||/^(rug|sofa)_/.test(n.name)){
+    if(m.map)m.map.anisotropy=4;
+    if(!m.map&&(wood||/^(rug|sofa)_/.test(n.name))){
       const pos=n.geometry.getAttribute("position"),uv=[];
       for(let i=0;i<pos.count;i++){
         const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
@@ -46,11 +55,28 @@ export function walk(renderer,scene,model,room){
       n.geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
       m.map=wood?grain:linen;
     }
-    const k=[m.color.getHex(),m.roughness,m.metalness,m.emissive.getHex(),m.map?.uuid].join("/");
+    n.castShadow=n.receiveShadow=true;
+    const k=[m.color.getHex(),m.roughness,m.metalness,m.emissive.getHex(),m.map?.uuid,m.normalMap?.uuid,m.emissiveIntensity].join("/");
     if(!groups.has(k))groups.set(k,[]);
     groups.get(k).push(n);
-    n.castShadow=n.receiveShadow=true;
   });
+  if(lodge){
+    for(const [key,batch] of groups){
+      groups.set(key,batch.filter(n=>{
+        if(/^(entry|doorstrip)_/.test(n.name)){door.attach(n);return false}
+        if(n.name.startsWith("sash_")){sash.attach(n);return false}
+        if(n.name.startsWith("blind_")){
+          n.geometry.computeBoundingBox();
+          const pivot=n.geometry.boundingBox.getCenter(new T.Vector3());
+          n.geometry.translate(-pivot.x,-pivot.y,-pivot.z);
+          n.position.copy(pivot);
+          blinds.push({n,pivot});
+          return false;
+        }
+        return true;
+      }));
+    }
+  }
   // 固定家具与光源只需绘制一次阴影。对照测试使用相同机位和分辨率。
   const baseline=location.hash==="#baseline";
   if(!baseline){
@@ -79,7 +105,59 @@ export function walk(renderer,scene,model,room){
   sun.shadow.normalBias=.012;
   const lamp=new T.PointLight(0xffce83,5,3.8);
   lamp.position.set(room.lamp[0],room.lamp[2],-room.lamp[1]);
-  scene.add(sun,lamp,new T.HemisphereLight(0xfff8eb,0xe5c8b8,1.55));
+  const hemi=new T.HemisphereLight(0xfff8eb,0xe5c8b8,1.55);
+  scene.add(sun,lamp,hemi);
+  let composer,ssao,clock=15,cycling=false,opening=false,raised=false,sliding=false,lift=0;
+  if(lodge){
+    const sky=await new T.TextureLoader().loadAsync("data:image/jpeg;base64,"+$("sky").textContent);
+    sky.mapping=T.EquirectangularReflectionMapping;
+    sky.colorSpace=T.SRGBColorSpace;
+    scene.background=scene.environment=sky;
+    scene.backgroundRotation.y=scene.environmentRotation.y=195*Math.PI/180;
+    scene.fog=new T.FogExp2(0xe2c7a4,.022);
+    const hall=new T.PointLight(0xffce8f,7,5);
+    hall.position.set(0,2.28,d/2+1.62);
+    scene.add(hall);
+    const buffer=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4});
+    composer=new EffectComposer(renderer,buffer);
+    composer.addPass(new RenderPass(scene,camera));
+    ssao=new GTAOPass(scene,camera,512,512,{}, {radius:.38,thickness:.22,samples:8,scale:1.4},{samples:8,radius:5});
+    ssao.blendIntensity=.82;
+    composer.addPass(ssao);
+    composer.addPass(new OutputPass());
+    composer.addPass(new SMAAPass());
+    renderer.info.autoReset=false;
+    document.querySelector("aside").hidden=false;
+    document.querySelector("header b").textContent="湖畔书房";
+    document.title="湖畔书房 · YF 3D";
+    $("door").onclick=()=>{
+      if(opening&&Math.abs(y+d/2+.17)<.55){$("door").textContent="请退离门口";return}
+      opening=!opening;
+      $("door").textContent=opening?"关门":"开门";
+    };
+    $("sash").onclick=()=>{sliding=!sliding;$("sash").textContent=sliding?"关窗":"开窗"};
+    $("shade").onclick=()=>{raised=!raised;$("shade").textContent=raised?"放帘":"收帘"};
+    $("cycle").onclick=()=>{cycling=!cycling;$("cycle").textContent=cycling?"暂停时间":"昼夜循环"};
+    $("hour").oninput=()=>{cycling=false;$("cycle").textContent="昼夜循环";clock=Number($("hour").value);light()};
+  }
+  function light(){
+    const sunHeight=Math.sin((clock-6)*Math.PI/12);
+    const day=T.MathUtils.smoothstep(sunHeight,-.12,.24);
+    const warm=1-T.MathUtils.smoothstep(sunHeight,0,.9);
+    sun.position.set(13*Math.cos((clock-6)*Math.PI/12),Math.max(1,7.2*sunHeight),4.1);
+    sun.color.setRGB(1,1-.62*warm,.87-.68*warm);
+    sun.intensity=day*4.1;
+    hemi.color.setHex(0xaac9ff).lerp(new T.Color(0xffeedc),day);
+    hemi.intensity=.23+day*.72;
+    scene.backgroundIntensity=.018+day*1.5;
+    scene.environmentIntensity=.1+day*.4;
+    lamp.intensity=2.2+9*(1-day);
+    renderer.toneMappingExposure=1.17;
+    renderer.shadowMap.needsUpdate=true;
+    $("hour").value=clock;
+    $("clock").textContent=String(Math.floor(clock)).padStart(2,"0")+":"+String(Math.floor(clock*60)%60).padStart(2,"0");
+    dirty=true;
+  }
   // 柔和接触阴影补足家具下方的环境遮蔽。
   const pad=document.createElement("canvas");
   pad.width=pad.height=128;
@@ -105,6 +183,11 @@ export function walk(renderer,scene,model,room){
     pitch=Math.atan2(c-room.eye,Math.hypot(a-x,b-y));
   }
   function free(a,b){
+    if(lodge&&b< -d/2+radius){
+      if(Math.abs(a)>w/2-radius||b< -d/2-room.annex+radius)return false;
+      if(b> -d/2-.28-radius)return opening&&door.position.x>1.27&&Math.abs(a-.65)<.63-radius;
+      return !(Math.abs(a)<1.05+radius&&b< -d/2-2.24+radius);
+    }
     return Math.abs(a)<=w/2-radius && Math.abs(b)<=d/2-radius &&
       !Object.values(room.bounds).some(([l,f,r,t])=>a>l-radius&&a<r+radius&&b>f-radius&&b<t+radius);
   }
@@ -121,11 +204,16 @@ export function walk(renderer,scene,model,room){
   function draw(){
     camera.position.set(x,room.eye,-y);
     camera.rotation.set(pitch,-yaw,0,"YXZ");
-    renderer.render(scene,camera);
+    if(composer){renderer.info.reset();composer.render()}
+    else renderer.render(scene,camera);
     dirty=false;
   }
   function resize(width,height){
     renderer.setSize(width,height,false);
+    if(composer){
+      composer.setSize(width,height);
+      ssao.setSize(Math.ceil(width*.65),Math.ceil(height*.65));
+    }
     camera.aspect=width/height;
     camera.updateProjectionMatrix();
     dirty=true;
@@ -160,12 +248,29 @@ export function walk(renderer,scene,model,room){
   };
   const fit=()=>resize(canvas.clientWidth,canvas.clientHeight);
   window.addEventListener("resize",fit);
-  fit();pose(0);draw();
+  fit();pose(0);if(lodge)light();draw();
   let last=performance.now(),start=last,count=0,fps="—";
   function tick(now){
     if(exporting)return;
     const dt=Math.min(.05,Math.max(0,(now-last)/1000));
     last=now;
+    if(lodge){
+      if(cycling){clock=(clock+dt*.5)%24;light()}
+      if(lift!==Number(raised)){
+        lift=T.MathUtils.clamp(lift+(raised?1:-1)*dt*1.6,0,1);
+        for(const {n,pivot} of blinds){
+          n.rotation.z=-lift*22*Math.PI/180;
+          n.position.y=pivot.y+lift*(room.size[2]-.39-pivot.y)*.75;
+        }
+        renderer.shadowMap.needsUpdate=dirty=true;
+      }
+      for(const [obj,axis,goal] of [[door,"x",opening?1.32:0],[sash,"z",sliding?(d-.1)/4:0]]){
+        if(obj.position[axis]===goal)continue;
+        const delta=goal-obj.position[axis];
+        obj.position[axis]+=T.MathUtils.clamp(delta,-2*dt,2*dt);
+        renderer.shadowMap.needsUpdate=dirty=true;
+      }
+    }
     if(auto){
       phase=Math.min(1,phase+dt/8);pose(phase);
       if(phase>=1)play(false);
@@ -184,7 +289,13 @@ export function walk(renderer,scene,model,room){
     if(shot!=="walk")throw Error("需要漫游镜头");
     exporting=true;
     if(canvas.width!==width||canvas.height!==height)resize(width,height);
-    pose(t);draw();
+    if(lodge){
+      door.position.x=.28+1.04*T.MathUtils.smoothstep(t,0,.22);
+      renderer.shadowMap.needsUpdate=t<=.24;
+      pose(Math.max(0,(t-.32)/.68));
+      y-=2.05*(1-T.MathUtils.smoothstep(t,0,.38));
+    }else pose(t);
+    draw();
     return canvas.toDataURL("image/jpeg",.97).split(",")[1];
   };
   document.querySelector("output").hidden=true;
