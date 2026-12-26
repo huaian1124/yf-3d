@@ -1,0 +1,191 @@
+import * as T from "three";
+import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+
+// 使用固定种子的微纹理，视频逐帧渲染时保持纹理相位。
+function surface(wood){
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext("2d"),pixels=ctx.createImageData(512,512);
+  let seed=73;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(let y=0;y<512;y++){
+    for(let x=0;x<512;x++){
+      const a=x*Math.PI/256, b=y*Math.PI/256, wave=b*36+2*Math.sin(a+3*b)+Math.cos(a*2+6*b);
+      const v=wood?236+9*Math.cos(wave)+4*Math.cos(wave*3)+12*(random()-.5):
+                    233+25*(random()-.5)+7*Math.sin(a*128)*Math.sin(b*128);
+      const i=4*(y*512+x);
+      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255;
+    }
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new T.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  return map;
+}
+
+// 房间内的静态物件按外观合批。原始 GLB 仍保留每个网格。
+export function walk(renderer,scene,model,room){
+  const canvas=renderer.domElement, $=id=>document.getElementById(id);
+  const [w,d]=room.size, radius=room.radius;
+  const camera=new T.PerspectiveCamera(58,1,.035,80);
+  const groups=new Map(),grain=surface(true),linen=surface(false);
+  model.updateMatrixWorld();
+  model.traverse(n=>{
+    if(n.isLight)n.visible=false;
+    if(!n.isMesh)return;
+    const m=n.material;
+    const wood=m.userData.bob_shader==="wood";
+    if(wood||/^(rug|sofa)_/.test(n.name)){
+      const pos=n.geometry.getAttribute("position"),uv=[];
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        uv.push(wood?(x+.23*y)/1.9:2*(x+.4*y),wood?(z+.45*y):2*(z+y));
+      }
+      n.geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+      m.map=wood?grain:linen;
+    }
+    const k=[m.color.getHex(),m.roughness,m.metalness,m.emissive.getHex(),m.map?.uuid].join("/");
+    if(!groups.has(k))groups.set(k,[]);
+    groups.get(k).push(n);
+    n.castShadow=n.receiveShadow=true;
+  });
+  // 固定家具与光源只需绘制一次阴影。对照测试使用相同机位和分辨率。
+  const baseline=location.hash==="#baseline";
+  if(!baseline){
+    for(const batch of groups.values()){
+      if(batch.length<2)continue;
+      const merged=mergeGeometries(batch.map(n=>n.geometry.clone().applyMatrix4(n.matrixWorld)));
+      if(!merged)continue;
+      const node=new T.Mesh(merged,batch[0].material);
+      node.castShadow=node.receiveShadow=true;
+      scene.add(node);
+      for(const old of batch)old.removeFromParent();
+    }
+    renderer.shadowMap.autoUpdate=false;
+    renderer.shadowMap.needsUpdate=true;
+  }
+  renderer.setPixelRatio(1);
+  renderer.toneMappingExposure=1.12;
+  scene.background=new T.Color(0xe1eced);
+  const sun=new T.DirectionalLight(0xffe4c1,3.7);
+  sun.position.set(-9,5.6,4.4);
+  sun.castShadow=true;
+  Object.assign(sun.shadow.camera,{left:-6,right:6,top:5,bottom:-5,near:.1,far:23});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.bias=-.00018;
+  sun.shadow.normalBias=.012;
+  const lamp=new T.PointLight(0xffce83,5,3.8);
+  lamp.position.set(room.lamp[0],room.lamp[2],-room.lamp[1]);
+  scene.add(sun,lamp,new T.HemisphereLight(0xfff8eb,0xe5c8b8,1.55));
+  // 柔和接触阴影补足家具下方的环境遮蔽。
+  const pad=document.createElement("canvas");
+  pad.width=pad.height=128;
+  const ctx=pad.getContext("2d"),g=ctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,"#180f09ac");g.addColorStop(.56,"#180f0950");g.addColorStop(1,"#180f0900");
+  ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+  const ao=new T.MeshBasicMaterial({map:new T.CanvasTexture(pad),transparent:true,depthWrite:false});
+  for(const [name,[l,f,r,t]] of Object.entries(room.bounds)){
+    const plane=new T.Mesh(new T.PlaneGeometry((r-l)*1.42,(t-f)*1.42),ao);
+    plane.rotation.x=-Math.PI/2;
+    plane.position.set((l+r)/2,name==="table"?.016:.002,-(f+t)/2);
+    scene.add(plane);
+  }
+
+  let x,y,yaw,pitch,phase=0,auto=false,dirty=true,stats=false,exporting=false;
+  const keys=new Set(),path=room.path;
+  function pose(t){
+    const u=t*t*(3-2*t);
+    x=T.MathUtils.lerp(path[0][0],path[1][0],u);
+    y=T.MathUtils.lerp(path[0][1],path[1][1],u);
+    const [a,b,c]=room.target;
+    yaw=Math.atan2(a-x,b-y);
+    pitch=Math.atan2(c-room.eye,Math.hypot(a-x,b-y));
+  }
+  function free(a,b){
+    return Math.abs(a)<=w/2-radius && Math.abs(b)<=d/2-radius &&
+      !Object.values(room.bounds).some(([l,f,r,t])=>a>l-radius&&a<r+radius&&b>f-radius&&b<t+radius);
+  }
+  function move(dt){
+    const down=(a,b)=>Number(keys.has(a)||keys.has(b));
+    const front=down("KeyW","ArrowUp")-down("KeyS","ArrowDown");
+    const side=down("KeyD","ArrowRight")-down("KeyA","ArrowLeft");
+    const speed=1.65*dt/Math.max(1,Math.hypot(front,side));
+    const dx=(front*Math.sin(yaw)+side*Math.cos(yaw))*speed;
+    const dy=(front*Math.cos(yaw)-side*Math.sin(yaw))*speed;
+    if(free(x+dx,y))x+=dx;
+    if(free(x,y+dy))y+=dy;
+  }
+  function draw(){
+    camera.position.set(x,room.eye,-y);
+    camera.rotation.set(pitch,-yaw,0,"YXZ");
+    renderer.render(scene,camera);
+    dirty=false;
+  }
+  function resize(width,height){
+    renderer.setSize(width,height,false);
+    camera.aspect=width/height;
+    camera.updateProjectionMatrix();
+    dirty=true;
+  }
+  function play(on){
+    if(on&&phase>=1)phase=0;
+    auto=on;
+    $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
+  }
+  $("tour").onclick=()=>play(!auto);
+  $("home").onclick=()=>{phase=0;keys.clear();play(false);pose(0);dirty=true};
+  $("meter").onclick=()=>{stats=!stats;dirty=true};
+  const held=["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowRight","ArrowLeft"];
+  window.addEventListener("keydown",e=>{
+    if(e.code==="Space"&&e.target.tagName!=="BUTTON"){e.preventDefault();if(!e.repeat)play(!auto)}
+    if(held.includes(e.code)){e.preventDefault();play(false);keys.add(e.code)}
+  });
+  window.addEventListener("keyup",e=>keys.delete(e.code));
+  window.addEventListener("blur",()=>{keys.clear();play(false)});
+  for(const b of document.querySelectorAll("[data-key]")){
+    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);play(false)};
+    b.onlostpointercapture=()=>keys.delete(b.dataset.key);
+  }
+  let drag=null;
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];play(false)};
+  canvas.onlostpointercapture=()=>drag=null;
+  canvas.onpointermove=e=>{
+    if(!drag)return;
+    yaw-=(e.clientX-drag[0])*.004;
+    pitch=T.MathUtils.clamp(pitch+(e.clientY-drag[1])*.004,-1.35,1.35);
+    drag=[e.clientX,e.clientY];dirty=true;
+  };
+  const fit=()=>resize(canvas.clientWidth,canvas.clientHeight);
+  window.addEventListener("resize",fit);
+  fit();pose(0);draw();
+  let last=performance.now(),start=last,count=0,fps="—";
+  function tick(now){
+    if(exporting)return;
+    const dt=Math.min(.05,Math.max(0,(now-last)/1000));
+    last=now;
+    if(auto){
+      phase=Math.min(1,phase+dt/8);pose(phase);
+      if(phase>=1)play(false);
+      dirty=true;
+    }
+    if(keys.size){move(dt);dirty=true}
+    if(dirty){
+      draw();count++;
+      if(now-start>500){fps=Math.round(1000*count/(now-start));start=now;count=0}
+      $("meter").textContent=stats?fps+" FPS · "+renderer.info.render.calls+" 次绘制 · "+x.toFixed(2)+" / "+y.toFixed(2)+" m":"性能";
+    }else{start=now;count=0;fps="—"}
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  window.yfFrame=(shot,t,width,height)=>{
+    if(shot!=="walk")throw Error("需要漫游镜头");
+    exporting=true;
+    if(canvas.width!==width||canvas.height!==height)resize(width,height);
+    pose(t);draw();
+    return canvas.toDataURL("image/jpeg",.97).split(",")[1];
+  };
+  document.querySelector("output").hidden=true;
+}

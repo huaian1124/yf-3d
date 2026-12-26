@@ -1,4 +1,5 @@
 import * as T from "three";
+import {walk} from "./walk.js";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
@@ -27,6 +28,7 @@ async function show(){
   const gltf=await new GLTFLoader(manager).parseAsync(bytes.buffer,"");
   const scene=new T.Scene(), model=gltf.scene;
   scene.add(model);
+  if($("walk")) return walk(renderer,scene,model,rig);
   const room=new RoomEnvironment();
   const pmrem=new T.PMREMGenerator(renderer);
   scene.environment=pmrem.fromScene(room,0.04).texture;

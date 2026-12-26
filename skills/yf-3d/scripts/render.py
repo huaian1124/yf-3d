@@ -40,13 +40,13 @@ def bob(source, folder, *flags):
     return report
 
 
-def web(path, glb, label,rig):
-    template = (ASSETS / "viewer.html").read_text("utf8")
+def web(path, glb, label,rig,room=None):
+    template = (ASSETS / ("room.html" if room else "viewer.html")).read_text("utf8")
     js = (ASSETS / "viewer.min.js").read_text("utf8")
     license_text = (ASSETS / "THREE-LICENSE.txt").read_text("utf8")
     data = base64.b64encode(glb.read_bytes()).decode("ascii")
     page = template.replace("__MODEL__", data).replace("__JS__", js).replace("__LICENSE__", license_text)
-    page=page.replace("__RIG__",json.dumps(rig).replace("<",r"\u003c"))
+    page=page.replace("__RIG__",json.dumps(room or rig).replace("<",r"\u003c"))
     path.write_text(page.replace("__NAME__", html.escape(label)), encoding="utf8")
 
 
@@ -295,6 +295,7 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或产品参考图")
+    parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
     parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
     parser.add_argument("--asymmetric",action="store_true",help="跟随每层椭圆中心偏移")
@@ -329,7 +330,7 @@ def main():
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
     parser.add_argument("--quality",choices=("preview","standard","cinematic"),help="视频预览、标准或 RTX 离线光追")
     parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
-    parser.add_argument("--shot",choices=SHOTS,help="视频镜头，默认 orbit")
+    parser.add_argument("--shot",choices=SHOTS,help="产品默认 orbit，--room 自动使用室内漫游")
     parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，preview 默认 1280 720，其他默认 1920 1080")
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
     parser.add_argument("--fps",type=int,choices=(30,60),help="MP4 帧率，默认 60")
@@ -338,6 +339,13 @@ def main():
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
+    if args.room:
+        if (args.source.suffix.lower()!=".json" or args.scene or args.rig or args.reuse or args.edit
+                or args.reference or args.proof or args.candidates or args.focus_part or args.gif
+                or args.views!=1 or args.angle is not None or args.shot or args.quality=="cinematic"):
+            parser.error("--room 需要独立的房间 JSON，使用室内机位和默认漫游视频，不支持产品机位或拆装参数")
+        args.web=True
+        args.no_floor=args.rtx
     if args.scene:
         if args.source.suffix.lower()!=".json" or args.reuse:
             parser.error("--scene 使用 JSON 计划重新建模，不支持 --reuse")
@@ -367,9 +375,9 @@ def main():
         parser.error("采样数仅用于 timeline 1–1024 或 cinematic 8–1024")
     args.video_spp=args.video_spp or (32 if cinematic else 4)
     args.video_size=args.video_size or ([1280,720] if args.quality=="preview" else [1920,1080])
-    args.seconds=4 if args.seconds is None else args.seconds
+    args.seconds=(8 if args.room else 4) if args.seconds is None else args.seconds
     args.fps=args.fps or 60
-    args.shot=args.shot or "orbit"
+    args.shot="walk" if args.room else args.shot or "orbit"
     args.encoder=args.encoder or "auto"
     if not 0.2<=args.seconds<=60 or any(v%2 or not 128<=v<=3840 for v in args.video_size):
         parser.error("时长应为 0.2–60 秒，宽高均需为 128–3840 范围内的偶数")
@@ -430,8 +438,11 @@ def main():
         parser.error("请使用发布包，或在源码根目录运行 npm ci 和 npm run build")
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
-    plan=None
-    if args.design or args.profile or extrude:
+    plan=room=None
+    if args.room:
+        from room import build_room
+        source,room=build_room(args.source)
+    elif args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
         from setup_tripo import CONFIG as TRIPO
@@ -492,6 +503,10 @@ def main():
             source=b'proxy = load("mesh.obj") | smooth() | mat("plastic",color=(0.57,0.62,0.66))\n'
         glb=work/"model.glb"
         report=build(args,work,source,plan)
+        if room:
+            from room import verify_room
+            verify_room(room,report)
+            report["room"]=room
         if args.profile:
             validate_profile(glb,meta,views,report)
         if extrude:
@@ -529,6 +544,7 @@ def main():
         report.pop("vision",None)
         if args.reuse:
             report.pop("captures",None)
+            report.pop("room",None)
         rig=load_rig(args.rig,report["parts"])
         if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
             parser.error("联动视频需要 --rig 指定 turns")
@@ -549,7 +565,10 @@ def main():
         if plan:
             files.append(work/"plan.json")
         if need_web:
-            web(work/"viewer.html",glb,args.source.stem,rig)
+            web(work/"viewer.html",glb,args.source.stem,rig,room)
+        if room:
+            (work/"room.json").write_bytes(args.source.read_bytes())
+            files.append(work/"room.json")
         if args.rig:
             (work/"rig.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf8")
             files.append(work/"rig.json")

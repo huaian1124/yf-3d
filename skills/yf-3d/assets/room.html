@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>午后书房 · YF 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#24201a;color:white;font:14px system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header,footer,output{position:fixed;left:0;width:100%;display:flex;align-items:center;gap:12px;padding:28px 4vw;pointer-events:none}
+header{top:0;background:linear-gradient(#130d0766,transparent)}b{display:block;letter-spacing:.14em;font:600 24px serif}
+small{letter-spacing:.22em;font-size:10px}footer{bottom:0;background:linear-gradient(transparent,#130d0799)}
+button{pointer-events:auto;border:1px solid #ffffff4d;background:#1d211fd9;color:white;padding:11px 17px;border-radius:24px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{background:#425d51}button:focus-visible{outline:3px solid #f4ce8a}
+#tour{background:#fff4da;color:#302b1e}#meter{margin-left:auto;font-variant-numeric:tabular-nums}
+output{top:40%;justify-content:center}output[hidden]{display:none}
+nav{display:none;position:fixed;bottom:90px;right:4vw;grid-template-columns:repeat(3,46px);gap:4px}
+nav button{height:46px;touch-action:none;user-select:none;padding:0}
+@media(pointer:coarse),(max-width:720px){nav{display:grid}footer span{display:none}header,footer{padding:18px}#meter{font-size:11px}b{font-size:20px}}
+</style>
+</head>
+<body id="walk">
+<canvas aria-label="午后书房。拖动转向，WASD 或方向键移动"></canvas>
+<header><div><small>YF 3D · ROOM 01</small><b>午后书房</b></div><button id="meter" title="显示绘制次数及视点坐标">性能</button></header>
+<footer><button id="tour">自动漫游</button><button id="home">回到入口</button><span>拖动环视　·　W A S D 移动　·　空格播放或暂停</span></footer>
+<nav aria-label="移动"><button data-key="KeyW" style="grid-column:2" aria-label="前进">▲</button><button data-key="KeyA" style="grid-column:1" aria-label="左移">◀</button><button data-key="KeyS" aria-label="后退">▼</button><button data-key="KeyD" aria-label="右移">▶</button></nav>
+<output>正在载入书房…</output>
+<script type="application/json" id="rig">__RIG__</script>
+<script type="application/octet-stream" id="model">__MODEL__</script>
+<script>__JS__</script>
+<!-- __LICENSE__ -->
+</body></html>
