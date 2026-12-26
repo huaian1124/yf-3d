@@ -273,6 +273,8 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或 TripoSR 单图")
+    parser.add_argument("--design",action="store_true",help="根据图片或中文短句生成三份可编辑方案并择优")
+    parser.add_argument("--reference",type=Path,help="本地 PNG/JPEG 参考图，对照审查或配合 --design")
     parser.add_argument("--width-mm",type=float,help="PNG/JPEG 单图重建目标宽度，毫米")
     parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
@@ -358,6 +360,14 @@ def main():
         parser.error("--width-mm 仅用于图片")
     if args.edit and (suffix==".pipe" or photo):
         parser.error("--edit 用于中文需求或零件计划")
+    if photo and args.reference:
+        parser.error("图片输入本身就是参考图，请省略 --reference")
+    if args.design and (not photo and suffix!=".txt" or args.edit or args.reuse):
+        parser.error("--design 使用图片或 .txt，不接受 --edit、--reuse。修改请使用交付的 plan.json")
+    if args.reference and not args.reference.is_file():
+        parser.error("参考图不存在")
+    if (args.design or args.reference) and any(find_spec(k) is None for k in ("PIL","numpy","onnxruntime")):
+        parser.error("设计与对照依赖 Pillow、numpy 和 onnxruntime")
     if not (all(32<=v<=8192 for v in args.size) and 4<=args.spp<=4096 and (args.exposure is None or 0<args.exposure<=100)):
         parser.error("宽高范围 32–8192，采样范围 4–4096，曝光范围 (0,100]")
     if args.rtx and not CONFIG.is_file():
@@ -367,7 +377,9 @@ def main():
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
     plan=None
-    if photo:
+    if args.design:
+        args.proof=args.rtx
+    elif photo:
         from setup_tripo import CONFIG as TRIPO
         if not TRIPO.is_file():
             parser.error("请先运行 setup_tripo.py")
@@ -381,7 +393,8 @@ def main():
         args.proof=args.rtx
         if args.studio:
             plan["studio"]=args.studio
-    args.studio=args.studio or "industrial"
+    if not args.design:
+        args.studio=args.studio or "industrial"
     if args.proof and find_spec("PIL") is None:
         parser.error("投影审图需要 Pillow")
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -389,7 +402,17 @@ def main():
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
-        if photo:
+        if args.design or args.reference:
+            from design import prepare,finish
+            proposed,judge,ref,vision=prepare(args,photo,work,bob)
+            if args.design:
+                plan=proposed
+                changes=[]
+                source,bounds,repairs=compile_plan(plan,args.size[0]/args.size[1])
+                if not args.studio:
+                    args.studio=plan["studio"]
+                plan["studio"]=args.studio
+        if photo and not args.design:
             subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
                 Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
             args.source=work/"proxy.pipe"
@@ -415,6 +438,7 @@ def main():
             parser.error("指定零件不存在")
         report["build_s"]=round(time.perf_counter()-start,4)
         report.pop("video",None)
+        report.pop("vision",None)
         rig=load_rig(args.rig,report["parts"])
         if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
             parser.error("联动视频需要 --rig 指定 turns")
@@ -422,7 +446,9 @@ def main():
             from cinematic import check_path
             report["assembly"]["motion"]=check_path(bodies,args,report["parts"],rig)
         files=[glb,*photos(args,work,report)]
-        if photo:
+        if args.design or args.reference:
+            files.extend(finish(work,report,judge,ref,vision))
+        if photo and not args.design:
             report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
             files.extend([work/"mesh.obj",work/"colored.glb"])
         if plan:

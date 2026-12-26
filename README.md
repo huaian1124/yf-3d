@@ -2,7 +2,26 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v2.3.0](https://github.com/huaian1124/yf-3d/releases/tag/v2.3.0) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [下载 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+[下载 v3.0.0](https://github.com/huaian1124/yf-3d/releases/tag/v3.0.0) · [三案对照样例和 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+
+## 3.0 从参考图生成三版可编辑方案
+
+| 输入参考图 | 模板基线 | 择优后的 RTX 成片 |
+| --- | --- | --- |
+| ![参考图](examples/reference-lamp.png) | ![基线](docs/design-baseline.png) | ![成片](docs/design-lamp.png) |
+
+先按 [本地视觉安装与验收](skills/yf-3d/references/design.md) 安装一次。下列命令在仓库根目录执行，已有方案可以只做对照。
+
+~~~powershell
+$entry = "skills/yf-3d/scripts/render.py"
+py -3 -X utf8 $entry examples/reference-lamp.png lamp --design --width-mm 240 --web
+py -3 -X utf8 $entry examples/speaker.txt speakers --design
+py -3 -X utf8 $entry lamp/plan.json audit --reference examples/reference-lamp.png
+~~~
+
+每个候选保留 JSON 和 Bob 小样。打开 review.md 比较尺寸、材质、轮廓和文本匹配，再用 plan.json 修改选中方案。图像推理在本机运行。可编辑模式限 12 类产品，其中台灯、音箱、香水瓶、相机可调整高度，其他 8 类主要改变材质。单图省略 `--design` 仍走 TripoSR 粗模。
+
+**本地校验** 使用与模板同源的合成台灯，输入宽度 240 mm，图中灯杆设为 245 mm，选中方案给出 245.85 mm。三版小样与参考图的对齐轮廓交并比分别为 0.765、0.946、0.980。用 2.3 版 12 张同系列渲染图检查分类，单用品类文本首选命中 8 张，加入 Bob 双视角后自动选对 11 张，开发板因候选接近暂停选型。此测试不能推断实拍识别率或工程精度。
 
 ## 2.3 新增电子与机械建模、单图重建
 
@@ -85,7 +104,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v2.3.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v3.0.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -149,7 +168,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v2.3.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v3.0.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -168,6 +187,7 @@ npm ci --ignore-scripts
 py -3 -X utf8 tests/check_studio.py
 py -3 -X utf8 tests/check_quality.py
 py -3 -X utf8 tests/check_products.py
+py -3 -X utf8 tests/check_design.py  # 需先安装本地视觉模型
 py -3 -X utf8 tests/check_plans.py --rtx
 py -3 -X utf8 tests/smoke.py
 py -3 -X utf8 tests/smoke.py --rtx

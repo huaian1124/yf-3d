@@ -6,35 +6,26 @@ from pathlib import Path
 import sys
 
 
-def infer(root, source, dest, width):
-    os.environ.update(
-        HF_HOME=str(root / "hf-cache"),
-        HF_HUB_OFFLINE="1",
-        TRANSFORMERS_OFFLINE="1",
-        HF_HUB_DISABLE_TELEMETRY="1",
-    )
-    sys.path.insert(0, str(root / "runtime"))
-    sys.path.append(str(Path(__file__).resolve().parent))
-    from setup_tripo import FILES, verify
-    import torch
+def session(path):
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 4
+    return ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+
+
+def foreground_image(source, src):
     import numpy as np
     from PIL import Image, ImageOps
-    from omegaconf import OmegaConf
-    from tsr.system import TSR
 
-    src = root / "model"
-    for name, (_, digest) in FILES.items():
-        verify(src / name, digest)
     with Image.open(source) as im:
         if im.format not in ("PNG", "JPEG") or im.width * im.height > 24000000:
             raise SystemExit("需要不超过 2400 万像素的 PNG 或 JPEG")
         rgba = ImageOps.exif_transpose(im).convert("RGBA")
         foreground = "alpha"
         if rgba.getchannel("A").getextrema() == (255, 255):
-            import onnxruntime as ort
-
             foreground = "u2netp"
-            net = ort.InferenceSession(str(src / "u2netp.onnx"), providers=["CPUExecutionProvider"])
+            net = session(src / "u2netp.onnx")
             rgb = np.asarray(rgba.convert("RGB").resize((320, 320)), dtype=np.float32)
             norm = (rgb / max(1.0, float(rgb.max())) - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
             mask = net.run(
@@ -47,10 +38,32 @@ def infer(root, source, dest, width):
         box = rgba.getchannel("A").getbbox()
         if not box:
             raise SystemExit("输入图完全透明")
-        obj = rgba.crop(box)
-        obj.thumbnail((436, 436), Image.Resampling.LANCZOS)
-        bg = Image.new("RGB", (512, 512), (128, 128, 128))
-        bg.paste(obj, ((512 - obj.width) // 2, (512 - obj.height) // 2), obj)
+        return rgba.crop(box), foreground
+
+
+def infer(root, source, dest, width):
+    os.environ.update(
+        HF_HOME=str(root / "hf-cache"),
+        HF_HUB_OFFLINE="1",
+        TRANSFORMERS_OFFLINE="1",
+        HF_HUB_DISABLE_TELEMETRY="1",
+    )
+    sys.path.insert(0, str(root / "runtime"))
+    sys.path.append(str(Path(__file__).resolve().parent))
+    from setup_tripo import FILES, verify
+    import torch
+    import numpy as np
+    from PIL import Image
+    from omegaconf import OmegaConf
+    from tsr.system import TSR
+
+    src = root / "model"
+    for name, (_, digest) in FILES.items():
+        verify(src / name, digest)
+    obj, foreground = foreground_image(source, src)
+    obj.thumbnail((436, 436), Image.Resampling.LANCZOS)
+    bg = Image.new("RGB", (512, 512), (128, 128, 128))
+    bg.paste(obj, ((512 - obj.width) // 2, (512 - obj.height) // 2), obj)
     cfg = OmegaConf.load(src / "config.yaml")
     cfg.image_tokenizer.pretrained_model_name_or_path = str(src / "dino.json")
     OmegaConf.resolve(cfg)

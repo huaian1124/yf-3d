@@ -43,7 +43,7 @@ def require(ok, message):
         raise SystemExit(message)
 
 
-def brief(text):
+def parse_brief(text):
     """仅接受可准确拆解的属性，避免遗漏用户要求。"""
     fields = {}
     tokens = {
@@ -85,6 +85,13 @@ def brief(text):
     if product == "音响":
         product = "音箱"
     require(product == "音箱" or "drivers" not in fields, "单元数仅用于音箱")
+    fields["product"] = product
+    return fields
+
+
+def brief(text):
+    fields = parse_brief(text)
+    product = fields["product"]
     width, paint, look = {
         **PRODUCTS,
         "音箱": (200, "橙色", "industrial"),

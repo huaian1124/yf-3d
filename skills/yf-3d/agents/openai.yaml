@@ -1,4 +1,4 @@
 interface:
   display_name: "YF 3D"
-  short_description: "用 Bob 制作电子机械模型、接入单图重建，精修漫游世界与 60 FPS 视频"
+  short_description: "用 Bob 从参考图设计可编辑产品，比较三版方案，精修漫游世界与 60 FPS 视频"
   default_prompt: "使用 $yf-3d 生成开发板模型，核对安装孔、元件与外观，交付可编辑计划和离线交互页。"
