@@ -1,0 +1,11 @@
+{
+  "studio": "soft",
+  "parts": {
+    "plinth": {"shape":"box","size":[332,184,22],"bevel":5,"material":"wood"},
+    "brass": {"shape":"cylinder","size":[132,4],"offset":[-76,18],"parent":"plinth","bevel":1,"material":"gold"},
+    "pedestal": {"shape":"cylinder","size":[126,45],"parent":"brass","bevel":3,"material":"matte"},
+    "west": {"shape":"photo","material":"ceramic","image":"met-48490.jpg","size":[102],"parent":"pedestal","wall_mm":3,"deglare":true},
+    "disc": {"shape":"cylinder","size":[126,5],"offset":[73,-21],"parent":"plinth","bevel":1.5,"material":"gold"},
+    "coral": {"shape":"photo","material":"ceramic","image":"met-48309.jpg","size":[98],"parent":"disc","wall_mm":3,"deglare":true}
+  }
+}

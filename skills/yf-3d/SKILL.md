@@ -1,6 +1,6 @@
 ---
 name: yf-3d
-description: 用 Bob 制作或优化 3D 产品和可漫游世界。适用于 3A 环境写实精修、PBR 贴图、偏心与空心放样、杯柄和带孔板件、本地参考图建模、三案择优、CLIP 图文复核、TripoSR 单图重建、PCB、开发板和机械零件、物理走查及虚幻引擎 UE5 导入与渲染验收。也支持 .pipe 与参数化装配、产品棚拍、RTX、GLB、交互页、拆装动画和 60 FPS MP4。
+description: 用 Bob 制作或优化 3D 产品和可漫游世界。适用于 3A 环境写实精修、PBR 贴图、偏心与空心放样、杯柄和带孔板件、实拍静物组合、接触与重心检查、本地参考图建模、三案择优、CLIP 图文复核、TripoSR 单图重建、PCB、开发板和机械零件、物理走查及虚幻引擎 UE5 导入与渲染验收。也支持 .pipe 与参数化装配、产品棚拍、RTX、GLB、交互页、拆装动画和 60 FPS MP4。
 ---
 
 # YF 3D
@@ -9,7 +9,8 @@ description: 用 Bob 制作或优化 3D 产品和可漫游世界。适用于 3A 
 
 - 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
 - 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
-- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 3.2.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 3.3.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- 多物体陈列、实拍回转器物与底座组合，先读 [实拍静物组合](references/scene.md)。使用 --scene 和 JSON 计划，复查接触面、重心和估高，说明密度假设、镜像背面与高光修补。RTX 用 --env-rotation 调整光向。
 - 瓶身、花器、车削件等直立单体有正面或正侧参考图时，先读 [轮廓放样](references/profiles.md)。用 --profile 按轮廓建模，可加 --side 右侧视图，无侧视时披露圆截面假设。偏口加 --asymmetric，开口用 --wall-mm 指定壁厚，给无柄杯身加 --handle left 或 right。参考图侧光可用 --delight 减弱。平面带孔剪影单独用 --extrude-mm 指定厚度。核对尺寸、孔数、连通性和材质。输出可编辑的 source.pipe。
 - 需要从参考图得到可编辑产品、自动出三案或图文对照时，先读 [参考图设计和本地复核](references/design.md)。用 --design 生成候选，已有模型只对照时用 --reference，检查 review.md 和真实成片。
 - 单图粗模与材质检索见 [离线工具](references/offline.md)。单物体 PNG/JPEG 可用 --width-mm 运行本地 TripoSR，先检查粗模再决定如何重建。工程外观用参数化，电子板没有电气连接信息。世界制作按 [八款游戏的制作对照表](references/production.md) 选择可验证的优化试验。

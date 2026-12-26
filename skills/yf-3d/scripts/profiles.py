@@ -65,6 +65,16 @@ def delight(pixels):
     return np.clip(np.rint(pixels * gain[:, :, None]), 0, 255).astype("uint8")
 
 
+def sections(z, edges):
+    keep = sorted({0, len(z) - 1, *(int(np.argmax(edge)) for edge in edges)})
+    while len(keep) < 128:
+        err = np.maximum.reduce([abs(c - np.interp(z, z[keep], c[keep])) for c in edges])
+        if err.max() < z[-1] / len(z) * 0.85:
+            break
+        keep = sorted(keep + [int(err.argmax())])
+    return keep
+
+
 def build_profile(
     front, side, width, aspect, work, texture, *, asymmetric=False, wall=None, handle=None, flatten=False
 ):
@@ -99,12 +109,7 @@ def build_profile(
     cx, cy = offsets[0], offsets[1] if side else np.zeros_like(z)
     depth = (cy + ry).max() - (cy - ry).min()
     edges = [cx - rx, cx + rx, cy - ry, cy + ry]
-    keep = sorted({0, count - 1, *(int(np.argmin(e)) for e in (edges[0], -edges[1], edges[2], -edges[3]))})
-    while len(keep) < 128:
-        err = np.maximum.reduce([abs(c - np.interp(z, z[keep], c[keep])) for c in edges])
-        if err.max() < height / count * 0.85:
-            break
-        keep = sorted(keep + [int(err.argmax())])
+    keep = sections(z, [-edges[0], edges[1], -edges[2], edges[3]])
     swatch = np.median(sample(views[0], np.array([0]), count)[:, 0], axis=0).astype(int)
     color = "#%02x%02x%02x" % tuple(swatch)
     lines = [

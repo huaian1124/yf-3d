@@ -87,7 +87,8 @@ def trace(args,png,size,samples,exposure,angle):
     env = os.environ.copy()
     env["PATH"] = str(root / CUDA / "bin") + os.pathsep + env["PATH"]
     model = png.with_suffix(".glb")
-    rot = math.radians(preset["rotation"])/2
+    rotation=preset["rotation"] if args.env_rotation is None else args.env_rotation%360
+    rot = math.radians(rotation)/2
     cmd = [exe, "--headless", "--scenefile", model, "--hdrfile", hdr, "--envSystem", "1",
            "--envRotation","0",str(math.sin(rot)),"0",str(math.cos(rot)), "--size", *map(str,size),
            "--renderSystem","0","--frames","0","--ptMaxSamples",str(samples),"--ptAdaptiveSampling","1",
@@ -103,7 +104,7 @@ def trace(args,png,size,samples,exposure,angle):
             or float(timing[1]) <= 0 or "HDR environment:" not in log):
         raise SystemExit("RTX、HDR 或 OptiX 未通过验收\n" + log[-2400:])
     return dict(engine="Vulkan RTX",hdr=hdr.name,spp=samples,optix_gpu_ms=float(timing[1]),
-                studio=args.studio,exposure=exposure,angle=angle)
+                studio=args.studio,exposure=exposure,angle=angle,env_rotation=rotation)
 
 
 def inspect_image(path,size):
@@ -294,6 +295,7 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或产品参考图")
+    parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
     parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
     parser.add_argument("--asymmetric",action="store_true",help="跟随每层椭圆中心偏移")
     parser.add_argument("--wall-mm",type=float,help="顶部开口，指定水平径向壁厚和底厚，毫米")
@@ -312,6 +314,7 @@ def main():
     parser.add_argument("--candidates",type=int,choices=range(4,9),help="自动选择 4–8 组灯光与机位之一")
     parser.add_argument("--focus-part",help="估计关键零件可见比例")
     parser.add_argument("--rtx",action="store_true",help="使用 NVIDIA 路径追踪和 OptiX")
+    parser.add_argument("--env-rotation",type=float,help="RTX 环境光绕竖轴绝对旋转角度，单位度")
     parser.add_argument("--hdr",type=Path,help="自选 HDR 环境光，配合 --rtx")
     parser.add_argument("--exposure",type=float,default=None,help="RTX 曝光倍数")
     parser.add_argument("--no-floor",action="store_true",help="RTX 不加棚拍地面")
@@ -335,6 +338,12 @@ def main():
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
+    if args.scene:
+        if args.source.suffix.lower()!=".json" or args.reuse:
+            parser.error("--scene 使用 JSON 计划重新建模，不支持 --reuse")
+        if any(find_spec(k) is None for k in ("PIL","numpy","manifold3d")):
+            parser.error("静物场景依赖 Pillow、numpy 和 manifold3d")
+        args.assembly=args.assembly or "strict"
     if not 0<=args.tolerance<=1 or (not args.assembly and args.tolerance!=0.05):
         parser.error("请配合 --assembly 使用 0 至 1 毫米的阈值")
     if args.pbr and not args.rtx:
@@ -370,6 +379,8 @@ def main():
     if args.resume and args.resume.resolve().is_relative_to(args.output.resolve()):
         parser.error("帧缓存必须放在输出目录之外")
     start=time.perf_counter()
+    if args.env_rotation is not None and (not args.rtx or not math.isfinite(args.env_rotation)):
+        parser.error("--env-rotation 需要 RTX 和有限角度")
     if not args.rtx and (args.hdr or args.no_floor or args.studio or args.angle is not None
                          or args.views!=1 or args.reuse or args.proof or args.exposure is not None):
         parser.error("摄影棚、复用与视角参数需要 --rtx")
@@ -427,6 +438,8 @@ def main():
         if not TRIPO.is_file():
             parser.error("请先运行 setup_tripo.py")
         root=Path(TRIPO.read_text("utf8").strip())
+    elif args.scene:
+        args.proof=args.rtx
     elif suffix==".pipe":
         source=expand_materials(args.source.read_text("utf-8-sig")).encode()
     else:
@@ -436,7 +449,7 @@ def main():
         args.proof=args.rtx
         if args.studio:
             plan["studio"]=args.studio
-    if not args.design:
+    if not args.design and not args.scene:
         args.studio=args.studio or "industrial"
     if args.proof and find_spec("PIL") is None:
         parser.error("投影审图需要 Pillow")
@@ -445,6 +458,13 @@ def main():
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
+        if args.scene:
+            from still_life import prepare_scene,support_check
+            plan,changes=plan_input(args.source,args.edit)
+            captures,assets=prepare_scene(plan,args.source.parent,work)
+            source,bounds,repairs=compile_plan(plan,args.size[0]/args.size[1])
+            args.studio=args.studio or plan.get("studio","industrial")
+            plan["studio"]=args.studio
         if args.design or args.reference:
             from design import prepare,finish
             proposed,judge,ref,vision=prepare(args,photo,work,bob)
@@ -490,17 +510,25 @@ def main():
             parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
             bodies=solids(glb)
             report["assembly"]=inspect(bodies,parents,args.tolerance)
+            if args.scene:
+                support_check(bodies,parents,report["assembly"])
+                report["captures"]=captures
             if report["assembly"]["issues"] and args.assembly=="strict":
                 raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
-        if args.pbr:
+        if args.pbr or (args.scene and captures):
             from pbr import apply_maps
-            report["pbr"]=apply_maps(glb,args.pbr,wrap=args.profile and not args.handle)
+            maps=apply_maps(glb,args.pbr,wrap=args.profile and not args.handle) if args.pbr else {}
+            if args.scene and captures:
+                maps.update(apply_maps(glb,work/"surfaces.json"))
+            report["pbr"]=maps
             report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
         if args.focus_part and args.focus_part not in report["parts"]:
             parser.error("指定零件不存在")
         report["build_s"]=round(time.perf_counter()-start,4)
         report.pop("video",None)
         report.pop("vision",None)
+        if args.reuse:
+            report.pop("captures",None)
         rig=load_rig(args.rig,report["parts"])
         if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
             parser.error("联动视频需要 --rig 指定 turns")
@@ -516,6 +544,8 @@ def main():
         elif photo and not args.design and not extrude:
             report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
             files.extend([work/"mesh.obj",work/"colored.glb"])
+        if args.scene:
+            files.extend(assets)
         if plan:
             files.append(work/"plan.json")
         if need_web:

@@ -35,7 +35,7 @@ FACES = {
     "left": (0, -1),
     "right": (0, 1),
 }
-DIMS = {"ellipsoid": 3, "gear": 3, "box": 3, "cylinder": 2, "ring": 3, "sphere": 1, "cone": 3}
+DIMS = {"vessel": 2, "ellipsoid": 3, "gear": 3, "box": 3, "cylinder": 2, "ring": 3, "sphere": 1, "cone": 3}
 
 
 def require(ok, message):
@@ -206,6 +206,44 @@ def plan_input(path, edits):
     return plan, changes
 
 
+def vessel(part, d):
+    """归一化的高度和直径可随零件尺寸缩放，底厚和径向壁厚独立以毫米计。"""
+    rows = part.get("profile")
+    require(
+        isinstance(rows, list)
+        and 2 <= len(rows) <= 128
+        and all(
+            isinstance(row, list) and len(row) == 2 and all(map(number, row)) and 0 < row[1] <= 1
+            for row in rows
+        ),
+        "器物轮廓需要 2–128 行高度与直径比例",
+    )
+    require(
+        rows[0][0] == 0
+        and rows[-1][0] == 1
+        and max(r for z, r in rows) == 1
+        and all(a[0] < b[0] for a, b in zip(rows, rows[1:])),
+        "轮廓须覆盖 0–1，按高度递增并达到指定直径",
+    )
+    wall = part.get("wall_mm", 0)
+    require(
+        number(wall) and 0 <= wall < min(d[1] * 450, min(r for z, r in rows) * d[0] * 500),
+        "壁厚超出器物尺寸",
+    )
+    points = [(r * d[0] / 2, z * d[1]) for z, r in rows]
+    edge = [(0, 0), *points]
+    if wall:
+        t = wall / 1000
+        for (r, z), (a, b) in reversed(list(zip(points, points[1:]))):
+            edge.append((a - t, b))
+            if z <= t:
+                edge.append((r + (a - r) * (t - z) / (b - z) - t, t))
+                break
+    edge.append((0, edge[-1][1]))
+    coords = ",".join(f"({r:.10f},{z - d[1] / 2:.10f})" for r, z in edge)
+    return f"revolve([{coords}],segs=128) | smooth(angle=42)"
+
+
 def compile_plan(plan, aspect):
     parts = plan["parts"]
     bounds = {}
@@ -236,6 +274,8 @@ def compile_plan(plan, aspect):
                     "teeth",
                     "angle",
                     "hole_axis",
+                    "profile",
+                    "wall_mm",
                 },
                 name + " 含未知属性",
             )
@@ -273,7 +313,13 @@ def compile_plan(plan, aspect):
                 not ({"teeth", "angle"} & p.keys()) or shape == "gear",
                 name + " 只有齿轮支持 teeth 和 angle",
             )
-            if shape == "ellipsoid":
+            if shape != "vessel":
+                require("profile" not in p and "wall_mm" not in p, name + " 轮廓和壁厚只用于回转器物")
+            if shape == "vessel":
+                require(face == "top", name + " 仅支持竖直摆放")
+                extent = [d[0], d[0], d[1]]
+                expr = vessel(p, d)
+            elif shape == "ellipsoid":
                 extent = d[:]
                 expr = f"sphere(0.5,segs=64,rings=40) | scale({d[0]:.10f},{d[1]:.10f},{d[2]:.10f})"
             elif shape == "gear":

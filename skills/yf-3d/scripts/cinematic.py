@@ -19,7 +19,7 @@ def fingerprint(work, args, rig, exposure):
     key.update(hdr.read_bytes())
     key.update(
         json.dumps(
-            ["rtx-2.2", RTX, studio, args.angle, args.no_floor, exposure, rig], sort_keys=True
+            ["rtx-2.2", RTX, studio, args.angle, args.env_rotation, args.no_floor, exposure, rig], sort_keys=True
         ).encode()
     )
     return key

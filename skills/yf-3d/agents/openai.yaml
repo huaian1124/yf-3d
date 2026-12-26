@@ -1,4 +1,4 @@
 interface:
   display_name: "YF 3D"
-  short_description: "用 Bob 生成偏口容器、杯柄与通孔板件，校正贴图侧光，精修漫游世界与 60 FPS 视频"
+  short_description: "用 Bob 组合实拍器物与展台，检查支撑、调节环境光，制作漫游场景与 60 FPS 视频"
   default_prompt: "使用 $yf-3d 生成开发板模型，核对安装孔、元件与外观，交付可编辑计划和离线交互页。"
