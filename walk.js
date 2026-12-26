@@ -1,4 +1,5 @@
 import * as T from "three";
+import {lakeshore} from "./shore.js";
 import {EffectComposer} from "three/addons/postprocessing/EffectComposer.js";
 import {RenderPass} from "three/addons/postprocessing/RenderPass.js";
 import {GTAOPass} from "three/addons/postprocessing/GTAOPass.js";
@@ -36,13 +37,15 @@ export async function walk(renderer,scene,model,room){
   const [w,d]=room.size, radius=room.radius;
   const camera=new T.PerspectiveCamera(58,1,.035,80);
   const groups=new Map(),grain=surface(true),linen=surface(false);
-  const lodge=!!room.annex;
+  const lodge=!!room.annex,shore=room.shore;
+  let weather,elapsed=0,lastShadow=-1;
   const door=new T.Group(),sash=new T.Group(),blinds=[];
   scene.add(door,sash);
   model.updateMatrixWorld();
   model.traverse(n=>{
     if(n.isLight)n.visible=false;
     if(!n.isMesh)return;
+    if(shore&&/^(shore|pane|slider)_/.test(n.name))return;
     const m=n.material;
     const wood=m.userData.bob_shader==="wood";
     if(m.map)m.map.anisotropy=4;
@@ -99,6 +102,10 @@ export async function walk(renderer,scene,model,room){
   sun.position.set(-9,5.6,4.4);
   sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:5,bottom:-5,near:.1,far:23});
+  if(shore){
+    sun.target.position.set(-w/2-2.4,0,0);scene.add(sun.target);
+    Object.assign(sun.shadow.camera,{left:-10,right:10,top:8,bottom:-8,far:36});
+  }
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.set(2048,2048);
   sun.shadow.bias=-.00018;
@@ -114,7 +121,7 @@ export async function walk(renderer,scene,model,room){
     sky.colorSpace=T.SRGBColorSpace;
     scene.background=scene.environment=sky;
     scene.backgroundRotation.y=scene.environmentRotation.y=195*Math.PI/180;
-    scene.fog=new T.FogExp2(0xe2c7a4,.022);
+    scene.fog=new T.FogExp2(shore?0xb6c4cf:0xe2c7a4,shore?.009:.022);
     const hall=new T.PointLight(0xffce8f,7,5);
     hall.position.set(0,2.28,d/2+1.62);
     scene.add(hall);
@@ -124,6 +131,11 @@ export async function walk(renderer,scene,model,room){
     ssao=new GTAOPass(scene,camera,512,512,{}, {radius:.38,thickness:.22,samples:8,scale:1.4},{samples:8,radius:5});
     ssao.blendIntensity=.82;
     composer.addPass(ssao);
+    if(shore){
+      weather=lakeshore(scene,model,room,camera,composer,ssao);
+      $("weather").hidden=false;
+      $("sash").textContent="开露台门";
+    }
     composer.addPass(new OutputPass());
     composer.addPass(new SMAAPass());
     renderer.info.autoReset=false;
@@ -135,7 +147,11 @@ export async function walk(renderer,scene,model,room){
       opening=!opening;
       $("door").textContent=opening?"关门":"开门";
     };
-    $("sash").onclick=()=>{sliding=!sliding;$("sash").textContent=sliding?"关窗":"开窗"};
+    $("sash").onclick=()=>{
+      if(shore)play(false);
+      if(shore&&sliding&&Math.abs(x+w/2+.12)<.43){$("sash").textContent="请退离门口";return}
+      sliding=!sliding;$("sash").textContent=shore?(sliding?"关露台门":"开露台门"):(sliding?"关窗":"开窗");
+    };
     $("shade").onclick=()=>{raised=!raised;$("shade").textContent=raised?"放帘":"收帘"};
     $("cycle").onclick=()=>{cycling=!cycling;$("cycle").textContent=cycling?"暂停时间":"昼夜循环"};
     $("hour").oninput=()=>{cycling=false;$("cycle").textContent="昼夜循环";clock=Number($("hour").value);light()};
@@ -145,11 +161,12 @@ export async function walk(renderer,scene,model,room){
     const day=T.MathUtils.smoothstep(sunHeight,-.12,.24);
     const warm=1-T.MathUtils.smoothstep(sunHeight,0,.9);
     sun.position.set(13*Math.cos((clock-6)*Math.PI/12),Math.max(1,7.2*sunHeight),4.1);
+    if(shore)sun.position.x+=sun.target.position.x;
     sun.color.setRGB(1,1-.62*warm,.87-.68*warm);
     sun.intensity=day*4.1;
     hemi.color.setHex(0xaac9ff).lerp(new T.Color(0xffeedc),day);
-    hemi.intensity=.23+day*.72;
-    scene.backgroundIntensity=.018+day*1.5;
+    hemi.intensity=.23+day*.72+(shore?.14*(1-day):0);
+    scene.backgroundIntensity=(shore?.018+.06*(1-day):.018)+day*1.5;
     scene.environmentIntensity=.1+day*.4;
     lamp.intensity=2.2+9*(1-day);
     renderer.toneMappingExposure=1.17;
@@ -182,7 +199,24 @@ export async function walk(renderer,scene,model,room){
     yaw=Math.atan2(a-x,b-y);
     pitch=Math.atan2(c-room.eye,Math.hypot(a-x,b-y));
   }
+  function route(t){
+    const u=T.MathUtils.smoothstep(t,0,1);
+    const dist=w/2+shore.length-1.25;
+    x=.65-dist*(.24*t+.76*u);
+    y=path[0][1]*(1-T.MathUtils.smoothstep(x*-1,-.65,w/2-.4));
+    yaw=T.MathUtils.lerp(-.14,-1.58,T.MathUtils.smoothstep(-x,-.48,w/2+.27));
+    pitch=-.085-.12*Math.sin(t*Math.PI);
+    sash.position.z=shore.opening*T.MathUtils.smoothstep(-x,.55,w/2-.45);
+    sliding=sash.position.z>0;
+    $("sash").textContent=sliding?"关露台门":"开露台门";
+  }
   function free(a,b){
+    if(shore&&a< -w/2+radius){
+      const out=-a-w/2;
+      if(out<.24+radius)return sliding&&sash.position.z>=shore.opening-.03&&Math.abs(b)<shore.opening/2-radius;
+      if(out<2.70-radius)return Math.abs(b)<d/2-radius-.08;
+      return out<shore.length-radius&&Math.abs(b)<shore.half_width-radius-.16;
+    }
     if(lodge&&b< -d/2+radius){
       if(Math.abs(a)>w/2-radius||b< -d/2-room.annex+radius)return false;
       if(b> -d/2-.28-radius)return opening&&door.position.x>1.27&&Math.abs(a-.65)<.63-radius;
@@ -204,6 +238,10 @@ export async function walk(renderer,scene,model,room){
   function draw(){
     camera.position.set(x,room.eye,-y);
     camera.rotation.set(pitch,-yaw,0,"YXZ");
+    if(weather){
+      if(elapsed-lastShadow>.12||elapsed<lastShadow){renderer.shadowMap.needsUpdate=true;lastShadow=elapsed}
+      weather(elapsed,sash.position.z,sun.intensity/4.1);
+    }
     if(composer){renderer.info.reset();composer.render()}
     else renderer.render(scene,camera);
     dirty=false;
@@ -224,11 +262,15 @@ export async function walk(renderer,scene,model,room){
     $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
   }
   $("tour").onclick=()=>play(!auto);
-  $("home").onclick=()=>{phase=0;keys.clear();play(false);pose(0);dirty=true};
+  $("home").onclick=()=>{
+    phase=0;keys.clear();play(false);pose(0);dirty=true;
+    if(shore){sliding=false;$("sash").textContent="开露台门"}
+  };
   $("meter").onclick=()=>{stats=!stats;dirty=true};
   const held=["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowRight","ArrowLeft"];
   window.addEventListener("keydown",e=>{
-    if(e.code==="Space"&&e.target.tagName!=="BUTTON"){e.preventDefault();if(!e.repeat)play(!auto)}
+    if(e.code==="Space"&&e.target.tagName!=="BUTTON"&&e.target.tagName!=="INPUT"){e.preventDefault();if(!e.repeat)play(!auto)}
+    if(e.target.tagName==="INPUT")return;
     if(held.includes(e.code)){e.preventDefault();play(false);keys.add(e.code)}
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
@@ -254,6 +296,7 @@ export async function walk(renderer,scene,model,room){
     if(exporting)return;
     const dt=Math.min(.05,Math.max(0,(now-last)/1000));
     last=now;
+    if(shore){elapsed+=dt;dirty=true}
     if(lodge){
       if(cycling){clock=(clock+dt*.5)%24;light()}
       if(lift!==Number(raised)){
@@ -272,7 +315,7 @@ export async function walk(renderer,scene,model,room){
       }
     }
     if(auto){
-      phase=Math.min(1,phase+dt/8);pose(phase);
+      phase=Math.min(1,phase+dt/(shore?14:8));if(shore)route(phase);else pose(phase);
       if(phase>=1)play(false);
       dirty=true;
     }
@@ -289,7 +332,7 @@ export async function walk(renderer,scene,model,room){
     if(shot!=="walk")throw Error("需要漫游镜头");
     exporting=true;
     if(canvas.width!==width||canvas.height!==height)resize(width,height);
-    if(lodge){
+    if(shore){elapsed=t*14;route(t)}else if(lodge){
       door.position.x=.28+1.04*T.MathUtils.smoothstep(t,0,.22);
       renderer.shadowMap.needsUpdate=t<=.24;
       pose(Math.max(0,(t-.32)/.68));

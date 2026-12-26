@@ -1,0 +1,96 @@
+"""复核室外路径、资源校验、离线交互与 GPU 同步读回耗时。"""
+
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+repo = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--skill", type=Path, default=repo / "skills/yf-3d")
+parser.add_argument("--page", type=Path)
+parser.add_argument("--kit", type=Path)
+parser.add_argument("--night", action="store_true")
+args = parser.parse_args()
+sys.path.insert(0, str(args.skill.resolve() / "scripts"))
+from room import build_room
+from room_kit import prepare
+from studio import read_glb
+
+with tempfile.TemporaryDirectory() as tmp:
+    config = Path(tmp) / "input.json"
+    for size in ([6000, 5600, 3000], [9000, 9000, 4200]):
+        config.write_text(json.dumps({"size_mm": size}))
+        script, room = build_room(config, True, True)
+        assert room["shore"]["opening"] > 1 and b"slider_" in script
+    config.write_text(json.dumps({"size_mm": [6600, 6400, 3300], "positions_mm": {"lamp": [-2400, 0]}}))
+    try:
+        build_room(config, True, True)
+    except SystemExit as e:
+        assert "通道" in str(e)
+    else:
+        raise AssertionError("应拒绝阻断露台的家具")
+
+if args.kit:
+    prepare(args.kit, terrace=True)
+
+if args.page:
+    from playwright.sync_api import sync_playwright
+
+    path = args.page.resolve()
+    model, _ = read_glb(path.with_name("model.glb"))
+    instances = [n for n in model["nodes"] if n["name"].startswith("shore_")]
+    assert len(instances) > 200 and len({n["mesh"] for n in instances}) < 32
+    print("湖岸网格实例", len(instances), flush=True)
+    with sync_playwright() as p:
+        chrome = p.chromium
+        b = chrome.launch(
+            headless=True, **({} if Path(chrome.executable_path).exists() else {"channel": "chrome"})
+        )
+        pg = b.new_page(viewport={"width": 1920, "height": 1080}, offline=True)
+        errors = []
+        pg.on("pageerror", lambda err: errors.append(str(err)))
+        pg.on(
+            "console",
+            lambda m: errors.append(m.text[:160]) if m.type == "error" or "GL_INVALID" in m.text else None,
+        )
+        pg.goto(path.as_uri())
+        pg.locator("output[hidden]").wait_for(state="attached", timeout=60000)
+        if args.night:
+            pg.locator("#hour").evaluate("el=>{el.value=20;el.dispatchEvent(new Event('input'))}")
+            pg.wait_for_timeout(600)
+        pg.locator("#meter").click()
+        pg.locator("#tour").click()
+        # 每个采样点读回一个像素，避免只统计 CPU 提交速度。
+        result = pg.evaluate("""async()=>{
+          const gl=document.querySelector('canvas').getContext('webgl2'),c=new Uint8Array(4),samples=[];
+          const meter=document.querySelector('#meter');
+          await new Promise((resolve,reject)=>requestAnimationFrame(function next(){
+            gl.readPixels(900,575,1,1,gl.RGBA,gl.UNSIGNED_BYTE,c);
+            samples.push([performance.now(),parseFloat(meter.textContent.split(' · ').at(-1))]);
+            if(document.querySelector('#tour').textContent==='重新漫游')resolve();
+            else if(samples.at(-1)[0]-samples[0][0]>35000)reject(Error('路线超时'));
+            else requestAnimationFrame(next);
+          }));
+          const stats=part=>{
+            const dt=part.slice(1).map((v,i)=>v[0]-part[i][0]).sort((a,b)=>a-b);
+            return {frames:dt.length,fps:dt.length*1000/(part.at(-1)[0]-part[0][0]),p95:dt[Math.floor(dt.length*.95)],over17:dt.filter(x=>x>17).length};
+          };
+          return {error:gl.getError(),size:[gl.drawingBufferWidth,gl.drawingBufferHeight],all:stats(samples),outside:stats(samples.filter(x=>x[1]<-4)),end:samples.at(-1)[1]};
+        }""")
+        print(json.dumps(result), flush=True)
+        assert result["error"] == 0 and result["size"] == [1920, 1080] and abs(result["end"] + 11.8) < 0.01
+        pg.keyboard.down("w")
+        pg.wait_for_timeout(1050)
+        pg.keyboard.up("w")
+        x = float(pg.locator("#meter").text_content().split(" · ")[-1].split(" / ")[0])
+        assert -13.45 <= x < -13.30, x
+        pg.locator("#weather").click()
+        assert pg.locator("#weather").text_content() == "风雾关"
+        pg.locator("#home").click()
+        pg.wait_for_timeout(1100)
+        assert pg.locator("#sash").text_content() == "开露台门"
+        assert not errors, errors
+        b.close()
+        print("栈桥末端、风雾与复位检查通过")

@@ -82,7 +82,7 @@ def layout(config):
     )
 
 
-def build_room(path, enhanced=False):
+def build_room(path, enhanced=False, terrace=False):
     config = json.loads(path.read_text("utf-8-sig"))
     room = layout(config)
     if enhanced:
@@ -101,7 +101,11 @@ def build_room(path, enhanced=False):
 
     def part(name, shape, at, color):
         move = ",".join(f"{v:.6f}" for v in at)
-        if color in (wood, oak):
+        if color == "glass":
+            material = 'color="#edfaff",transmission=1,ior=1.47,roughness=.025'
+        elif color == "lake":
+            material = 'color="#255459",metallic=.56,roughness=.17'
+        elif color in (wood, oak):
             material = f'color="#{color}",shader=wood,color2="#{("573723" if color == wood else "976543")}",scale=2.5,roughness=0.48'
         elif enhanced and color == gold:
             material = 'color="#cda460",metallic=.87,roughness=.30'
@@ -160,7 +164,12 @@ def build_room(path, enhanced=False):
     track = 0.205 if enhanced else 0.09
     box("entry", (0.65, -Y - track, 1.175), (1.26, 0.06, 2.35), wood)
     box("entry", (1.08, -Y - track + 0.055, 1.03), (0.23, 0.05, 0.044), gold, 0.012)
-    box("sill", (-X - 0.05, 0, 0.16), (0.1, d, 0.32), wood)
+    if terrace:
+        from shore import boardwalk
+
+        boardwalk(room, box, cyl, part)
+    else:
+        box("sill", (-X - 0.05, 0, 0.16), (0.1, d, 0.32), wood)
     box("frame", (-X - 0.05, 0, h - 0.16), (0.1, d, 0.32), wood)
     if enhanced:
         # 滑门后的玄关与阅读室共用地坪，关闭时门扇完整覆盖洞口。
@@ -190,13 +199,29 @@ def build_room(path, enhanced=False):
         box("entry", (0.19, -Y - track - 0.054, 1.14), (0.043, 0.048, 0.51), gold, 0.009)
         box("rail", (0.65, -Y - track, 2.39), (3.9, 0.1, 0.08), black)
         for sign in (-1, 1):
-            box("sash", (-X - 0.145, sign * (d - 0.1) / 8, h / 2), (0.045, 0.042, h - 0.64), wood)
-            box("sash", (-X - 0.145, 0, h / 2 + sign * (h / 2 - 0.35)), (0.045, (d - 0.1) / 4, 0.06), wood)
-        box("sash", (-X - 0.145, 0, 1.18), (0.045, (d - 0.1) / 4, 0.04), wood)
-        box("sash", (-X - 0.112, 0.24, 1.22), (0.028, 0.16, 0.035), gold)
+            box(
+                "sash",
+                (-X - 0.145, sign * (d - 0.1) / 8, h / 2),
+                (0.045, 0.042, h if terrace else h - 0.64),
+                wood,
+            )
+            box(
+                "sash",
+                (-X - 0.145, 0, 0.034 if terrace and sign < 0 else h / 2 + sign * (h / 2 - 0.35)),
+                (0.045, (d - 0.1) / 4, 0.06),
+                wood,
+            )
+        if not terrace:
+            box("sash", (-X - 0.145, 0, 1.18), (0.045, (d - 0.1) / 4, 0.04), wood)
+        box(
+            "sash",
+            (-X - 0.112, (d - 0.1) / 8 - 0.09 if terrace else 0.24, 1.22),
+            (0.028, 0.16, 0.035),
+            gold,
+        )
         # 窗外树群由枝干和三维叶簇组成，环境贴图只负责远景。
         grove = random.Random(71)
-        for j in range(6):
+        for j in range(0 if terrace else 6):
             gx = -X - 1.3 - grove.random() * 2.4
             gy = -3 + j * 1.58
             top = grove.uniform(2.65, 4.8)
@@ -244,7 +269,7 @@ def build_room(path, enhanced=False):
         if enhanced and i == 4:
             continue
         box("frame", (-X - 0.04, (d - 0.10) * (i / 8 - 0.5), h / 2), (0.1, 0.08, h - 0.64), wood)
-    box("frame", (-X - 0.04, 0, h - 0.79), (0.12, d, 0.05), wood)
+    box("frame", (-X - 0.04, 0, max(2.33, h - 0.79)), (0.12, d, 0.05), wood)
     for i in range(15):
         box("batten", (X - 1.31 + i * 0.086, Y - 0.048, h / 2), (0.055, 0.096, h), wood)
     for i in range(7):

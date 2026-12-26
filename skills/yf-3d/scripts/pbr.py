@@ -8,7 +8,7 @@ from review import values
 from studio import read_glb, write_glb
 
 
-def apply_maps(path, config, wrap=False, *, room_kit=False):
+def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
     import numpy as np
     from PIL import Image
 
@@ -43,6 +43,9 @@ def apply_maps(path, config, wrap=False, *, room_kit=False):
     if room_kit:
         from room_kit import furnish
         report=furnish(config,scene,binary,append,attr)
+        if terrace:
+            from shore import scatter
+            scatter(config,scene,append,attr,terrace)
         scene["buffers"][0]["byteLength"]=len(buf)
         write_glb(path,scene,buf)
         return report

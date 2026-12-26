@@ -1,0 +1,26 @@
+# 从书房走到湖岸
+
+保留 [湖畔书房](lakeside.md) 的室内布局与玄关。--terrace 将窗前的中间一扇改为通高玻璃移门，外侧接 3.8 米木台和 6.6 米栈桥。沿用原房间范围的宽、深、高约束。入口通道或出湖路线被家具挡住时停止生成。
+
+## 安装和生成
+
+先按技能主页配置 Bob，按需配置 NVIDIA RTX、Python Playwright、浏览器和 FFmpeg。使用 numpy、Pillow 与 OpenCV。在技能目录执行，素材目录可复用上一版缓存，已有文件先校验。首次下载合计约 69 MB。已安装任一 OpenCV 发行版时跳过重复安装。
+
+~~~powershell
+py -3 -m pip install numpy Pillow opencv-python-headless
+py -3 -X utf8 scripts/room_kit.py D:/Tools/yf-3d/lodge --terrace
+py -3 -X utf8 scripts/render.py room.json preview --room --room-kit D:/Tools/yf-3d/lodge --terrace --size 640 360 --spp 8
+py -3 -X utf8 scripts/render.py room.json delivery --room --room-kit D:/Tools/yf-3d/lodge --terrace --rtx --exposure 2.2 --size 2560 1440 --spp 160 --mp4 --seconds 14 --fps 60
+~~~
+
+room.json 可用 `{"size_mm":[6600,6400,3300]}`。位置微调见 [基础阅读室](room.md)。不启用 --terrace 时保留上一版路线。--terrace 不支持机械零件的 --assembly 检查。
+
+1. source.pipe 是 Bob 建筑、木台、缆绳、灯具与水面源稿。生成器在导出后把校验过的植物、苔石和贴图加入 GLB。只运行 .pipe 不会装配外部植物。开启 RTX 时生成书房 render.png 和露台 shore.png。基础 CPU 静帧仅显示 Bob 阶段内容。
+2. 用支持 WebGL 2 的桌面浏览器离线打开 viewer.html，点击自动漫游可穿过移门走向栈桥。手动操作时先按开露台门，拖动转向，使用 WASD 或方向键。人站在门口时关闭移门会被拦截。水域不可进入。回到入口会重置移门。
+3. 风雾按钮控制植被风场和湖面体积雾，水波单独运行。时间滑块调整日夜。实时版用镜面相机绘制玻璃反射，利用场景深度沿视线采样 16 次估算地表雾。RTX 静帧与实时版的玻璃、波纹、雾和灯光有差别。远山和天空是 4K 全景环境，不可通行。
+4. report.room.shore.instances 按对象计数，松树的树皮和针叶使用两个网格节点。triangles 记录湖岸模型按实例展开后的三角形数，Bob 部分另计。使用渲染时间和 GPU 同步测试核对实际帧率，视频编码帧率独立验收。
+5. 导航碰撞覆盖墙面、门洞、家具矩形、花坛、主通道与栈桥边界。不会逐片检测枝叶或模拟缆绳与水体的真实受力。近景查叶缘闪烁、门窗穿插、水面远端接缝和木板重复。实际交付须说明设备和引擎限制。
+
+## 湖岸素材
+
+新增 [蕨类](https://polyhaven.com/a/fern_02)、[草丛](https://polyhaven.com/a/grass_medium_02)、[苔石](https://polyhaven.com/a/rock_moss_set_01)、[灌木](https://polyhaven.com/a/shrub_03)、[长春花](https://polyhaven.com/a/periwinkle_plant)、[松树](https://polyhaven.com/a/pine_sapling_small)，均来自 Poly Haven，适用 [CC0](https://polyhaven.com/license)。下载地址和 SHA-256 见 assets/shore.json 与 assets/room-kit.json。室内版画、扫描贴图与属都湖全景来源见 [湖畔书房](lakeside.md)。

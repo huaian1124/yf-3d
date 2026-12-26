@@ -1,4 +1,4 @@
 interface:
   display_name: "YF 3D"
-  short_description: "用 Bob 制作湖畔室内漫游、动态光照、实拍静物和 60 FPS 视频"
+  short_description: "用 Bob 制作室内外漫游、动态风雾、湖面反射、实拍静物和 60 FPS 视频"
   default_prompt: "使用 $yf-3d 生成湖畔书房，核对昼夜光照和玄关通行，交付可漫游网页和 60 FPS 视频。"

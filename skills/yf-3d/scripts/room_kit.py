@@ -13,10 +13,13 @@ from studio import ASSETS
 from review import values
 
 
-def prepare(directory, download=False):
+def prepare(directory, download=False, terrace=False):
     if download:
         directory.mkdir(parents=True, exist_ok=True)
-    for url, digest in json.loads((ASSETS / "room-kit.json").read_bytes()):
+    manifest = json.loads((ASSETS / "room-kit.json").read_bytes())
+    if terrace:
+        manifest += json.loads((ASSETS / "shore.json").read_bytes())
+    for url, digest in manifest:
         path = directory / url.split("/")[-1]
         if not path.exists() and download:
             with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -97,7 +100,47 @@ def furnish(root, scene, binary, append, attr):
             attrs["TEXCOORD_0"] = attr(uv, "VEC2")
             counts[name] = 1
             continue
-        if name == "floor":
+        if name == "lake":
+            import cv2
+
+            # 多尺度周期波，两个方向使用不同波长。
+            rng = np.random.default_rng(361)
+            wave = np.zeros((512, 512))
+            for rows, cols, amp in [(28, 7, 0.26), (96, 26, 0.10), (238, 71, 0.034)]:
+                field = rng.normal(size=(rows, cols))
+                wave += (
+                    amp
+                    * cv2.resize(np.tile(field, (3, 3)), (1536, 1536), interpolation=cv2.INTER_CUBIC)[
+                        512:1024, 512:1024
+                    ]
+                )
+            grad = [np.roll(wave, 1, i) - np.roll(wave, -1, i) for i in (1, 0)]
+            normals = np.dstack([*grad, np.ones_like(wave)])
+            normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+            stream = io.BytesIO()
+            Image.fromarray(np.rint((normals + 1) * 127.5).astype("uint8")).save(stream, "PNG")
+            scene["images"].append(dict(bufferView=append(stream.getvalue()), mimeType="image/png"))
+            scene["textures"].append(dict(source=len(scene["images"]) - 1))
+            attrs = prim["attributes"]
+            xyz = np.array(list(values(scene, binary, attrs["POSITION"])))
+            attrs["TEXCOORD_0"] = attr(xyz[:, [0, 2]] / 8, "VEC2")
+            normal = np.array(list(values(scene, binary, attrs["NORMAL"])))
+            axis = np.eye(3)[np.argmin(abs(normal), axis=1)]
+            attrs["TANGENT"] = attr(np.column_stack((axis, -np.ones(len(axis)))), "VEC4")
+            mat["normalTexture"] = dict(index=len(scene["textures"]) - 1, scale=0.64)
+            pbr.update(metallicFactor=0.6, roughnessFactor=0.09)
+            continue
+        if name in ("rail", "post", "trunk", "rope"):
+            key, meters, tint = (
+                "american_walnut_veneer",
+                0.85,
+                [0.48, 0.36, 0.25] if name != "rope" else [0.92, 0.79, 0.55],
+            )
+        elif name == "deck":
+            key, meters, tint = "oak_wood_planks", 1.95, [0.59, 0.69, 0.79]
+        elif name == "earth":
+            key, meters, tint = "white_plaster_02", 0.51, [0.19, 0.13, 0.066]
+        elif name == "floor":
             key, meters, tint = "oak_wood_planks", 2.5, [0.85, 0.86, 0.88]
         elif name in ("wall", "ceiling", "lintel", "annex"):
             key, meters, tint = "white_plaster_02", 1.85, [1, 0.93, 0.79]
@@ -109,13 +152,25 @@ def furnish(root, scene, binary, append, attr):
             key, meters, tint = "rough_linen", 0.37, color[:3]
         else:
             continue
+        if name == "deck":
+            wear = (int(mesh["name"].split("_")[-1]) * 37 % 13) / 100
+            tint = [c + wear for c in tint]
         counts[key] = counts.get(key, 0) + 1
         attrs = prim["attributes"]
         pos = np.array(list(values(scene, binary, attrs["POSITION"])))
         normals = np.array(list(values(scene, binary, attrs["NORMAL"])))
         # 斜投影让倒角和各面保持连续。地板在水平面按实尺铺贴。
-        u, v = ([1, 0, 0.48], [0, 1, 0.62]) if name != "floor" else ([1, 0.25, 0], [0, 0.2, 1])
+        u, v = (
+            ([1, 0, 0.48], [0, 1, 0.62]) if name not in ("floor", "deck") else ([1, 0.25, 0], [0, 0.2, 1])
+        )
         uv = np.column_stack((pos @ u, pos @ v)) / meters
+        if name == "deck":
+            # 倒角处局部褪色，板面受光仍由法线与粗糙度控制。
+            edge = np.abs(pos[:, 0] - pos[:, 0].mean())
+            worn = np.clip((edge - 0.093) / 0.004, 0, 1)
+            attrs["COLOR_0"] = attr(
+                np.column_stack((0.84 + 0.16 * worn, 0.82 + 0.18 * worn, 0.78 + 0.22 * worn)), "VEC3"
+            )
         tangent = np.cross(v, normals)
         length = np.linalg.norm(tangent, axis=1, keepdims=True)
         if length.min() < 1e-7:
@@ -139,4 +194,6 @@ def furnish(root, scene, binary, append, attr):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    print(prepare(parser.parse_args().directory, True))
+    parser.add_argument("--terrace", action="store_true", help="一并准备湖岸植物与岩石")
+    args = parser.parse_args()
+    print(prepare(args.directory, True, args.terrace))

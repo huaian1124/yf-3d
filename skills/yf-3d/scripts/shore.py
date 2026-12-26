@@ -1,0 +1,246 @@
+"""用 Bob 搭建临湖木台，将校验过的 Poly Haven 几何和纹理合入同一 GLB。"""
+
+import io
+import json
+import math
+import random
+
+
+def boardwalk(room, box, cyl, part):
+    w, d, h = room["size"]
+    x = -w / 2
+    gap = (d - 0.1) / 4
+    # 与网页相同的平滑入门路径，每厘米复核并保留采样余量。
+    for i in range(math.ceil((0.65 - x) * 100) + 1):
+        px = 0.65 - i * 0.01
+        t = min(1, max(0, (-px + 0.65) / (0.25 - x)))
+        py = room["path"][0][1] * (1 - t * t * (3 - 2 * t))
+        margin = room["radius"] + 0.02
+        for name, (lo, front, hi, back) in room["bounds"].items():
+            if lo - margin < px < hi + margin and front - margin < py < back + margin:
+                raise SystemExit(name + " 遮挡露台通道，请调整家具位置")
+        if px < x + margin and abs(py) > gap / 2 - margin:
+            raise SystemExit("移门净宽不足")
+    room["shore"] = dict(deck=3.8, length=10.4, half_width=1.0, opening=gap)
+    walnut = "885a3c"
+    brass = "bd8547"
+    # 落地移门，左右固定玻璃。门槛与室内地坪齐平。
+    for s in (-1, 1):
+        y = s * (d + gap) / 4
+        box("sill", (x - 0.05, y, 0.16), (0.10, (d - gap) / 2, 0.32), walnut)
+        box("pane", (x - 0.05, y, h / 2), (0.009, (d - gap) / 2, h - 0.64), "glass")
+    box("slider", (x - 0.145, 0, (h - 0.32) / 2), (0.01, gap - 0.04, h - 0.36), "glass")
+    box("threshold", (x - 0.08, 0, -0.015), (0.18, gap, 0.03), brass)
+    box("lake", (x - 35, 0, -0.87), (82, 124, 0.10), "lake")
+    # 两侧种植槽之间留出两米宽通行区。板缝下另设承托梁。
+    for i in range(52):
+        u = x - (i + 0.5) * 0.2
+        width = d if i < 19 else 2
+        box("deck", (u, 0, -0.045), (0.195, width, 0.09), "b49272", 0.004)
+        for s in (-1, 1):
+            cyl("bolt", (u, s * 0.83, 0.0008), 0.011, 0.002, "544635")
+    for s in (-1, 1):
+        box("rail", (x - 5.2, s * 0.84, -0.18), (10.4, 0.136, 0.18), walnut)
+        box("earth", (x - 4.85, s * (d / 4 + 0.55), -0.59), (4.7, d / 2 - 1.05, 0.80), "554a37")
+        box("earth", (x - 3.34, s * (d / 4 + 0.55), 0.105), (1.04, d / 2 - 1.12, 0.21), "544938")
+        box("rail", (x - 2.77, s * (d / 4 + 0.55), 0.115), (0.096, d / 2 - 1.08, 0.23), walnut)
+        box("rail", (x - 1.9, s * (d / 2 - 0.05), 0.46), (3.8, 0.085, 0.086), walnut)
+        for i in range(4):
+            box("rail", (x - 0.12 - i * 1.18, s * (d / 2 - 0.05), -0.18), (0.10, 0.10, 1.32), walnut)
+        for i in range(5):
+            u = x - 3.95 - i * 1.56
+            cyl("post", (u, s * 0.935, -0.215), 0.081, 1.78, walnut)
+            cyl("cap", (u, s * 0.935, 0.693), 0.087, 0.04, brass)
+            cyl("beacon", (u, s * 0.935, 0.768), 0.057, 0.11, "light")
+            cyl("cap", (u, s * 0.935, 0.837), 0.076, 0.028, "443830")
+            if i < 4:
+                part(
+                    "rope",
+                    "tube([(-1.56*i/16,0,.56-.18*sin(pi*i/16)) for i in range(17)],r=.016,segs=8)",
+                    (u, s * 0.935, 0),
+                    "ab9067",
+                )
+    box("eave", (x - 0.42, 0, h + 0.09), (1.1, d + 0.4, 0.18), walnut)
+
+
+def scatter(root, scene, append, attr, room):
+    """共用网格，实例只存变换。限定为素材清单中的静态三角网格。"""
+    import numpy as np
+    from PIL import Image
+
+    w, d, _ = room["size"]
+    rng = random.Random(361)
+    x = -w / 2
+    counts = {}
+    triangles = 0
+    for key in (
+        "fern_02",
+        "grass_medium_02",
+        "rock_moss_set_01",
+        "shrub_03",
+        "periwinkle_plant",
+        "pine_sapling_small",
+    ):
+        pine = key == "pine_sapling_small"
+        rock = key == "rock_moss_set_01"
+        data = json.loads((root / f"{key}_1k.gltf").read_bytes())
+        binary = (root / f"{key}.bin").read_bytes()
+
+        def texture(layer):
+            raw = (root / f"{name}_{layer}_1k.jpg").read_bytes()
+            mime = "image/jpeg"
+            if layer == "diff" and not rock and suffix != "_bark":
+                alpha = "opacity" if key == "periwinkle_plant" else "alpha"
+                with (
+                    Image.open(io.BytesIO(raw)) as source,
+                    Image.open(root / f"{name}_{alpha}_1k.png") as mask,
+                ):
+                    rgba = source.convert("RGB")
+                    rgba.info.clear()
+                    rgba.putalpha(mask.convert("L"))
+                    stream = io.BytesIO()
+                    rgba.save(stream, format="PNG")
+                    raw = stream.getvalue()
+                    mime = "image/png"
+            scene["images"].append(dict(bufferView=append(raw), mimeType=mime))
+            scene["textures"].append(dict(source=len(scene["images"]) - 1))
+            return dict(index=len(scene["textures"]) - 1)
+
+        mat = len(scene["materials"])
+        for suffix in ["_bark", "_twig"] if pine else [""]:
+            name = key + suffix
+            pbr = dict(baseColorTexture=texture("diff"), metallicFactor=0, roughnessFactor=0.87)
+            material = dict(
+                name=name, pbrMetallicRoughness=pbr, normalTexture=texture("nor_gl"), doubleSided=True
+            )
+            if not rock:
+                pbr["metallicRoughnessTexture"] = texture("arm")
+                if suffix != "_bark":
+                    material.update(alphaMode="MASK", alphaCutoff=0.47)
+            scene["materials"].append(material)
+
+        def array(index):
+            a = data["accessors"][index]
+            v = data["bufferViews"][a["bufferView"]]
+            return np.frombuffer(
+                binary,
+                dtype={5126: "<f4", 5123: "<u2", 5125: "<u4"}[a["componentType"]],
+                offset=v.get("byteOffset", 0) + a.get("byteOffset", 0),
+                count=a["count"] * {"VEC3": 3, "VEC2": 2, "SCALAR": 1}[a["type"]],
+            ).reshape(a["count"], -1)
+
+        meshes = []
+        for mesh in data["meshes"][:1] if pine else data["meshes"]:
+            for prim in mesh["primitives"]:
+                pos, nor, uv = [array(prim["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0")]
+                idx = array(prim["indices"]).ravel()
+                # 按 UV 梯度累加三角形切线，避开退化坐标。
+                faces = idx.reshape(-1, 3)
+                i, j, k = faces.T
+                du, dv = uv[j] - uv[i], uv[k] - uv[i]
+                det = du[:, 0] * dv[:, 1] - du[:, 1] * dv[:, 0]
+                tangent = np.zeros_like(pos)
+                delta = ((pos[j] - pos[i]) * dv[:, 1:2] - (pos[k] - pos[i]) * du[:, 1:2]) * np.sign(
+                    det[:, None]
+                )
+                for col in faces.T:
+                    np.add.at(tangent, col, delta)
+                tangent -= nor * (tangent * nor).sum(1, keepdims=True)
+                bad = np.linalg.norm(tangent, axis=1) < 1e-7
+                tangent[bad] = np.cross(nor[bad], np.eye(3)[abs(nor[bad]).argmin(1)])
+                tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+                attrs = dict(
+                    POSITION=attr(pos, "VEC3"),
+                    NORMAL=attr(nor, "VEC3"),
+                    TEXCOORD_0=attr(uv, "VEC2"),
+                    TANGENT=attr(np.column_stack((tangent, np.ones(len(pos)))), "VEC4"),
+                )
+                scene["accessors"][attrs["POSITION"]].update(
+                    min=pos.min(0).tolist(), max=pos.max(0).tolist()
+                )
+                view = append(idx.tobytes())
+                scene["bufferViews"][view]["target"] = 34963
+                scene["accessors"].append(
+                    dict(
+                        bufferView=view,
+                        componentType=5123 if idx.itemsize == 2 else 5125,
+                        count=len(idx),
+                        type="SCALAR",
+                    )
+                )
+                meshes.append((len(scene["meshes"]), len(idx) // 3))
+                scene["meshes"].append(
+                    dict(
+                        name=mesh["name"],
+                        primitives=[
+                            dict(
+                                attributes=attrs,
+                                material=mat + prim["material"],
+                                indices=len(scene["accessors"]) - 1,
+                            )
+                        ],
+                    )
+                )
+        counts[key] = 0
+
+        def place(u, v, z, scale):
+            nonlocal triangles
+            yaw = rng.random() * math.pi
+            chosen = (
+                meshes
+                if pine
+                else [meshes[counts[key]] if counts[key] < len(meshes) else rng.choice(meshes)]
+            )
+            for m, n in chosen:
+                scene["scenes"][scene.get("scene", 0)]["nodes"].append(len(scene["nodes"]))
+                scene["nodes"].append(
+                    dict(
+                        name=f"shore_{key}_{counts[key]}_{m}",
+                        mesh=m,
+                        translation=[u, z, -v],
+                        rotation=[0, math.sin(yaw), 0, math.cos(yaw)],
+                        scale=[scale] * 3,
+                    )
+                )
+                triangles += n
+            counts[key] += 1
+
+        for s in (-1, 1):
+            if pine:
+                place(x - 4.24, s * (d / 2 - 0.54), -0.24, 4.25)
+                place(x - 6.38, s * (d / 2 - 0.24), -0.27, 3.38)
+                continue
+            for i in range(
+                {
+                    "fern_02": 19,
+                    "grass_medium_02": 48,
+                    "rock_moss_set_01": 12,
+                    "shrub_03": 21,
+                    "periwinkle_plant": 8,
+                }[key]
+            ):
+                near = i % 3 == 0 and not rock
+                u = x - (rng.uniform(2.94, 3.72) if near else rng.uniform(4, 7))
+                v = s * rng.uniform(1.36 if not rock else 1.92, d / 2 - 0.09)
+                scale = rng.uniform(0.42, 0.76) if rock else rng.uniform(0.95, 1.75)
+                place(u, v, 0.202 if near else -0.21, scale)
+    room["shore"].update(instances=counts, triangles=triangles)
+
+
+def lookout(model, dest, room):
+    """用同一场景拍摄栈桥。相机沿负 X，略微俯视。"""
+    from studio import read_glb, write_glb
+
+    scene, data = read_glb(model)
+    camera = next(node for node in scene["nodes"] if node.get("camera") == 0)
+    a, b = math.radians(84) / 2, math.radians(-9) / 2
+    camera.update(
+        translation=[-room["size"][0] / 2 - 1.65, 1.52, 0.51],
+        rotation=[
+            math.cos(a) * math.sin(b),
+            math.sin(a) * math.cos(b),
+            -math.sin(a) * math.sin(b),
+            math.cos(a) * math.cos(b),
+        ],
+    )
+    write_glb(dest, scene, data)

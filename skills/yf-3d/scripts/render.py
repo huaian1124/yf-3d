@@ -301,6 +301,7 @@ def photos(args,work,report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或产品参考图")
+    parser.add_argument("--terrace",action="store_true",help="湖岸花园、玻璃移门、栈桥与风雾")
     parser.add_argument("--room-kit",type=Path,help="使用已校验的山居材质目录，开启双房间漫游")
     parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
@@ -346,6 +347,8 @@ def main():
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
+    if args.terrace and (not args.room_kit or args.assembly):
+        parser.error("--terrace 需要 --room --room-kit 目录，不能把植物面片当作机械装配")
     kit_hdr=None
     if args.room_kit:
         if not args.room or args.pbr or args.hdr:
@@ -353,7 +356,7 @@ def main():
         if any(find_spec(k) is None for k in ("cv2","numpy","PIL")):
             parser.error("材质包需要 OpenCV、numpy、Pillow")
         from room_kit import prepare
-        kit_hdr=prepare(args.room_kit)
+        kit_hdr=prepare(args.room_kit,terrace=args.terrace)
         if args.rtx:
             args.hdr=kit_hdr
             if args.env_rotation is None:
@@ -394,7 +397,7 @@ def main():
         parser.error("采样数仅用于 timeline 1–1024 或 cinematic 8–1024")
     args.video_spp=args.video_spp or (32 if cinematic else 4)
     args.video_size=args.video_size or ([1280,720] if args.quality=="preview" else [1920,1080])
-    args.seconds=(8 if args.room else 4) if args.seconds is None else args.seconds
+    args.seconds=(14 if args.terrace else 8 if args.room else 4) if args.seconds is None else args.seconds
     args.fps=args.fps or 60
     args.shot="walk" if args.room else args.shot or "orbit"
     args.encoder=args.encoder or "auto"
@@ -460,7 +463,7 @@ def main():
     plan=room=None
     if args.room:
         from room import build_room
-        source,room=build_room(args.source,enhanced=bool(kit_hdr))
+        source,room=build_room(args.source,enhanced=bool(kit_hdr),terrace=args.terrace)
     elif args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
@@ -527,7 +530,7 @@ def main():
             verify_room(room,report)
             if kit_hdr:
                 from pbr import apply_maps
-                report["pbr"]=apply_maps(glb,args.room_kit,room_kit=True)
+                report["pbr"]=apply_maps(glb,args.room_kit,room_kit=True,terrace=room if args.terrace else None)
                 report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
             report["room"]=room
         if args.profile:
@@ -575,6 +578,13 @@ def main():
             from cinematic import check_path
             report["assembly"]["motion"]=check_path(bodies,args,report["parts"],rig)
         files=[glb,*photos(args,work,report)]
+        if args.terrace and args.rtx:
+            from shore import lookout
+            shore=work/"shore.png"
+            lookout(glb,shore.with_suffix(".glb"),room)
+            info=trace(args,shore,args.size,args.spp,min(1,args.exposure or 1),None)
+            report["images"].append(dict(file=shore.name,**info,**inspect_image(shore,args.size)))
+            files.append(shore)
         if args.design or args.reference:
             files.extend(finish(work,report,judge,ref,vision))
         if args.profile:
