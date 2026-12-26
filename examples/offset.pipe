@@ -1,0 +1,4 @@
+def row(z,x,u) = [((u+x*cos(2*pi*i/96))/1000,x*sin(2*pi*i/96)/1000,z/1000) for i in range(96)]
+body = loft([row(0,33,0),row(4,36,0),row(20,47,0),row(38,53,0),row(54,54,1),row(76,49,4),row(94,39,10),row(115,25,20),row(133,18,31),row(150,16,42),row(168,18,48),row(180,22,50)]) | smooth() | mat(color=(0.77,0.34,0.14),roughness=0.42)
+camera((0,-0.60,0.09),(0,0,0.09),ortho=true)
+render(transparent=true)

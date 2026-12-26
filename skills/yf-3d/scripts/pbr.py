@@ -95,12 +95,15 @@ def apply_maps(path, config, wrap=False):
             # Bob 导出为 Y 向上。同一高度的椭圆环以 X 极值求半径，背面镜像以避免接缝。
             y = xyz[:, 1]
             _, row = np.unique(y, return_inverse=True)
-            radii = np.zeros(row.max() + 1)
-            np.maximum.at(radii, row, np.abs(xyz[:, 0]))
+            lo, hi = np.full(row.max() + 1, np.inf), np.full(row.max() + 1, -np.inf)
+            np.minimum.at(lo, row, xyz[:, 0])
+            np.maximum.at(hi, row, xyz[:, 0])
+            radii = (hi - lo) / 2
+            centered = xyz[:, 0] - (hi + lo)[row] / 2
             if np.ptp(y) <= 0 or radii.min() <= 0:
                 raise SystemExit("轮廓投影需要非零半径的水平椭圆环")
             uv = np.column_stack(
-                (np.arccos(np.clip(-xyz[:, 0] / radii[row], -1, 1)) / np.pi, (y.max() - y) / np.ptp(y))
+                (np.arccos(np.clip(-centered / radii[row], -1, 1)) / np.pi, (y.max() - y) / np.ptp(y))
             )
             if profile:
                 # GLB 默认重复采样。留出半个纹素，避免顶部混入底色。
@@ -114,7 +117,7 @@ def apply_maps(path, config, wrap=False):
                 uv[wall] *= np.array([arc, np.ptp(y)]) * 1000 / tile
                 u[~wall], v[~wall] = (1, 0, 0), (0, 0, 1)
                 v[wall] = (0, -1, 0)
-                u[wall] = np.cross(normals[wall], v[wall]) * np.where(xyz[wall, 2:] < 0, -1, 1)
+                u[wall] = np.cross(normals[wall], v[wall]) * np.where(normals[wall, 2:] < 0, -1, 1)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
         if (
             sum(q.get("material") == prim["material"] for m in scene["meshes"] for q in m["primitives"])

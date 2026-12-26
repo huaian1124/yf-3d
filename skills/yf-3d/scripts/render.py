@@ -186,6 +186,15 @@ def workers(args,glb):
         return 1
 
 
+def metered_exposure(level,stats):
+    """只对过暗或过亮的主体限幅校正，保留原有的明暗风格。"""
+    mean=stats.get("mean",128)
+    if 85<=mean<=175:
+        return level
+    factor=(110 if mean<85 else 155)/max(1,mean)
+    return round(min(100,level*max(.5,min(2,factor))),4)
+
+
 def photos(args,work,report):
     parts=list(report["parts"].values())
     preset=STUDIOS[args.studio]
@@ -205,7 +214,18 @@ def photos(args,work,report):
             size=[max(1,round(n*400/max(args.size))) for n in args.size]
             render_rtx(args,parts,work,trial,angle,size,16,level)
             stats,_=review(work/"model.glb",trial,args.focus_part)
-            trials.append(dict(studio=studio,angle=angle,file=trial.name,score=score(stats),**stats))
+            initial=level
+            if args.exposure is None and not set(stats["issues"])-{"dark","bright"}:
+                adjusted=metered_exposure(level,stats)
+                if adjusted!=level:
+                    corrected=work/f"meter-{j+1:02}.png"
+                    render_rtx(args,parts,work,corrected,angle,size,16,adjusted)
+                    revised,_=review(work/"model.glb",corrected,args.focus_part)
+                    if score(revised) is not None and (score(stats) is None or score(revised)>=score(stats)):
+                        corrected.replace(trial)
+                        stats,level=revised,adjusted
+            trials.append(dict(studio=studio,angle=angle,file=trial.name,score=score(stats),
+                               initial_exposure=initial,exposure=level,**stats))
         report["candidates"]=trials
         good=[t for t in trials if t["score"] is not None]
         if not good:
@@ -215,7 +235,7 @@ def photos(args,work,report):
         args.studio=best["studio"]
         preset=STUDIOS[args.studio]
         angles=[best["angle"]]
-        exposure=args.exposure or preset["exposure"]
+        exposure=best["exposure"]
         for t in trials:
             yield work/t["file"]
     def shot(i):
@@ -273,12 +293,17 @@ def photos(args,work,report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或 TripoSR 单图")
+    parser.add_argument("source",type=Path,help="Bob .pipe、中文 .txt、零件计划 .json 或产品参考图")
+    parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
+    parser.add_argument("--asymmetric",action="store_true",help="跟随每层椭圆中心偏移")
+    parser.add_argument("--wall-mm",type=float,help="顶部开口，指定水平径向壁厚和底厚，毫米")
+    parser.add_argument("--handle",choices=("left","right"),help="给对称开口杯身加把手")
+    parser.add_argument("--delight",action="store_true",help="减弱参考贴图中横向缓变的明暗")
     parser.add_argument("--profile",action="store_true",help="从直立单体正视图生成 Bob 椭圆放样")
     parser.add_argument("--side",type=Path,help="配合 --profile 的右侧正交视图")
     parser.add_argument("--design",action="store_true",help="根据图片或中文短句生成三份可编辑方案并择优")
     parser.add_argument("--reference",type=Path,help="本地 PNG/JPEG 参考图，对照审查或配合 --design")
-    parser.add_argument("--width-mm",type=float,help="PNG/JPEG 单图重建目标宽度，毫米")
+    parser.add_argument("--width-mm",type=float,help="输入轮廓的目标总宽，毫米，不含另加的把手")
     parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
     parser.add_argument("--pbr",type=Path,help="GLB/RTX 的逐零件纹理清单")
@@ -358,17 +383,26 @@ def main():
     if (not photo and suffix not in (".pipe",".json",".txt")) or not args.source.is_file():
         parser.error("请输入 .pipe、.txt、.json 或单物体 PNG/JPEG 文件")
     if photo and (not args.width_mm or not 1<=args.width_mm<=100000 or args.reuse):
-        parser.error("单图需要 --width-mm 1–100000，不能使用 --reuse")
+        parser.error("图片需要 --width-mm 1–100000，不能使用 --reuse")
     if not photo and args.width_mm is not None:
         parser.error("--width-mm 仅用于图片")
     if args.edit and (suffix==".pipe" or photo):
         parser.error("--edit 用于中文需求或零件计划")
     if args.side and (not args.profile or not args.side.is_file()):
         parser.error("--side 需要 --profile 和有效的侧面图")
+    extrude=args.extrude_mm is not None
+    if extrude and (not photo or args.profile or args.design or not .01<=args.extrude_mm<=100000):
+        parser.error("--extrude-mm 需要单独输入正视图并指定 0.01 至 100000 毫米厚度")
+    if not args.profile and (args.wall_mm is not None or args.asymmetric or args.handle or args.delight):
+        parser.error("壁厚、偏心、把手和去光照需配合 --profile")
+    if args.handle and (args.wall_mm is None or args.asymmetric):
+        parser.error("--handle 需要 --wall-mm 和对称杯身")
+    if args.delight and (args.handle or args.pbr):
+        parser.error("--delight 仅用于由参考图生成的外观纹理")
     if args.profile and (not photo or args.design):
         parser.error("--profile 需要正视图，不能和 --design 同时使用")
-    if args.profile and any(find_spec(k) is None for k in ("PIL","numpy")):
-        parser.error("--profile 依赖 Pillow 和 numpy")
+    if (args.profile or extrude) and any(find_spec(k) is None for k in ("PIL","numpy")):
+        parser.error("轮廓放样和挤出依赖 Pillow 和 numpy")
     if photo and args.reference:
         parser.error("图片输入本身就是参考图，请省略 --reference")
     if args.design and (not photo and suffix!=".txt" or args.edit or args.reuse):
@@ -386,7 +420,7 @@ def main():
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
     plan=None
-    if args.design or args.profile:
+    if args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
         from setup_tripo import CONFIG as TRIPO
@@ -423,10 +457,14 @@ def main():
                 plan["studio"]=args.studio
         if args.profile:
             from profiles import build_profile,validate_profile
-            bake=not args.pbr
-            source,meta,views=build_profile(args.source,args.side,args.width_mm,args.size[0]/args.size[1],work,bake)
+            bake=not args.pbr and not args.handle
+            source,meta,views=build_profile(args.source,args.side,args.width_mm,args.size[0]/args.size[1],work,bake,
+                asymmetric=args.asymmetric,wall=args.wall_mm,handle=args.handle,flatten=args.delight)
             if bake:
                 args.pbr=work/"surface.json"
+        elif extrude:
+            from profiles import extrude_mask
+            source,plate=extrude_mask(args.source,args.width_mm,args.extrude_mm,args.size[0]/args.size[1])
         elif photo and not args.design:
             subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
                 Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
@@ -436,6 +474,13 @@ def main():
         report=build(args,work,source,plan)
         if args.profile:
             validate_profile(glb,meta,views,report)
+        if extrude:
+            part=report["parts"]["body"]
+            dims=[1000*(b-a) for a,b in zip(part["bbox_min"],part["bbox_max"])]
+            if (report.get("warnings") or part["components"]!=1 or part["genus"]!=plate["holes"]
+                 or any(abs(x-y)>.001 for x,y in zip(dims,plate["size_mm"]))):
+                raise SystemExit("挤出模型的尺寸、孔数或连通性异常")
+            report["extrusion"]=plate
         if plan:
             check_parts(bounds,report,plan)
             report.update(edits=changes,repairs=repairs)
@@ -449,7 +494,7 @@ def main():
                 raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
         if args.pbr:
             from pbr import apply_maps
-            report["pbr"]=apply_maps(glb,args.pbr,wrap=args.profile)
+            report["pbr"]=apply_maps(glb,args.pbr,wrap=args.profile and not args.handle)
             report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
         if args.focus_part and args.focus_part not in report["parts"]:
             parser.error("指定零件不存在")
@@ -468,7 +513,7 @@ def main():
         if args.profile:
             if bake:
                 files.extend([work/"surface.png",work/"surface.json"])
-        elif photo and not args.design:
+        elif photo and not args.design and not extrude:
             report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
             files.extend([work/"mesh.obj",work/"colored.glb"])
         if plan:

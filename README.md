@@ -2,7 +2,22 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
-[下载 v3.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v3.1.0) · [放样模型和 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.1.0/yf-3d-gallery-v3.1.0.zip) · [3.0 三案样例](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+[下载 v3.2.0](https://github.com/huaian1124/yf-3d/releases/tag/v3.2.0) · [3.2 模型和 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.2.0/yf-3d-gallery-v3.2.0.zip) · [3.1 放样模型](https://github.com/huaian1124/yf-3d/releases/download/v3.1.0/yf-3d-gallery-v3.1.0.zip) · [3.0 三案样例](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+
+## 3.2 偏心与空心放样、把手、带孔板件
+
+| 指定 4 mm 底厚和右柄 | 偏口花器与侧光校正 | 四个圆孔和一个长孔 |
+| --- | --- | --- |
+| ![带柄杯](docs/cup.png) | ![偏口花器](docs/offset.png) | ![通孔板件](docs/plate.png) |
+
+~~~powershell
+$entry = "skills/yf-3d/scripts/render.py"
+py -3 -X utf8 $entry examples/cup.png mug --profile --width-mm 84 --wall-mm 4 --handle right --web
+py -3 -X utf8 $entry examples/offset.png vase --profile --width-mm 125 --asymmetric --wall-mm 3 --delight --web
+py -3 -X utf8 $entry examples/plate.png plate --width-mm 160 --extrude-mm 12 --web
+~~~
+
+需要 Bob、numpy 和 Pillow，板件另需 OpenCV。图片均为仓库内 Bob 脚本生成的正交测试图。杯柄按比例生成，底厚与径向壁厚由参数指定。偏口花器的截面中心移动量原值 50 mm，重建为 49.92 mm。三件样例都经过网格切片和连通性检查。选择 --rtx --candidates 4 会试拍四套摄影棚并自动复核曝光。详见 [操作说明与限制](skills/yf-3d/references/profiles.md)。
 
 ## 3.1 用正侧视图重建曲面
 
@@ -118,7 +133,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v3.1.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v3.2.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -182,7 +197,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v3.1.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v3.2.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
@@ -202,6 +217,7 @@ py -3 -X utf8 tests/check_studio.py
 py -3 -X utf8 tests/check_quality.py
 py -3 -X utf8 tests/check_products.py
 py -3 -X utf8 tests/check_profiles.py
+py -3 -X utf8 tests/check_shapes.py  # 需要 OpenCV 和 manifold3d
 py -3 -X utf8 tests/check_design.py  # 需先安装本地视觉模型
 py -3 -X utf8 tests/check_plans.py --rtx
 py -3 -X utf8 tests/smoke.py
