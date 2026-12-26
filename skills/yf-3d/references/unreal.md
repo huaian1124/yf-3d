@@ -2,6 +2,8 @@
 
 适用于已由 YF 3D 生成的湖岸静态场景，使用本机 UE 5.9 的 Python、Interchange、Editor Scripting Utilities 和 HDRI Backdrop。不会安装或分发引擎。网页中的交互、碰撞、雾和风场是 Three.js 逻辑，不会随 GLB 自动迁移。
 
+完成本页的导入和拍摄后，可按 [原生漫游与电影](realtime.md) 继续生成 UE 运行关卡。
+
 ## 准备与运行
 
 1. 按 [湖岸栈桥](shore.md) 生成场景，或将完整样例解压。输入目录需包含 model.glb 与 report.json。只处理本人信任的本地资产，保持原文件不变。引擎执行脚本前先确认来源。
