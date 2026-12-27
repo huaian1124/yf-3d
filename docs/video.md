@@ -105,3 +105,7 @@ py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --
 Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1、FFmpeg 9.1。相机 1080p60 共 360 帧，齿轮 1080p60 共 360 帧，微距焦点 640×360、60 FPS 共 120 帧。三段均使用 NVENC，完整解码检查通过。另测了 CPU 编码、九种镜头、损坏缓存补帧、源模型验证和非法参数拒绝。
 
 桌面浏览器实测离线交互、高清 PNG 导出及窗口铺满。390×844 是浏览器模拟视口，未验证实体手机触摸手感和独占全屏。
+
+## 局部闪动
+
+对原片选定区域和帧区间进行双向跟踪，参照 [局部复核](../skills/yf-3d/references/flicker.md)。命令与整片验收相互独立。
