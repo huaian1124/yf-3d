@@ -223,7 +223,21 @@ return saturate(.64+.26*grain+.18*sin(.08*p.x-.041*p.y))*seam*smoothstep(370.,47
                 ),
                 "BASE_COLOR",
             )
-            out(field(mat, "return lerp(.59,.09,Wet);", {"Wet": wet}), "ROUGHNESS")
+            # 湿板斜视时按法线在屏幕上变化的幅度放宽反射高光。
+            out(
+                field(
+                    mat,
+                    """
+float3 du=ddx(Nrm);
+float3 dv=ddy(Nrm);
+float rough=lerp(.59,.09,Wet);
+float spread=min(.038,.32*(dot(du,du)+dot(dv,dv)));
+return sqrt(rough*rough+spread*Wet);
+""",
+                    {"Wet": wet, "Nrm": normal},
+                ),
+                "ROUGHNESS",
+            )
             out(
                 field(
                     mat,
@@ -233,7 +247,8 @@ float seed=frac(sin(dot(floor(tile),float2(45.59,18.33)))*13741.);
 float age=frac(Clock*1.55+seed*9.);
 float2 delta=frac(tile)-.28-.44*float2(seed,frac(seed*7.));
 float r=length(delta);
-float ripple=sin(80.*(r-age*.27))*exp(-28.*abs(r-age*.27))*(1.-age);
+float pixel=max(length(ddx(tile)),length(ddy(tile)));
+float ripple=sin(80.*(r-age*.27))*exp(-28.*abs(r-age*.27))*(1.-age)*(1.-smoothstep(.016,.05,pixel));
 return normalize(float3(Nrm.xy*(.75-.52*Wet)+delta/(r+.0001)*ripple*.18*Wet,1.));
 """,
                     {**inputs, "Wet": wet, "Nrm": normal},
@@ -245,20 +260,27 @@ return normalize(float3(Nrm.xy*(.75-.52*Wet)+delta/(r+.0001)*ripple*.18*Wet,1.))
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_UNLIT)
         mat.set_editor_property("two_sided", name not in ("Glass", "Beads"))
+        # 固定窗和雨丝在景深前合成，进入时域采样。避免透明薄片在抗锯齿后跳变。
+        if name in ("Glass", "Beads", "Rain"):
+            mat.set_editor_property("translucency_pass", u.MaterialTranslucencyPass.MTP_BEFORE_DOF)
         inputs["Eye"] = node("CameraPositionWS")
         if name == "Rain":
             # 各层按风向错位，相机经过时淡出，避免雨片切屏。
             code = """
 float shear=.067+.022*sin(Clock*.96+Pos.x*.003);
 float column=(Pos.y+shear*Pos.z)*.138+Pos.x*.239;
+float widthPx=max(fwidth(column),.001);
 float velocity=frac(sin(floor(column)*9.43)*1773.);
 float2 q=float2(column,Pos.z*.019+Clock*(10.+velocity*5.)+Pos.x*.039);
 float2 cell=floor(q);
 float h=frac(sin(dot(cell,float2(93.25,18.32)))*1331.);
 float2 f=frac(q);
-float streak=saturate(1.-abs(f.x-.15-.7*h)/(.016+.014*velocity))*(1.-smoothstep(.0,.08+.13*velocity,abs(f.y-.5)));
+float radius=.017+.014*velocity;
+float halfSpan=max(radius,.65*widthPx);
+float streak=(1.-smoothstep(0.,halfSpan,abs(f.x-.15-.7*h)))*(radius/halfSpan);
+streak*=1.-smoothstep(.0,.12+.14*velocity,abs(f.y-.5));
 float dist=abs(Pos.x-Eye.x);
-return streak*step(.55,h)*.135*smoothstep(45.,135.,dist)*(1.-smoothstep(630.,1250.,dist))*smoothstep(0.,25.,Pos.z);
+return streak*smoothstep(.48,.66,h)*.106*smoothstep(45.,135.,dist)*(1.-smoothstep(630.,1250.,dist))*smoothstep(0.,25.,Pos.z);
 """
         elif name == "Steam":
             code = """
@@ -271,7 +293,7 @@ return .041*body*(1.-rise)*smoothstep(.0,.13,rise)*(.64+.36*sin(Clock*3.-rise*14
             # 每块闭合玻璃只绘制朝向视点的一面。水珠和透射共用材质，消除叠片排序跳变。
             code = """
 float3 view=normalize(Eye-Pos);
-float opacity=.038+.21*pow(1.-abs(view.x),4.);
+float opacity=.092+.28*pow(1.-saturate(abs(view.x)),3.5);
 """
             if name == "Beads":
                 code += """
@@ -283,15 +305,17 @@ float2 f=frac(p)-.5;
 f.x+=.35*sin(23.*h);
 f.y+=.25*sin(13.*h+Clock*.86);
 float radius=.045+.025*h;
-float size=max(.012,.65*pix);
-float bead=(1.-smoothstep(radius-size,radius+size,length(f*float2(1.,1.4))))*min(1.,radius/size);
+float size=max(.018,.95*pix);
+float2 drop=f*float2(1.,1.4);
+float bead=1.-smoothstep(radius-size,radius+size,length(drop));
+bead*=pow(radius/max(radius,size),2.)*saturate(.76-.29*drop.y/radius);
 float run=exp(-abs(f.x)/max(.011,pix))*(.011/max(.011,pix))*(.5+.5*sin(Pos.z*.19+Clock*3.));
-opacity+=(.46*bead+.085*run)*step(.44,h)*(1.-smoothstep(.06,.22,pix));
+opacity+=(.29*bead+.042*run)*smoothstep(.36,.56,h)*(1.-smoothstep(.045,.16,pix));
 """
             code += "return saturate(opacity);"
         out(field(mat, code, inputs), "OPACITY")
         tint = (
-            u.LinearColor(0.42, 0.54, 0.63, 1)
+            u.LinearColor(0.205, 0.266, 0.306, 1)
             if name in ("Glass", "Beads")
             else u.LinearColor(1.18, 1.36, 1.52, 1)
         )
@@ -373,6 +397,13 @@ def apply_rain(actors):
             # 将 2 毫米的金线完整放到书脊表面，避免与书皮共面。
             c.set_mobility(u.ComponentMobility.MOVABLE)
             a.set_actor_location(a.get_actor_location() + u.Vector(-0.10, 0, 0), False, True)
+        # 远礁不在步行范围内。省去两株密集针叶的逐片投影，保留树干和岩石投影。
+        if (
+            label.startswith("shore_pine_sapling_small_")
+            and a.get_actor_location().x < -2000
+            and c.get_material(0).get_name() == "pine_sapling_small_twig"
+        ):
+            c.set_cast_shadow(False)
         if kind == "throw":
             blanket = a
         if kind in ("celadon", "porcelain", "infusion", "citrus"):

@@ -26,6 +26,26 @@ if spines:
     assert len({m["pbrMetallicRoughness"]["baseColorTexture"]["index"] for m in mats}) == 1
     for prefix in ("pierstone_", "siding_", "rafter_", "roof_", "porch_"):
         assert any(m["name"].startswith(prefix) for m in scene["meshes"])
+# 每株松树的树干和枝叶共用位姿，礁石底部低于湖面。
+offshore = [
+    n for n in scene["nodes"] if n.get("name", "").startswith("shore_") and n["translation"][0] < -20
+]
+if offshore:
+    from collections import Counter
+
+    assert len(offshore) == 30 and len({n["mesh"] for n in offshore}) == 4
+    pines = Counter(tuple(n["translation"]) for n in offshore if n["name"].startswith("shore_pine_"))
+    assert sorted(pines.values()) == [2, 2]
+    rocks = [n for n in offshore if n["name"].startswith("shore_rock_")]
+    assert len(rocks) == 16 and all(n["translation"][1] < -0.82 for n in rocks)
+    heights = {
+        (n["translation"][0], n["translation"][2]): n["translation"][1] + 0.503 * n["scale"][1]
+        for n in rocks
+    }
+    for node in offshore:
+        if not node["name"].startswith("shore_rock_"):
+            x, y, z = node["translation"]
+            assert 0.08 < heights[x, z] - y < 0.09
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     dest = root / "Standalone"

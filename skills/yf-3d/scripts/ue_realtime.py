@@ -14,7 +14,7 @@ RAIN41 = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuali
 
 OPTIONS = RAIN41 + (
     ",r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.MaxRoughnessToTrace 0.26"
-    ",r.Shadow.MaxResolution 1024,r.Shadow.CSM.MaxCascades 2,r.BloomQuality 3,r.AmbientOcclusionLevels 1"
+    ",r.Shadow.MaxResolution 1024,r.Shadow.CSM.MaxCascades 2,r.BloomQuality 3,r.AmbientOcclusionLevels 1,r.TemporalAA.Quality 2"
 )
 
 
@@ -37,7 +37,7 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v4.6.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v4.7.0", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):

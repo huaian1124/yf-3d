@@ -170,6 +170,24 @@ def scatter(root, scene, append, attr, room):
     x = -w / 2
     counts = {}
     triangles = 0
+    originals = {}
+
+    def instance(asset, meshes, xyz, scale, yaw):
+        nonlocal triangles
+        for m, n in meshes:
+            scene["scenes"][scene.get("scene", 0)]["nodes"].append(len(scene["nodes"]))
+            scene["nodes"].append(
+                dict(
+                    name=f"shore_{asset}_{counts[asset]}_{m}",
+                    mesh=m,
+                    translation=xyz,
+                    rotation=[0, math.sin(yaw), 0, math.cos(yaw)],
+                    scale=scale,
+                )
+            )
+            triangles += n
+        counts[asset] += 1
+
     for key in (
         "fern_02",
         "grass_medium_02",
@@ -279,28 +297,17 @@ def scatter(root, scene, append, attr, room):
                     )
                 )
         counts[key] = 0
+        originals[key] = meshes if pine else meshes[:1]
 
         def place(u, v, z, scale):
-            nonlocal triangles
             yaw = rng.random() * math.pi
             chosen = (
                 meshes
                 if pine
                 else [meshes[counts[key]] if counts[key] < len(meshes) else rng.choice(meshes)]
             )
-            for m, n in chosen:
-                scene["scenes"][scene.get("scene", 0)]["nodes"].append(len(scene["nodes"]))
-                scene["nodes"].append(
-                    dict(
-                        name=f"shore_{key}_{counts[key]}_{m}",
-                        mesh=m,
-                        translation=[u, z, -v],
-                        rotation=[0, math.sin(yaw), 0, math.cos(yaw)],
-                        scale=[scale, scale * (0.75 + 0.25 * math.sin(u * 5)) if rock else scale, scale],
-                    )
-                )
-                triangles += n
-            counts[key] += 1
+            height = scale * (0.75 + 0.25 * math.sin(u * 5)) if rock else scale
+            instance(key, chosen, [u, z, -v], [scale, height, scale], yaw)
 
         for s in (-1, 1):
             if pine:
@@ -321,6 +328,43 @@ def scatter(root, scene, append, attr, room):
                 v = s * rng.uniform(1.36 if not rock else 1.92, d / 2 - 0.09)
                 scale = rng.uniform(0.42, 0.76) if rock else rng.uniform(0.95, 1.75)
                 place(u, v, 0.202 if near else -0.21, scale)
+
+    # 复用近岸网格，在视线两侧错开岩礁和植被。输入坐标采用 glTF 的 Y 轴向上。
+    # 当前校验过的首块苔石在中心垂线上表面高 0.503 米。更换模型时重新测定。
+    for side, (cx, cy) in enumerate(((-25.6, 7.5), (-33.8, -11.5))):
+        for i, (dx, dy, width, height) in enumerate(
+            (
+                (0, 0, 1.72, 1.54),
+                (0.48, -1.96, 0.99, 0.91),
+                (-0.9, 2.1, 1.21, 1.18),
+                (0.84, 3.13, 0.62, 0.64),
+                (1.85, -0.12, 0.72, 0.59),
+                (-1.78, -1.76, 1.17, 0.95),
+                (-1.9, 4.36, 0.63, 0.77),
+                (1.31, -3.66, 0.51, 0.61),
+            )
+        ):
+            px = cx + dx
+            py = cy + dy * (1 if side == 0 else -1)
+            yaw = i * 2.4 + side * 0.94
+            instance(
+                "rock_moss_set_01",
+                originals["rock_moss_set_01"],
+                [px, -0.94, py],
+                [width, height, width],
+                yaw / 2,
+            )
+            if i < 6:
+                pine = i == 0
+                plant = "pine_sapling_small" if pine else "shrub_03"
+                size = (3.75 if side == 0 else 2.62) if pine else (2.18 + 1.1 * math.sin(yaw))
+                instance(
+                    plant,
+                    originals[plant],
+                    [px, -0.94 + height * 0.503 - 0.085, py],
+                    [size] * 3,
+                    (yaw + 0.32) / 2,
+                )
     room["shore"].update(instances=counts, triangles=triangles)
 
 
