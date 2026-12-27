@@ -70,16 +70,36 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
     }
     if(/^(pane|slider)_/.test(node.name))node.visible=false;
     if(!node.name.startsWith("shore_"))return;
-    const key=node.geometry.uuid;
+    const key=node.geometry.uuid+"/"+node.material.uuid;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(node);
   });
   // 实例按变体共享网格。风自湖面吹向室内，根部位移为零。
-  for(const batch of groups.values()){
+  for(const nodes of groups.values()){
+    // 只对高面数批次按地面位置分区，避免小物件增加过多绘制调用。
+    if(location.hash==="#whole"||nodes.length*(nodes[0].geometry.index?.count||0)<450000){
+      addBatch(nodes);
+      continue;
+    }
+    const cells=new Map();
+    for(const n of nodes){
+      const m=n.matrixWorld.elements;
+      const key=Math.floor(m[12]/8)+"/"+Math.floor(m[14]/8);
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push(n);
+    }
+    for(const cell of cells.values())addBatch(cell);
+  }
+  function addBatch(batch){
     const {geometry,material}=batch[0];
     const plant=new T.InstancedMesh(geometry,material,batch.length);
     batch.forEach((node,i)=>{plant.setMatrixAt(i,node.matrixWorld);node.removeFromParent()});
     if(!material.name.startsWith("rock")){
+      // 风场顶点着色器会把枝梢移出静态包围球，给可见性测试预留摆幅。
+      plant.computeBoundingSphere();
+      geometry.computeBoundingBox();
+      plant.boundingSphere.radius+=Math.max(0,geometry.boundingBox.max.y)*.15*
+        Math.max(...batch.map(n=>n.matrixWorld.getMaxScaleOnAxis()));
       const bend=shader=>{
         Object.assign(shader.uniforms,{shoreTime:time,windStrength:wind});
         shader.vertexShader="uniform float shoreTime,windStrength;\n"+shader.vertexShader.replace("#include <begin_vertex>",`

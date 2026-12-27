@@ -44,3 +44,9 @@ py -3 -X utf8 scripts/room_kit.py D:/Tools/yf-3d/lodge --terrace --detail
 ## 湖岸素材
 
 新增 [蕨类](https://polyhaven.com/a/fern_02)、[草丛](https://polyhaven.com/a/grass_medium_02)、[苔石](https://polyhaven.com/a/rock_moss_set_01)、[灌木](https://polyhaven.com/a/shrub_03)、[长春花](https://polyhaven.com/a/periwinkle_plant)、[松树](https://polyhaven.com/a/pine_sapling_small)，均来自 Poly Haven，适用 [CC0](https://polyhaven.com/license)。下载地址和 SHA-256 见 assets/shore.json 与 assets/room-kit.json。室内版画、扫描贴图与属都湖全景来源见 [湖畔书房](lakeside.md)。
+
+## 网页端实例分区
+
+相同几何和材质共用绘制批次。当一组索引网格合计达到 15 万个三角形时，按水平面 8 米网格分区，允许相机剔除不可见区域。可见实例保留原网格细节。风动时为枝梢预留包围球范围。此优化只改变 Three.js 漫游页，不改变 GLB、UE 或 RTX 几何。
+
+从仓库执行 `py -3 -X utf8 tests/check_cells.py 路径/viewer.html`，对照九个机位的三角形、绘制调用和画面变化。统计含阴影、反射和后处理等渲染阶段。再用 `tests/check_shore.py --page 路径/viewer.html` 测整条路线，加 --whole 可测未分区的对照组。手动对照在页面地址后加 #whole 并重新加载。低面数或自定义场景未必受益，结合实际帧耗时选取。

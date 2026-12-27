@@ -63,13 +63,14 @@ from ue_fx import apply, verify_sky, verify_plants, verify_water
 
 rain = (root / "rain.json").is_file()
 apply(actors, rain)
-from ue_rain import stabilize_door
+from ue_rain import merge_details, stabilize_door
 
 stabilize_door(actors, rain)
 if rain:
     from ue_rain import apply_rain
 
     apply_rain(actors)
+batches = merge_details(actors) if rain or (root / "batch-details.json").exists() else {}
 if not u.EditorLoadingAndSavingUtils.save_map(world, "/Game/Route"):
     raise RuntimeError("新关卡创建失败")
 u.EditorAssetLibrary.save_directory("/Game/Weather")
@@ -153,6 +154,7 @@ player.set_editor_property("playback_settings", settings)
 save()
 result = dict(
     success=len(slider) == 6,
+    batches=batches,
     frames=seq.get_playback_end(),
     doors=len(slider),
     sky=verify_sky(actors),

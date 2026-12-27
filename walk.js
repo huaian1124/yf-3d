@@ -244,6 +244,10 @@ export async function walk(renderer,scene,model,room){
     }
     if(composer){renderer.info.reset();composer.render()}
     else renderer.render(scene,camera);
+    if(exporting){
+      canvas.dataset.triangles=renderer.info.render.triangles;
+      canvas.dataset.draws=renderer.info.render.calls;
+    }
     dirty=false;
   }
   function resize(width,height){

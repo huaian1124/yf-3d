@@ -383,6 +383,33 @@ def stabilize_door(actors, rain):
     u.log("YF stable glazing 3 panes 2 rails")
 
 
+def merge_details(actors):
+    groups = {k: [] for k in ("foil", "spine", "bolt", "cage", "fringe")}
+    for a in actors.get_all_level_actors():
+        if isinstance(a, u.StaticMeshActor):
+            kind = a.get_actor_label().split("_")[0]
+            if kind in groups:
+                groups[kind].append(a)
+    # 只在新工程的派生关卡合并同款装饰，主工程及可动门窗不变。
+    merger = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+    for key, batch in groups.items():
+        if not batch:
+            continue
+        # 书脊已使用同一张带多级纹理的图集，保留投影并按网格统一选择细节级别。
+        shared = batch[0].static_mesh_component.get_material(0)
+        for obj in batch:
+            obj.static_mesh_component.set_material(0, shared)
+        opt = u.MergeStaticMeshActorsOptions()
+        opt.base_package_name = "/Game/Weather/Batch_" + key
+        opt.new_actor_label = "YF_" + key
+        combined = merger.merge_static_mesh_actors(batch, opt)
+        if not combined:
+            raise RuntimeError("静态合批失败 " + key)
+        combined.static_mesh_component.set_cast_shadow(key == "spine")
+        u.log("YF merged " + key + " " + str(len(batch)))
+    return {k: len(v) for k, v in groups.items() if v}
+
+
 def apply_rain(actors):
     oak = None
     bark = None
@@ -394,7 +421,6 @@ def apply_rain(actors):
     beds = []
     sprouts = []
     herbs = []
-    groups = {k: [] for k in ("foil", "spine", "bolt", "cage", "fringe")}
     porch = []
     count = 0
     for a in actors.get_all_level_actors():
@@ -458,28 +484,8 @@ def apply_rain(actors):
             sprouts.append(a)
         if label.startswith(("shore_periwinkle_plant_", "shore_fern_02_")):
             herbs.append(a)
-        group = groups.get(kind)
-        if group is not None:
-            group.append(a)
         if label.startswith(("foil_", "bolt_", "rivet_", "fringe_", "cord_", "cage_")):
             c.set_cast_shadow(False)
-    # 只在新工程的派生关卡合并同款装饰，主工程及可动门窗不变。
-    merger = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
-    for key, batch in groups.items():
-        if not batch:
-            continue
-        # 书脊已使用同一张带多级纹理的图集，保留投影并按网格统一选择细节级别。
-        shared = batch[0].static_mesh_component.get_material(0)
-        for obj in batch:
-            obj.static_mesh_component.set_material(0, shared)
-        opt = u.MergeStaticMeshActorsOptions()
-        opt.base_package_name = "/Game/Weather/Batch_" + key
-        opt.new_actor_label = "YF_" + key
-        combined = merger.merge_static_mesh_actors(batch, opt)
-        if not combined:
-            raise RuntimeError("静态合批失败 " + key)
-        combined.static_mesh_component.set_cast_shadow(key == "spine")
-        u.log("YF merged " + key + " " + str(len(batch)))
     if len(beds) != 2 or wood is None or len(sprouts) < 12:
         raise RuntimeError("缺少标准湖岸的种植槽或草丛")
     # 使用现有的木材和草丛网格，在两个种植槽的边缘形成错落的小簇。

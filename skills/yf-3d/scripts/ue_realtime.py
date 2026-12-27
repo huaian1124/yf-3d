@@ -18,7 +18,7 @@ OPTIONS = RAIN41 + (
 )
 
 
-def prepare(source, root, rain=False):
+def prepare(source, root, rain=False, batch_details=False):
     require(not root.exists() and not root.is_relative_to(source), "请使用原工程之外的新目录")
     require(
         json.loads((source / "verify.json").read_bytes())["success"]
@@ -37,7 +37,9 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v4.15.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v4.16.0", encoding="ascii")
+    if batch_details:
+        (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):
@@ -147,6 +149,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--editor", type=Path, required=True)
+    parser.add_argument("--batch-details", action="store_true", help="试验性合并晴天静态小件，需对比帧耗时")
     parser.add_argument("--views", action="store_true", help="重开 Walk 并按原八机位复拍")
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
@@ -155,7 +158,7 @@ if __name__ == "__main__":
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
-    prepare(args.source.resolve(strict=True), root, args.rain)
+    prepare(args.source.resolve(strict=True), root, args.rain, args.batch_details)
     execute(root, editor, "route")
     execute(root, editor, "walk")
     if args.views:

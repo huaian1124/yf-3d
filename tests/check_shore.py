@@ -12,6 +12,7 @@ parser.add_argument("--skill", type=Path, default=repo / "skills/yf-3d")
 parser.add_argument("--page", type=Path)
 parser.add_argument("--kit", type=Path)
 parser.add_argument("--night", action="store_true")
+parser.add_argument("--whole", action="store_true", help="对照不分区的植被批次")
 args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from room import build_room
@@ -86,7 +87,7 @@ if args.page:
             "console",
             lambda m: errors.append(m.text[:160]) if m.type == "error" or "GL_INVALID" in m.text else None,
         )
-        pg.goto(path.as_uri())
+        pg.goto(path.as_uri() + ("#whole" if args.whole else ""))
         pg.locator("output[hidden]").wait_for(state="attached", timeout=60000)
         if args.night:
             pg.locator("#hour").evaluate("el=>{el.value=20;el.dispatchEvent(new Event('input'))}")

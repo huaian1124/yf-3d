@@ -28,6 +28,19 @@ with tempfile.TemporaryDirectory() as tmp:
         pass
     else:
         raise AssertionError("没有拦截覆盖")
+    source = folder / "source"
+    for sub in ("SourceArt", "Config", "Content"):
+        (source / sub).mkdir(parents=True)
+    for name in ("import", "verify", "capture"):
+        (source / (name + ".json")).write_text('{"success":true}')
+    (source / "YFShore.uproject").write_text('{"Plugins":[]}')
+    room = dict(shore=dict(length=10.4), size=[6.6, 6.4, 3.3], bounds=dict(table=[-0.78,0.3,0.78,1.18]))
+    (source / "SourceArt/manifest.json").write_text(json.dumps(dict(room=room)))
+    for flag in (False, True):
+        target = folder / str(flag)
+        prepare(source, target, batch_details=flag)
+        assert (target / "batch-details.json").exists() == flag
+        assert not (target / "rain.json").exists()
     assert "r.MotionBlurQuality 0" in OPTIONS and "r.MotionBlurQuality 2" in LEGACY
     for config in (LEGACY, OPTIONS):
         assert "r.AntiAliasingMethod 2" in config
@@ -77,6 +90,11 @@ if args.project:
     weather = {p.stem for p in (root / "Content/Weather").glob("*.uasset")}
     rain = root / "rain.json"
     weather.discard("YF_Glass")
+    route = json.loads((root / "route.json").read_bytes())
+    if not rain.exists() and "batches" in route:
+        expected = {"SM_Batch_" + k for k in route["batches"]}
+        assert expected <= weather and sum(route["batches"].values()) > len(expected)
+        weather -= expected
     if rain.exists():
         assert json.loads(rain.read_bytes()) == {"weather": "rain", "layers": 12}
         extra = {"YF_" + k for k in ("Rain", "Beads", "Steam", "Loam", "WetOak")}
@@ -104,7 +122,6 @@ if args.project:
         and len(walk["checks"]) == 6
         and all(walk["checks"].values())
     )
-    route = json.loads((root / "route.json").read_bytes())
     assert route["success"] and (route["frames"], route["fps"], route["doors"]) == (840, 60, 6)
     if (root / "views.json").is_file():
         from PIL import Image, ImageStat
