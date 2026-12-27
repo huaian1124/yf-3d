@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
         target = folder / "lodge"
         subprocess.run([*cmd[:5], target, *cmd[6:], "--room-kit", kit], check=True)
         model, _ = read_glb(target / "model.glb")
-        assert len(model["textures"]) == 18
+        assert len(model["textures"]) == 19
         info = json.loads((target / "report.json").read_bytes())
         assert info["room"]["annex"] == 2.65 and info["pbr"]["oak_wood_planks"] > 20
         assert sum("TANGENT" in m["primitives"][0]["attributes"] for m in model["meshes"]) > 100

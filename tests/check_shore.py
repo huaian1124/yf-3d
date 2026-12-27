@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(script.count(tag) == 1 for tag in (b"shade_", b"worktop_", b"planter_"))
         assert script.count(b"leaf_") == 70 and script.count(b"citrus_") == 3
         assert b"throw_" in script and script.count(b"celadon_") == 3
+        assert b"foil_" not in script and script.count(b"spine_") == 102
+        assert script.count(b"porch_") == 2 and script.count(b"rafter_") == 15
         assert room["shore"]["opening"] > 1 and b"slider_" in script
     config.write_text(json.dumps({"size_mm": [6600, 6400, 3300], "positions_mm": {"lamp": [-2400, 0]}}))
     try:
@@ -38,6 +40,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 if args.kit:
     prepare(args.kit, terrace=True)
+    if (args.kit / "shudu_lake_8k.hdr").is_file():
+        assert prepare(args.kit, terrace=True, detail=True).name == "shudu_lake_8k.hdr"
 
 if args.page:
     from playwright.sync_api import sync_playwright

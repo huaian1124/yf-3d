@@ -10,7 +10,7 @@ import subprocess
 from planner import require
 
 LEGACY = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 2,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 3"
-RAIN41 = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 0,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 3,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 2,r.VolumetricFog.GridSizeZ 48,r.VolumetricFog.GridPixelSize 20,r.VolumetricFog.HistoryMissSupersampleCount 2,r.Lumen.ScreenProbeGather.TracingOctahedronResolution 4,r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget 72,r.TranslucencyLightingVolumeDim 32"
+RAIN41 = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 0,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 3,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 2,r.VolumetricFog.GridSizeZ 48,r.VolumetricFog.GridPixelSize 20,r.VolumetricFog.HistoryMissSupersampleCount 2,r.Lumen.ScreenProbeGather.TracingOctahedronResolution 4,r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget 72,r.TranslucencyLightingVolume.Dim 32"
 
 OPTIONS = RAIN41 + (
     ",r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.MaxRoughnessToTrace 0.26"
@@ -37,15 +37,13 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v4.5.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v4.6.0", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):
         shutil.copytree(source / name, root / name)
     for name in ("verify.json", "import.json", "capture.json"):
         shutil.copyfile(source / name, root / name)
-    with (root / "Config/DefaultEngine.ini").open("a", encoding="utf8") as ini:
-        ini.write("\n[SystemSettings]\nr.ExposureOffset=-0.55\n")
     (root / "YFShore.uproject").write_text(json.dumps(project, indent=2), encoding="utf8")
 
 

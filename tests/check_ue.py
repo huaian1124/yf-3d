@@ -15,6 +15,17 @@ args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from ue_stage import stage, digest
 
+# 4.6 的独立金线应完全消失，所有书脊都使用同一张可过滤图集。
+from studio import read_glb
+
+scene, _ = read_glb(args.source / "model.glb")
+spines = [m for m in scene["meshes"] if m["name"].startswith("spine_")]
+if spines:
+    assert len(spines) == 102 and not any(m["name"].startswith("foil_") for m in scene["meshes"])
+    mats = [scene["materials"][m["primitives"][0]["material"]] for m in spines]
+    assert len({m["pbrMetallicRoughness"]["baseColorTexture"]["index"] for m in mats}) == 1
+    for prefix in ("pierstone_", "siding_", "rafter_", "roof_", "porch_"):
+        assert any(m["name"].startswith(prefix) for m in scene["meshes"])
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     dest = root / "Standalone"

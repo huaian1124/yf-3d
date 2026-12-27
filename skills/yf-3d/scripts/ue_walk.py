@@ -136,7 +136,7 @@ density.set_property_name_and_path("FogDensity", "FogDensity")
 section = density.add_section()
 section.set_range(0, 840)
 weather_keys = (
-    [(0, 0.035), (320, 0.05), (700, 0.08), (840, 0.055)]
+    [(0, 0.022), (320, 0.028), (700, 0.033), (840, 0.027)]
     if rain
     else [(0, 0.014), (320, 0.018), (700, 0.052), (840, 0.045)]
 )

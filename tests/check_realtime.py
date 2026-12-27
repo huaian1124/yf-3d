@@ -80,7 +80,10 @@ if args.project:
     if rain.exists():
         assert json.loads(rain.read_bytes()) == {"weather": "rain", "layers": 12}
         extra = {"YF_" + k for k in ("Rain", "Beads", "Steam", "Loam", "WetOak")}
-        extra.update("SM_Batch_" + k for k in ("foil", "bolt", "cage", "fringe"))
+        extra.update("SM_Batch_" + k for k in ("bolt", "cage", "fringe"))
+        decoration = weather & {"SM_Batch_spine", "SM_Batch_foil"}
+        assert len(decoration) == 1
+        extra.update(decoration)
         if "YF_Celadon" in weather:
             extra.update("YF_" + n for n in ("Celadon", "Porcelain", "Infusion", "Citrus"))
         if "YF_Bark" in weather:

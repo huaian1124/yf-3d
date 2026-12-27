@@ -113,6 +113,8 @@ def build_room(path, enhanced=False, terrace=False):
             material = 'color="#244e49",roughness=.26,clearcoat=.58'
         elif enhanced and color == "bronze":
             material = 'color="#866042",metallic=.79,roughness=.41'
+        elif color == "zinc":
+            material = 'color="#444646",metallic=.68,roughness=.4'
         elif color == "light":
             material = 'color="#fff0cd",emissive=(1,0.82,0.5),emission=2'
         else:
@@ -578,15 +580,9 @@ def build_room(path, enhanced=False, terrace=False):
                         width = 0.039 + 0.035 * (0.5 + 0.5 * math.sin(2.4 * k + i + j))
                         depth = 0.243 + 0.036 * math.cos(i + 2 * k)
                         cy = cursor + width / 2
-                        cursor += width + 0.001
-                        for line in (0.034, ht - 0.028, ht - 0.02):
-                            box(
-                                "foil",
-                                (x - 0.025 - depth / 2, cy, z + 0.02 + line),
-                                (0.002, width - 0.014, 0.002),
-                                gold,
-                            )
-                        box("shelf", (x - 0.025, cy, z + 0.02 + ht / 2), (depth, width, ht), color, 0.003)
+                        cursor += width + 0.0025
+                        # 书脊压纹随封皮贴图一起过滤，不再叠加独立的细金属片。
+                        box("spine", (x - 0.025, cy, z + 0.02 + ht / 2), (depth, width, ht), color, 0.003)
                     else:
                         box(
                             "shelf",
@@ -695,6 +691,7 @@ def verify_room(room, report):
     extras = {
         "tree": ("leaf_", "planter_"),
         "lamp": ("shade_",),
+        "shelf": ("spine_",),
         "table": (
             "binding_",
             "pages_",

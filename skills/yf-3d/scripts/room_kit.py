@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+import math
 import json
 from pathlib import Path
 import shutil
@@ -13,12 +14,14 @@ from studio import ASSETS
 from review import values
 
 
-def prepare(directory, download=False, terrace=False):
+def prepare(directory, download=False, terrace=False, detail=False):
     if download:
         directory.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((ASSETS / "room-kit.json").read_bytes())
     if terrace:
         manifest += json.loads((ASSETS / "shore.json").read_bytes())
+    if detail or (terrace and (directory / "shudu_lake_8k.hdr").exists()):
+        manifest += json.loads((ASSETS / "lake-detail.json").read_bytes())
     for url, digest in manifest:
         path = directory / url.split("/")[-1]
         if not path.exists() and download:
@@ -38,7 +41,7 @@ def prepare(directory, download=False, terrace=False):
             or hashlib.sha256(path.read_bytes()).hexdigest() != digest
         ):
             raise SystemExit("缺少或损坏 " + path.name + "，请在空目录运行 room_kit.py")
-    return directory / "shudu_lake_4k.hdr"
+    return directory / ("shudu_lake_8k.hdr" if detail else "shudu_lake_4k.hdr")
 
 
 def panorama(hdr):
@@ -64,8 +67,9 @@ def furnish(root, scene, binary, append, attr):
     def texture(key, layer):
         if (key, layer) in textures:
             return textures[key, layer]
-        data = (root / f"{key}_{layer}_1k.jpg").read_bytes()
-        if layer == "diff" and key != "oak_wood_planks":
+        res = "2k" if key in ("rough_wood", "stacked_stone_wall") else "1k"
+        data = (root / f"{key}_{layer}_{res}.jpg").read_bytes()
+        if layer == "diff" and key not in ("oak_wood_planks", "stacked_stone_wall", "rough_wood"):
             # 保留扫描纹理的细节，由材质颜色控制布料染色和木材色调。
             with Image.open(io.BytesIO(data)) as src:
                 mono = src.convert("L")
@@ -130,7 +134,56 @@ def furnish(root, scene, binary, append, attr):
             mat["normalTexture"] = dict(index=len(scene["textures"]) - 1, scale=0.64)
             pbr.update(metallicFactor=0.6, roughnessFactor=0.09)
             continue
-        if name in ("rail", "post", "trunk", "rope"):
+        if name == "spine":
+            if "spines" not in textures:
+                # 生成一张共享书脊图集。线条为漫反射色，避免亚像素高光。
+                from PIL import ImageDraw
+
+                atlas = Image.new("RGB", (1024, 512))
+                draw = ImageDraw.Draw(atlas)
+                for i, base in enumerate(
+                    ("#794b3a", "#49585a", "#967c58", "#555a45", "#694638", "#425759", "#826a53", "#465153")
+                ):
+                    left = i * 128
+                    draw.rectangle((left, 0, left + 127, 511), fill=base)
+                    for line in (49, 437) if i % 2 else (72, 420):
+                        draw.rectangle((left + 21, line, left + 106, line + 8), fill="#9f895e")
+                    for j in range(2 + i % 3):
+                        span = 21 + (i * 13 + j * 7) % 19
+                        draw.rectangle(
+                            (left + 64 - span, 115 + j * 13, left + 64 + span, 119 + j * 13), fill="#99876b"
+                        )
+                stream = io.BytesIO()
+                atlas.save(stream, "PNG")
+                scene["images"].append(dict(bufferView=append(stream.getvalue()), mimeType="image/png"))
+                scene["textures"].append(dict(source=len(scene["images"]) - 1))
+                textures["spines"] = len(scene["textures"]) - 1
+            attrs = prim["attributes"]
+            xyz = np.array(list(values(scene, binary, attrs["POSITION"])))
+            pos = (xyz - xyz.min(0)) / np.ptp(xyz, axis=0)
+            index = int(mesh["name"].split("_")[-1])
+            u = (index * 5 % 8 + 0.04 + pos[:, 2] * 0.92) / 8
+            v = 0.02 + 0.96 * (1 - pos[:, 1]) + 0.01 * pos[:, 0]
+            u += 0.002 * pos[:, 0]
+            attrs["TEXCOORD_0"] = attr(np.column_stack((u, v)), "VEC2")
+            pbr.update(
+                baseColorTexture=dict(index=textures["spines"]),
+                baseColorFactor=[1, 1, 1, 1],
+                roughnessFactor=0.82,
+                metallicFactor=0,
+            )
+            counts[name] = counts.get(name, 0) + 1
+            continue
+        if (
+            name in ("siding", "fascia", "column", "ledger", "rafter", "eave", "pierstone")
+            and (root / "shudu_lake_8k.hdr").exists()
+        ):
+            if name == "pierstone":
+                key, meters, tint = "stacked_stone_wall", 2.35, [0.55, 0.56, 0.56]
+            else:
+                value = 0.77 + 0.11 * math.sin(int(mesh["name"].split("_")[-1]) * 9.2)
+                key, meters, tint = "rough_wood", 1.85, [value, 0.68 * value, 0.42 * value]
+        elif name in ("rail", "post", "trunk", "rope"):
             key, meters, tint = (
                 "american_walnut_veneer",
                 0.85,
@@ -163,7 +216,22 @@ def furnish(root, scene, binary, append, attr):
         u, v = (
             ([1, 0, 0.48], [0, 1, 0.62]) if name not in ("floor", "deck") else ([1, 0.25, 0], [0, 0.2, 1])
         )
+        if name in ("siding", "column", "frame", "rafter", "pierstone", "ledger", "eave", "fascia"):
+            u, v = [1, 0.06, 0.93], [0.04, 1, -0.09]
+            # rough_wood 的长纹沿 V 方向，胡桃木窗框的长纹沿 U 方向。
+            if name in ("rafter", "ledger", "eave", "fascia") or (
+                name == "frame" and np.ptp(pos[:, 1]) > 1.0
+            ):
+                u, v = v, u
+        if name == "shelf":
+            # 让立板顺纹，正面与侧面均保留足够贴图密度。
+            u, v = [0.84, 0.04, 1.0], [-0.15, 0.96, 0.06]
+            if np.ptp(pos[:, 1]) > 1.0:
+                u, v = v, u
+            tint = [0.28, 0.135, 0.059] if np.ptp(pos[:, 1]) < 0.1 else [0.24, 0.12, 0.058]
         uv = np.column_stack((pos @ u, pos @ v)) / meters
+        if name in ("siding", "column", "rafter", "frame"):
+            uv[:, 0] += int(mesh["name"].split("_")[-1]) * 0.618034
         if name == "deck":
             # 倒角处局部褪色，板面受光仍由法线与粗糙度控制。
             edge = np.abs(pos[:, 0] - pos[:, 0].mean())
@@ -186,7 +254,10 @@ def furnish(root, scene, binary, append, attr):
             roughnessFactor=1,
             metallicFactor=0,
         )
-        mat["normalTexture"] = {"index": texture(key, "nor_gl"), "scale": 0.48 if name == "wall" else 0.82}
+        mat["normalTexture"] = {
+            "index": texture(key, "nor_gl"),
+            "scale": 0.28 if name == "shelf" else 0.48 if name == "wall" else 0.82,
+        }
         mat["occlusionTexture"] = {"index": texture(key, "arm")}
     return counts
 
@@ -195,5 +266,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--terrace", action="store_true", help="一并准备湖岸植物与岩石")
+    parser.add_argument("--detail", action="store_true", help="获取 8K 全景及 2K 外墙材质")
     args = parser.parse_args()
-    print(prepare(args.directory, True, args.terrace))
+    print(prepare(args.directory, True, args.terrace, args.detail))

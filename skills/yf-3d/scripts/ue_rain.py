@@ -271,7 +271,7 @@ return .041*body*(1.-rise)*smoothstep(.0,.13,rise)*(.64+.36*sin(Clock*3.-rise*14
             # 每块闭合玻璃只绘制朝向视点的一面。水珠和透射共用材质，消除叠片排序跳变。
             code = """
 float3 view=normalize(Eye-Pos);
-float opacity=.065+.24*pow(1.-abs(view.x),4.);
+float opacity=.038+.21*pow(1.-abs(view.x),4.);
 """
             if name == "Beads":
                 code += """
@@ -344,7 +344,8 @@ def apply_rain(actors):
     beds = []
     sprouts = []
     herbs = []
-    groups = {k: [] for k in ("foil", "bolt", "cage", "fringe")}
+    groups = {k: [] for k in ("foil", "spine", "bolt", "cage", "fringe")}
+    porch = []
     count = 0
     for a in actors.get_all_level_actors():
         if isinstance(a, u.DirectionalLight):
@@ -353,7 +354,7 @@ def apply_rain(actors):
             a.light_component.set_editor_property("light_source_angle", 7.0)
             a.light_component.set_light_color(u.LinearColor(0.79, 0.88, 1.0, 1))
         if isinstance(a, u.ExponentialHeightFog):
-            a.get_component_by_class(u.ExponentialHeightFogComponent).set_fog_density(0.045)
+            a.get_component_by_class(u.ExponentialHeightFogComponent).set_fog_density(0.024)
         if not isinstance(a, u.StaticMeshActor):
             continue
         c = a.static_mesh_component
@@ -366,6 +367,8 @@ def apply_rain(actors):
             if bark is None:
                 bark = material("Bark", c.get_material(0))
             c.set_material(0, bark)
+        if kind == "porch":
+            porch.append(a.get_actor_bounds(False)[0])
         if kind == "foil":
             # 将 2 毫米的金线完整放到书脊表面，避免与书皮共面。
             c.set_mobility(u.ComponentMobility.MOVABLE)
@@ -404,6 +407,9 @@ def apply_rain(actors):
     # 只在新工程的派生关卡合并同款装饰，主工程及可动门窗不变。
     merger = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     for key, batch in groups.items():
+        if not batch:
+            continue
+        # 书脊已使用同一张带多级纹理的图集，保留投影并按网格统一选择细节级别。
         shared = batch[0].static_mesh_component.get_material(0)
         for obj in batch:
             obj.static_mesh_component.set_material(0, shared)
@@ -413,7 +419,7 @@ def apply_rain(actors):
         combined = merger.merge_static_mesh_actors(batch, opt)
         if not combined:
             raise RuntimeError("静态合批失败 " + key)
-        combined.static_mesh_component.set_cast_shadow(False)
+        combined.static_mesh_component.set_cast_shadow(key == "spine")
         u.log("YF merged " + key + " " + str(len(batch)))
     if len(beds) != 2 or wood is None or len(sprouts) < 12:
         raise RuntimeError("缺少标准湖岸的种植槽或草丛")
@@ -502,7 +508,9 @@ def apply_rain(actors):
     a.set_actor_enable_collision(False)
     a.set_actor_label("YF_Steam")
     # 不投动态阴影的小范围暖光，保留雨天冷暖层次。
-    for x, y, z, intensity, radius in [(196, -215, 168, 1.35, 235), (0, 460, 215, 1.2, 225)]:
+    lights = [(196, -215, 168, 1.35, 235), (0, 460, 215, 1.2, 225)]
+    lights.extend((loc.x - 14, loc.y, loc.z, 1.28, 164) for loc in porch)
+    for x, y, z, intensity, radius in lights:
         a = actors.spawn_actor_from_class(u.PointLight, u.Vector(x, y, z))
         c = a.light_component
         c.set_mobility(u.ComponentMobility.MOVABLE)

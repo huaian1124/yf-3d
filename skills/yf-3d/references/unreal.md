@@ -6,11 +6,13 @@
 
 ## 准备与运行
 
+建议通过 [湖岸高清素材](shore.md) 准备属都湖 8K HDR。显存紧张可改用 shudu_lake_4k.hdr。新项目将天光贴图上限设置为每面 4096，关闭此背景的多级缩小，以保留山脊纹理。检查编辑器 ListTextures 中 /Game/Sky/YFLake 的实际尺寸。
+
 1. 按 [湖岸栈桥](shore.md) 生成场景，或将完整样例解压。输入目录需包含 model.glb 与 report.json。只处理本人信任的本地资产，保持原文件不变。引擎执行脚本前先确认来源。
 2. 在技能目录运行下列命令，按实际安装位置替换路径。选择全新项目目录。仅生成工程骨架时省略 --editor。没有 --hdr 时只做导入和重开，适用于核查尺度和数量。
 
 ~~~powershell
-py -3 -X utf8 scripts/ue_stage.py gallery/shore D:/Projects/Lakeside --editor "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" --hdr D:/Tools/yf-3d/lodge/shudu_lake_4k.hdr
+py -3 -X utf8 scripts/ue_stage.py gallery/shore D:/Projects/Lakeside --editor "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" --hdr D:/Tools/yf-3d/lodge/shudu_lake_8k.hdr
 ~~~
 
 3. 先校验 GLB 与报告的一致性，再生成一件 1 × 0.5 × 0.25 米的 Bob 标尺。导入阶段测量 UE 中的尺寸，按升序与 25、50、100 厘米比较，容差 0.1 厘米。之后以 Interchange 场景模式导入关卡、保存、关闭编辑器、再启动并比对实例数。尺寸排序无法检查轴向，另看实拍结果。

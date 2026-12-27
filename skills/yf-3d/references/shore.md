@@ -21,6 +21,16 @@ room.json 可用 `{"size_mm":[6600,6400,3300]}`。位置微调见 [基础阅读�
 4. report.room.shore.instances 按对象计数，松树的树皮和针叶使用两个网格节点。triangles 记录湖岸模型按实例展开后的三角形数，Bob 部分另计。使用渲染时间和 GPU 同步测试核对实际帧率，视频编码帧率独立验收。
 5. 导航碰撞覆盖墙面、门洞、家具矩形、花坛、主通道与栈桥边界。不会逐片检测枝叶或模拟缆绳与水体的真实受力。近景查叶缘闪烁、门窗穿插、水面远端接缝和木板重复。实际交付须说明设备和引擎限制。
 
+## 4.6 的房屋立面与高清湖景
+
+~~~powershell
+py -3 -X utf8 scripts/room_kit.py D:/Tools/yf-3d/lodge --terrace --detail
+~~~
+
+首次执行会额外下载 8K 全景和两套 2K 材质。采用 [属都湖](https://polyhaven.com/a/shudu_lake)、[粗木材](https://polyhaven.com/a/rough_wood) 和 [叠石墙](https://polyhaven.com/a/stacked_stone_wall)，适用 [CC0](https://polyhaven.com/license)。文件与 SHA-256 见 assets/lake-detail.json。使用同一个素材目录按上文生成模型。已有基础包仍支持 4K 流程。网页和传统预览继续使用 4K，UE 导入时传入 shudu_lake_8k.hdr。
+
+新版屋檐、木挂板、灯座、石基与书架都在 Bob 几何中生成。打印或导出原始 .pipe 不会携带 GLB 阶段加入的木石贴图和书脊图集。
+
 ## 湖岸素材
 
 新增 [蕨类](https://polyhaven.com/a/fern_02)、[草丛](https://polyhaven.com/a/grass_medium_02)、[苔石](https://polyhaven.com/a/rock_moss_set_01)、[灌木](https://polyhaven.com/a/shrub_03)、[长春花](https://polyhaven.com/a/periwinkle_plant)、[松树](https://polyhaven.com/a/pine_sapling_small)，均来自 Poly Haven，适用 [CC0](https://polyhaven.com/license)。下载地址和 SHA-256 见 assets/shore.json 与 assets/room-kit.json。室内版画、扫描贴图与属都湖全景来源见 [湖畔书房](lakeside.md)。

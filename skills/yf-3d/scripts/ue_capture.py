@@ -80,6 +80,11 @@ def light_scene():
     cube = next((a for a in task.get_objects() if isinstance(a, u.TextureCube)), None)
     if not cube:
         raise RuntimeError("HDR 环境贴图导入失败")
+    # 保留全景远山的源分辨率，独立天光仍使用小尺寸光照捕获。
+    cube.set_editor_property("max_texture_size", 4096)
+    cube.set_editor_property("mip_gen_settings", u.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    if not u.EditorAssetLibrary.save_loaded_asset(cube):
+        raise RuntimeError("无法保存湖景贴图设置")
     bp = u.EditorAssetLibrary.load_blueprint_class("/HDRIBackdrop/Blueprints/HDRIBackdrop")
     # 将穹顶自带的地面降到湖面以下，避免挡住栈桥与室内地板。
     sky = actors.spawn_actor_from_class(bp, u.Vector(0, 0, -1800), u.Rotator(pitch=0, yaw=245, roll=0))
