@@ -48,6 +48,8 @@ def stats(seq, loop=False):
     return analyze((bytes([v] * 50) for v in seq), loop)
 
 
+transition = stats([20, 21, 25, 90, 91])
+assert transition["max_luma_step"] == 65 and transition["max_luma_frame"] == 3
 assert stats([1, 2, 3, 3, 4])["repeat_candidates"] == [3]
 assert stats([10, 10, 170, 10, 10])["flash"] == [2]
 assert stats([10, 12, 14, 100, 102, 104])["abrupt"] == [3]

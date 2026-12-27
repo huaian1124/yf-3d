@@ -24,6 +24,9 @@ def analyze(frames, loop):
         else:
             first = frame
         previous = frame
+    # 亮度阶跃用于定位出入室内外时的曝光变化。与物体移动造成的像素差分开报告。
+    steps = [abs(b - a) for a, b in zip(luminance, luminance[1:])]
+    peak = max(steps)
     typical = median(changes)
     jumps = [i + 1 for i, d in enumerate(changes) if d > max(12, typical * 6)]
     flashes = [
@@ -35,6 +38,8 @@ def analyze(frames, loop):
     seam = difference(previous, first) if loop else None
     return dict(
         decoded=len(luminance),
+        max_luma_step=round(peak, 4),
+        max_luma_frame=steps.index(peak) + 1,
         repeat_candidates=repeats,
         abrupt=jumps,
         flash=flashes,

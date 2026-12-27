@@ -63,6 +63,7 @@ def stage(source, dest, hdr=None):
         manifest = {
             "files": {p.name: digest(p) for p in (scale, data / "Shore.glb")},
             "meshes": len(scene["meshes"]),
+            "full_precision_uv": report.get("uv_precision", {}).get("risk", []),
             "instances": sum("mesh" in n for n in scene["nodes"]),
             "room": report.get("room"),
             "scale_cm": [25, 50, 100],

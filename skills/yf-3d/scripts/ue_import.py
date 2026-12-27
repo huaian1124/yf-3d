@@ -69,6 +69,27 @@ def load(name):
     return meshes, instances
 
 
+def check_uv(meshes):
+    """逐项回读标记网格的 LOD0 设置，避免仅在编辑器会话中生效。"""
+    wanted = set(manifest.get("full_precision_uv", []))
+    found = {}
+    editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    for mesh in meshes:
+        key = mesh.get_name()
+        if key not in wanted or key in found:
+            continue
+        settings = editor.get_lod_build_settings(mesh, 0)
+        if mode == "import" and not settings.get_editor_property("bUseFullPrecisionUVs"):
+            settings.set_editor_property("bUseFullPrecisionUVs", True)
+            editor.set_lod_build_settings(mesh, 0, settings)
+            if not unreal.EditorAssetLibrary.save_loaded_asset(mesh, False):
+                raise RuntimeError("无法保存全精度 UV " + key)
+        found[key] = editor.get_lod_build_settings(mesh, 0).get_editor_property("bUseFullPrecisionUVs")
+    if set(found) != wanted or not all(found.values()):
+        raise RuntimeError("全精度 UV 回读异常 " + str((wanted, found)))
+    return sorted(found)
+
+
 status = {"phase": mode, "success": False, "engine": unreal.SystemLibrary.get_engine_version()}
 try:
     if mode == "import" and any(p.suffix in (".umap", ".uasset") for p in (root / "Content").rglob("*")):
@@ -83,6 +104,7 @@ try:
     status.update(instances=count, unique_meshes=len(set(m.get_path_name() for m in meshes)))
     if count != manifest["instances"]:
         raise RuntimeError("导入实例数量与 GLB 不符，请核对合并及缺失对象")
+    status["full_precision_uv"] = check_uv(meshes)
     status["success"] = True
 except Exception:
     status["error"] = traceback.format_exc()

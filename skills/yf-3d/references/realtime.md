@@ -6,7 +6,7 @@
 $ed = "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
 $old = "D:/Projects/Lakeside"
 $new = "D:/Projects/Inlet49"
-py -3 -X utf8 scripts/ue_realtime.py $old $new --editor $ed --rain --movie-fps 120
+py -3 -X utf8 scripts/ue_realtime.py $old $new --editor $ed --rain --views --movie-fps 120
 py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 120
 # 关闭漫游窗口后，分别运行两档，比较同一条 14 秒路线。
 py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120 --previous
@@ -14,6 +14,12 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
 ~~~
 
 使用 4.8 或 4.9 样例里的湖岸 GLB 和报告或按 [湖岸步骤](shore.md) 重建，才能获得下陷坐垫、立体书脊、分层纸芯、70 片盆栽叶和新版器物。--rain 在派生关卡里增加桌沿磨损、杯印、纸页分层、布面封皮、陶盆、叶色和透光灯罩。默认茶几和灯的位置用于材质坐标，移动家具需同步修改 ue_rain.py。对旧版输入使用新脚本不会改变原模型。去掉 --rain 可保留原场景天气。阵雨模式需要标准湖岸原始组件名、材质及尺度。脚本为两处种植槽加上湿土、木边框和 24 丛草和 12 簇蕨类及花草，按离屋檐的距离和板缝计算 52 块露台木板的干湿。检查固定玻璃上的水珠、杯口蒸汽和雨丝在推镜时是否跳变。远处湖面通过时序抖动渐隐到实拍背景，关闭抗锯齿时可能出现颗粒。雨丝采用 12 层半透明平面，侧看会变稀，水珠与木面波纹由材质模拟，未做逐滴碰撞或流体仿真。迁移到其他建筑需要重新布置这些平面和遮雨区域。
+
+## 晴雨水面与室内外复拍
+
+v4.15 起晴天和雨天均按相机到水面的世界距离渐隐，从 26.5 米过渡到 59 米，保留近处波纹与岸边效果。用于湖岸样例，水域尺寸改变时须核对最短视距与背景亮度。重开两个派生关卡核对 water 的遮罩与抖动开关。
+
+加 `--views` 时，生成 Walk 后重开关卡，沿用原八个位置与方向，保存 WalkViews 和 views.json。相机只用于本次截图，不会写回关卡。对照原工程 Renders，重点看门框附近、侧岸和反向。原场景门关闭、Walk 门打开，静态对照含灯光和材质差异。连续变化另用 MRQ 视频核对。audit.json 的 max_luma_step 是短边缩至 54 像素后的相邻帧平均灰度最大变化，max_luma_frame 为后一帧的零起始序号。它包含镜头移动造成的亮度变化，不足以判断局部闪动。
 
 ## 4.9 的近岸植物与水纹
 

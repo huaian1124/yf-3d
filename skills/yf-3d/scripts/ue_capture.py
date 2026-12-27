@@ -8,10 +8,12 @@ import traceback
 import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
-record = root / "capture.json"
+walk = os.environ.get("YF_UE_PHASE") == "views"
+record = root / ("views.json" if walk else "capture.json")
 if (
-    root != Path(__file__).resolve().parent
-    or os.environ.get("YF_UE_PHASE") != "capture"
+    (walk and (str(root) != os.environ.get("YF_WALK_ROOT") or
+               not json.loads((root / "walk.json").read_bytes())["success"]))
+    or (not walk and (root != Path(__file__).resolve().parent or os.environ.get("YF_UE_PHASE") != "capture"))
     or record.exists()
     or not json.loads((root / "verify.json").read_bytes())["success"]
 ):
@@ -19,10 +21,10 @@ if (
 
 levels = u.get_editor_subsystem(u.LevelEditorSubsystem)
 actors = u.get_editor_subsystem(u.EditorActorSubsystem)
-if not levels.load_level("/Game/Shore"):
+if not levels.load_level("/Game/Walk" if walk else "/Game/Shore"):
     raise RuntimeError("无法打开湖岸关卡")
 world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
-folder = root / "Renders"
+folder = root / ("WalkViews" if walk else "Renders")
 folder.mkdir()
 status = dict(engine=u.SystemLibrary.get_engine_version(), success=False, images=[])
 room = json.loads((root / "SourceArt/manifest.json").read_bytes())["room"]
@@ -31,7 +33,11 @@ tx, ty, bx, by = room["bounds"]["table"]
 px = -width * 50
 shots = [
     ("room", (65, depth * 50 - 42, 155), (-5, -98), 84),
+    ("inside", (px + 110, 0, 155), (-7, 180), 80),
+    ("threshold", (px - 22, 0, 155), (-7, 180), 80),
     ("dock", (px - 165, 51, 152), (-9, -174), 84),
+    ("edge", (px - 125, 230, 150), (-12, 136), 78),
+    ("reverse", (px - 460, 0, 155), (-5, 0), 80),
     ("tea", ((tx + bx) * 50 + 51, -(ty + by) * 50 + 105, 110), (-26, -115), 55),
     ("mooring", (px - 461, -16, 103), (-16, -139), 65),
 ]
@@ -105,18 +111,18 @@ def light_scene():
         sky.set_editor_property(key, value)
 
 
-def save_cameras():
+def setup_cameras():
     cameras = []
     for name, loc, rot, fov in shots:
         cam = actors.spawn_actor_from_class(
             u.CameraActor, u.Vector(*loc), u.Rotator(pitch=rot[0], yaw=rot[1], roll=0)
         )
-        cam.set_actor_label("YF_" + name)
+        cam.set_actor_label(("YF_Review_" if walk else "YF_") + name)
         lens = cam.get_component_by_class(u.CameraComponent)
         lens.set_editor_property("constrain_aspect_ratio", False)
         lens.set_field_of_view(fov)
         cameras.append(cam)
-    if not levels.save_current_level() or not u.EditorLoadingAndSavingUtils.save_dirty_packages(True, True):
+    if not walk and (not levels.save_current_level() or not u.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)):
         raise RuntimeError("灯光和相机存盘失败")
     return cameras
 
@@ -165,8 +171,9 @@ def tick(dt):
         finish()
 
 
-light_scene()
-cameras = save_cameras()
+if not walk:
+    light_scene()
+cameras = setup_cameras()
 u.SystemLibrary.execute_console_command(world, "r.ExposureOffset -0.75")
 start_view()
 u.EditorPythonScripting.set_keep_python_script_alive(True)

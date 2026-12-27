@@ -106,6 +106,15 @@ if args.project:
     )
     route = json.loads((root / "route.json").read_bytes())
     assert route["success"] and (route["frames"], route["fps"], route["doors"]) == (840, 60, 6)
+    if (root / "views.json").is_file():
+        from PIL import Image, ImageStat
+        views = json.loads((root / "views.json").read_bytes())
+        assert views["success"] and len(set(views["images"])) == 8
+        for file in views["images"]:
+            with Image.open(root / "WalkViews" / file) as im:
+                assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10
+    if "water" in route or "water" in walk:
+        assert route["water"] == walk["water"] and walk["water"].startswith("/Game/Weather/")
     if "vegetation" in route or "vegetation" in walk:
         assert route["vegetation"] == walk["vegetation"]
         if "YF_Bank" in {p.stem for p in (root / "Content/Weather").glob("*.uasset")}:

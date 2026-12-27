@@ -101,6 +101,8 @@ if args.project:
         record = json.loads((args.project / (phase + ".json")).read_bytes())
         assert record["phase"] == phase and record["success"]
         assert record["instances"] == manifest["instances"]
+        if "full_precision_uv" in original:
+            assert sorted(manifest["full_precision_uv"]) == record["full_precision_uv"]
         assert all(abs(a - b) < 0.1 for a, b in zip(record["scale_cm"], manifest["scale_cm"]))
         print(phase, record["engine"], record["instances"], record["unique_meshes"])
 
@@ -114,6 +116,7 @@ if args.project:
             "dock.png",
             "tea.png",
             "mooring.png",
+            *(["inside.png", "threshold.png", "edge.png", "reverse.png"] if "full_precision_uv" in original else []),
         }
         assert status["pine_triangles"] > 100000
         if "bank_after" in status:
@@ -125,4 +128,4 @@ if args.project:
             with Image.open(args.project / "Renders" / name) as image:
                 assert image.size == (1920, 1080)
                 assert ImageStat.Stat(image.convert("L")).stddev[0] > 10
-        print("已复核四张 UE 静帧、尺寸、亮度分布与针叶网格")
+        print("已复核 UE 静帧、尺寸、亮度分布与针叶网格")

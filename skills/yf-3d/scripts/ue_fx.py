@@ -49,15 +49,14 @@ def animated_material(source, water, rain=False):
     if water:
         if normal is None:
             raise RuntimeError("缺少水面法线")
-        if rain:
-            # 近处保留完整法线，远处在湖面网格边缘之前渐隐到环境实拍水域。
-            mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
-            mat.set_editor_property("dither_opacity_mask", True)
-            fade = node("Saturate")
-            # 视深会随转头改变，改用相机至水面点的实际距离。
-            distance = op("Distance", node("CameraPositionWS"), node("WorldPosition"))
-            link(op("Divide", op("Subtract", scalar(5900), distance), scalar(3250)), fade, "")
-            output(fade, "OPACITY_MASK")
+        # 近处保留完整法线，远处在湖面网格边缘之前渐隐到环境实拍水域。
+        mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("dither_opacity_mask", True)
+        fade = node("Saturate")
+        # 视深会随转头改变，改用相机至水面点的实际距离。
+        distance = op("Distance", node("CameraPositionWS"), node("WorldPosition"))
+        link(op("Divide", op("Subtract", scalar(5900), distance), scalar(3250)), fade, "")
+        output(fade, "OPACITY_MASK")
         uv = node("TextureCoordinate")
         waves = []
         for scale, sx, sy in [(1, 0.014, 0.006), (2.7, -0.008, 0.017)]:
@@ -178,6 +177,17 @@ def verify_sky(actors):
     ):
         raise RuntimeError("重开后天光或环境贴图不匹配")
     return lights[0].get_editor_property("cubemap").get_path_name()
+
+
+def verify_water(actors):
+    """在保存并重开后核对实际湖面材质，而非仅检查生成参数。"""
+    water = [a.static_mesh_component.get_material(0) for a in actors.get_all_level_actors()
+             if isinstance(a, u.StaticMeshActor) and a.get_actor_label().startswith("lake_")]
+    if (len(water) != 1 or not water[0] or
+            water[0].get_editor_property("blend_mode") != u.BlendMode.BLEND_MASKED or
+            not water[0].get_editor_property("dither_opacity_mask")):
+        raise RuntimeError("湖面远景渐隐未生效")
+    return water[0].get_path_name()
 
 
 def undergrowth(actors):

@@ -37,7 +37,7 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v4.14.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v4.15.0", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):
@@ -60,6 +60,7 @@ def execute(root, editor, phase, fps=60):
     script, report = {
         "walk": ("ue_free", "walk"),
         "route": ("ue_walk", "route"),
+        "views": ("ue_capture", "views"),
         "movie": ("ue_movie", "movie"),
     }[phase]
     path = Path(__file__).with_name(script + ".py").resolve()
@@ -76,9 +77,10 @@ def execute(root, editor, phase, fps=60):
         f"-ExecutePythonScript={path}",
     ]
     print("UE", phase, flush=True)
-    proc = subprocess.run(
-        cmd, cwd=editor.parent, env=dict(environment(root), YF_MOVIE_FPS=str(fps)), timeout=3600
-    )
+    env = dict(environment(root), YF_MOVIE_FPS=str(fps))
+    if phase == "views":
+        env.update(YF_UE_PHASE="views", YF_WALK_ROOT=str(root.resolve()))
+    proc = subprocess.run(cmd, cwd=editor.parent, env=env, timeout=3600)
     require(proc.returncode == 0 and result.is_file(), f"未完成 {phase}，请查看工程 Saved/Logs")
     info = json.loads(result.read_bytes())
     print(info, flush=True)
@@ -145,6 +147,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--editor", type=Path, required=True)
+    parser.add_argument("--views", action="store_true", help="重开 Walk 并按原八机位复拍")
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
@@ -155,6 +158,8 @@ if __name__ == "__main__":
     prepare(args.source.resolve(strict=True), root, args.rain)
     execute(root, editor, "route")
     execute(root, editor, "walk")
+    if args.views:
+        execute(root, editor, "views")
     if args.movie or args.movie_fps:
         execute(root, editor, "movie", args.movie_fps or 60)
         encode(root)
