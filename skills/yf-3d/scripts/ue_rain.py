@@ -161,15 +161,20 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
                 mat,
                 """
 float trail=3.*sin(Pos.y*.066+sin(.05*Pos.x))+2.*cos(Pos.x*.23);
-return 1.-smoothstep(-80.,-45.,Pos.z+trail);
+return 1.-smoothstep(-80.,-39.,Pos.z+trail+3.4*sin(Clock*2.25));
 """,
-                {"Pos": inputs["Pos"]},
+                inputs,
             )
             out(
                 field(
                     mat,
-                    "return Albedo.rgb*lerp(float3(.53,.60,.38),float3(.20,.23,.18),Wet);",
-                    {"Albedo": color, "Wet": wet},
+                    """
+float shade=sin(.022*Pos.y+sin(Pos.x*.046))*cos(.039*Pos.x-.015*Pos.y);
+float moss=smoothstep(-.46,.6,shade)*smoothstep(-60.,-15.,Pos.z);
+float3 tint=lerp(float3(.54,.56,.36),float3(.25,.50,.17),moss);
+return Albedo.rgb*lerp(tint,float3(.18,.24,.17),Wet);
+""",
+                    {"Albedo": color, "Wet": wet, "Pos": inputs["Pos"]},
                     u.CustomMaterialOutputType.CMOT_FLOAT3,
                 ),
                 "BASE_COLOR",

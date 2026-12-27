@@ -59,7 +59,7 @@ def save():
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ue_fx import apply, verify_sky
+from ue_fx import apply, verify_sky, verify_plants
 
 rain = (root / "rain.json").is_file()
 apply(actors, rain)
@@ -156,6 +156,7 @@ result = dict(
     frames=seq.get_playback_end(),
     doors=len(slider),
     sky=verify_sky(actors),
+    vegetation=verify_plants(actors),
     fps=seq.get_display_rate().numerator,
 )
 (root / "route.json").write_text(json.dumps(result, indent=2), encoding="utf8")

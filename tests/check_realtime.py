@@ -106,6 +106,10 @@ if args.project:
     )
     route = json.loads((root / "route.json").read_bytes())
     assert route["success"] and (route["frames"], route["fps"], route["doors"]) == (840, 60, 6)
+    if "vegetation" in route or "vegetation" in walk:
+        assert route["vegetation"] == walk["vegetation"]
+        if "YF_Bank" in {p.stem for p in (root / "Content/Weather").glob("*.uasset")}:
+            assert walk["vegetation"] == [92, 92, 96, 96, 98, 98, 760, 760]
     if "sky" in route or "sky" in walk:
         assert route["sky"] == walk["sky"] == "/Game/Sky/YFLake.YFLake"
         assert (root / "Content/Sky/YFLake.uasset").is_file()

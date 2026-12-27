@@ -16,9 +16,22 @@ args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from room import build_room
 from room_kit import prepare
-from shore import bank_profile
+from shore import bank_profile, bank_plants
 from studio import read_glb
 
+# 独立检查生成点，旧场景的地表和植物碰撞边界不因加密改变。
+groups = list(bank_plants())
+assert groups == list(bank_plants()) and len(groups) == 8
+assert sum(len(items) for _, _, items in groups) == 2092
+for kind, side, items in groups:
+    for (px, py, pz), yaw, size in items:
+        y = -py / 100
+        assert y * side >= (3.75 if side > 0 else 6.75) and 0 <= abs(y) <= 21
+        profile = bank_profile(-3.3, 6.4, y)
+        x = px / 100
+        (l, a), (r, b) = next((lo, hi) for lo, hi in zip(profile, profile[1:]) if lo[0] <= x <= hi[0])
+        surface = a + (b - a) * (x - l) / (r - l)
+        assert abs(surface * 100 - pz - 1.7 * size) < 1.0e-5 and -180 <= yaw <= 180
 with tempfile.TemporaryDirectory() as tmp:
     config = Path(tmp) / "input.json"
     for size in ([6000, 5600, 3000], [9000, 9000, 4200]):

@@ -12,6 +12,10 @@
 | GitHub [Filament 材质说明](https://github.com/google/filament/blob/main/docs/Materials.md.html)，Apache-2.0，3d2fc63645 | 借鉴镜面抗锯齿与方差上限。在湿板像素中用法线的两个屏幕导数调整粗糙度，限制高光扩展，缩小远处涟漪振幅。 |
 | Gitee [3d-game-shaders-for-beginners](https://gitee.com/fxgamelzq/3d-game-shaders-for-beginners)，BSD-3-Clause | 对照屏幕空间反射、粗糙度和反射模糊。继续用 UE 的反射管线，避免叠加第二套屏幕空间反射。 |
 
+## 岸线过渡
+
+[GitHub Crest 浅水与岸线说明](https://github.com/wave-harmonic/crest/blob/master/docs/user/shallows-and-shorelines.rst) 讨论水深与近岸波浪。4.9 采用 UE 自带的最近表面距离做局部过渡，避免引入另一套水体引擎。最近表面距离包含侧向距离，不应解释为实测水深。参考 [Gitee 着色器优化资料](https://gitee.com/movie0312/reshade-shaders/wikis) 的过渡函数和取样讨论，按像素宽度与距离衰减远处高频纹路。未复制第三方脚本或着色器。
+
 ## 中景、植被与运行成本
 
 | 来源与核查点 | 采用与取舍 |

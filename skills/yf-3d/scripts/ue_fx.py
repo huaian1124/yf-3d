@@ -72,9 +72,32 @@ def animated_material(source, water, rain=False):
         unit = node("Normalize")
         link(mix, unit, "")
         output(unit, "NORMAL")
-        output(color(0.016, 0.072, 0.085), "BASE_COLOR")
+        from ue_rain import field
+
+        # 用 UE 距离场定位浅水、石边和木桩。离岸渐隐，抑制远处细波闪动。
+        surf = field(
+            mat,
+            """
+float2 p=Pos.xy;
+float d=abs(Dist);
+float noise=sin(.064*p.x+.14*p.y+Clock)+.65*sin(.18*p.x-.076*p.y-Clock*.86);
+float crest=d+noise*2.2+3.4*sin(Clock*2.25);
+float wave=pow(saturate(.5+.5*cos(.38*crest+Clock*1.7)),5.);
+float foam=(1.-smoothstep(2.,11.,abs(crest)))+wave*(1.-smoothstep(5.,42.,d))*.52;
+float aa=1.-smoothstep(1.,5.,fwidth(d));
+return saturate(foam*(.56+.23*noise))*aa*(1.-smoothstep(1400.,3000.,distance(Pos,Eye)));
+""",
+            {
+                "Pos": node("WorldPosition"),
+                "Dist": node("DistanceToNearestSurface"),
+                "Eye": node("CameraPositionWS"),
+                "Clock": node("Time"),
+            },
+        )
+        out_color = op("Add", color(0.016, 0.072, 0.085), op("Multiply", surf, color(0.31, 0.38, 0.36)))
+        output(out_color, "BASE_COLOR")
         output(scalar(0.06), "METALLIC")
-        output(scalar(0.31 if rain else 0.235), "ROUGHNESS")
+        output(op("Add", scalar(0.29 if rain else 0.235), op("Multiply", surf, scalar(0.33))), "ROUGHNESS")
     else:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         mat.set_editor_property("two_sided", True)
@@ -157,6 +180,61 @@ def verify_sky(actors):
     return lights[0].get_editor_property("cubemap").get_path_name()
 
 
+def undergrowth(actors):
+    """复用已导入的植被资源，分岸、分种类建立原生实例组件。"""
+    from shore import bank_plants
+
+    samples = {
+        a.get_actor_label().split("_0_")[0]: a.static_mesh_component
+        for a in actors.get_all_level_actors()
+        if isinstance(a, u.StaticMeshActor)
+        and a.get_actor_label().startswith("shore_")
+        and "_0_" in a.get_actor_label()
+    }
+    system = u.get_engine_subsystem(u.SubobjectDataSubsystem)
+    library = u.SubobjectDataBlueprintFunctionLibrary
+    for kind, side, plants in bank_plants():
+        src = samples["shore_" + kind]
+        group = actors.spawn_actor_from_class(u.Actor, u.Vector())
+        group.set_actor_label(f"YF_Understory_{kind}_{side}")
+        parent = system.k2_gather_subobject_data_for_instance(group)[0]
+        handle, error = system.add_new_subobject(
+            u.AddNewSubobjectParams(parent_handle=parent, new_class=u.InstancedStaticMeshComponent)
+        )
+        c = library.get_object(library.get_data(handle))
+        if not c:
+            raise RuntimeError(str(error))
+        c.set_static_mesh(src.static_mesh)
+        c.set_material(0, src.get_material(0))
+        c.set_collision_profile_name("NoCollision")
+        c.set_cast_shadow(kind in ("shrub_03", "fern_02", "periwinkle_plant"))
+        c.set_editor_property("affect_distance_field_lighting", False)
+        c.add_instances(
+            [
+                u.Transform(location=pos, rotation=u.Rotator(pitch=0, yaw=yaw, roll=0), scale=[size] * 3)
+                for pos, yaw, size in plants
+            ],
+            False,
+            True,
+        )
+
+
+def verify_plants(actors):
+    counts = []
+    for a in actors.get_all_level_actors():
+        if a.get_actor_label().startswith("YF_Understory_"):
+            c = a.get_component_by_class(u.InstancedStaticMeshComponent)
+            if (
+                not c
+                or not c.static_mesh
+                or not c.get_material(0)
+                or str(c.get_collision_profile_name()) != "NoCollision"
+            ):
+                raise RuntimeError("岸坡植被组件未正确重开")
+            counts.append(c.get_instance_count())
+    return sorted(counts)
+
+
 def apply(actors, rain=False):
     fixed_sky(actors)
     cache = {}
@@ -166,6 +244,10 @@ def apply(actors, rain=False):
         label = actor.get_actor_label()
         c = actor.static_mesh_component
         water = label.startswith("lake_")
+        if water:
+            # 水面自身不能成为最近的障碍物。
+            c.set_editor_property("affect_distance_field_lighting", False)
+            c.set_cast_shadow(False)
         if not water and not label.startswith(
             ("shore_fern", "shore_grass", "shore_periwinkle", "shore_shrub")
         ):
@@ -173,7 +255,17 @@ def apply(actors, rain=False):
         old = c.get_material(0)
         if old.get_name() not in cache:
             cache[old.get_name()] = animated_material(old, water, rain)
+            if not water:
+                for param in old.get_editor_property("texture_parameter_values"):
+                    if str(param.parameter_info.name) == "BaseColorTexture":
+                        leaf = param.parameter_value
+                        leaf.set_editor_property("alpha_coverage_thresholds", u.Vector4(0, 0, 0, 0.42))
+                        leaf.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+                        if not u.EditorAssetLibrary.save_loaded_asset(leaf):
+                            raise RuntimeError("无法保存植被透明度设置")
         c.set_material(0, cache[old.get_name()])
+    if any(a.get_actor_label().startswith("bank_") for a in actors.get_all_level_actors()):
+        undergrowth(actors)
     fog = actors.spawn_actor_from_class(u.ExponentialHeightFog, u.Vector(0, 0, -50))
     fc = fog.get_component_by_class(u.ExponentialHeightFogComponent)
     fc.set_editor_property("fog_density", 0.018)

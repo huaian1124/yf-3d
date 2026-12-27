@@ -31,6 +31,46 @@ def bank_profile(x, depth, y):
     ]
 
 
+def bank_plants():
+    """标准湖岸的分层植被。坐标采用 UE 的厘米制，横向落在放样截线上。"""
+    rng = random.Random(490)
+    for side in (-1, 1):
+        for species, count, low, high, size in (
+            ("grass_medium_02", 760, 0.38, 4.65, 2.95),
+            ("periwinkle_plant", 92, 0.7, 3.2, 1.62),
+            ("fern_02", 96, 0.84, 5.1, 1.34),
+            ("shrub_03", 98, 3.6, 11.5, 4.25),
+        ):
+            patches = [
+                (rng.uniform(0.6, 13.6), rng.uniform(low, high)) for _ in range(max(12, count // 14))
+            ]
+            # 靠水段以低矮地被为主，疏密错开，远端保留草坡空隙。
+            if species == "grass_medium_02":
+                patches.extend((i * 0.39 + 0.7, 1.15 + 0.47 * math.sin(i * 1.16)) for i in range(24))
+            elif species == "fern_02":
+                patches.extend(((1.45, 1.25), (2.9, 1.8), (4.2, 2.55), (5.7, 1.45)))
+            transforms = []
+            while len(transforms) < count:
+                along, offset = rng.choice(patches)
+                y = side * round(4 * ((3.2 if side > 0 else 6.15) + along + rng.gauss(0, 0.59))) / 4
+                if abs(y) < (3.75 if side > 0 else 6.75) or abs(y) > 21:
+                    continue
+                profile = bank_profile(-3.3, 6.4, y)
+                dx = offset + rng.gauss(0, 0.41)
+                if not low <= dx <= high:
+                    continue
+                x = profile[1][0] + dx
+                for (left, a), (right, b) in zip(profile, profile[1:]):
+                    if left <= x <= right:
+                        z = a + (b - a) * (x - left) / (right - left)
+                        break
+                scale = size * rng.uniform(0.65, 1.45)
+                transforms.append(
+                    ((x * 100, -y * 100, z * 100 - 1.7 * scale), rng.uniform(-180, 180), scale)
+                )
+            yield species, side, transforms
+
+
 def boardwalk(room, box, cyl, part):
     w, d, h = room["size"]
     x = -w / 2
