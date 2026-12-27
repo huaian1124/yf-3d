@@ -25,7 +25,7 @@ py -3 -m playwright install chromium
 | standard | 1920×1080 | WebGL 或 Bob，兼容原命令 |
 | cinematic | 1920×1080 | Windows Vulkan RTX 路径追踪，逐帧 OptiX 降噪 |
 
-三档均默认 60 FPS。可显式指定尺寸或 30 FPS。cinematic 自动启用 RTX 静帧，依赖已配置的 RTX 环境、numpy、pywin32 和 FFmpeg，不需要 Playwright。默认每像素 32 次采样，范围 8–1024。使用固定曝光和 HDR，GLB 网格及贴图只由前端读取一次。无界面渲染器仍按帧重启并重新上传场景，不能常驻 GPU。每帧生成需要数秒，60 FPS 指成片播放速率。公开视频没有音轨。
+三档均默认 60 FPS。可显式指定尺寸或 30、90、120 FPS。cinematic 自动启用 RTX 静帧，依赖已配置的 RTX 环境、numpy、pywin32 和 FFmpeg，不需要 Playwright。默认每像素 32 次采样，范围 8–1024。使用固定曝光和 HDR，GLB 网格及贴图只由前端读取一次。无界面渲染器仍按帧重启并重新上传场景，不能常驻 GPU。每帧生成需要数秒，60 FPS 指成片播放速率。公开视频没有音轨。
 
 ~~~powershell
 py -3 -m pip install numpy Pillow pywin32
@@ -49,8 +49,8 @@ py -3 -X utf8 $entry examples/gears.pipe gears-out --web --rig examples/gears.js
 py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --shot timeline --video-size 640 360 --video-spp 16 --seconds 2
 ~~~
 
-- `--mp4` 默认 1920 × 1080、60 FPS、4 秒。用 `--video-size 宽 高` 指定两个 128 到 3840 之间的偶数，`--fps` 支持 60 和 30，`--seconds` 为 0.2 到 60 秒。总帧数按帧率和时长的乘积取整。用 `--size` 单独控制静帧。
-- 优先交付 60 FPS 的 MP4。需要降低成本时可显式选择 30 FPS。两档使用不同帧缓存，切换后按新时间点重新渲染。同样时长下，60 FPS 的帧数是 30 FPS 的两倍。
+- `--mp4` 默认 1920 × 1080、60 FPS、4 秒。用 `--video-size 宽 高` 指定两个 128 到 3840 之间的偶数，`--fps` 支持 30、60、90 和 120，`--seconds` 为 0.2 到 60 秒。总帧数按帧率和时长的乘积取整。用 `--size` 单独控制静帧。
+- 优先交付 60 FPS 的 MP4。需要降低成本时可显式选择 30 FPS。不同帧率使用独立帧缓存，切换后按新时间点重新渲染。同样时长下，60 FPS 的帧数是 30 FPS 的两倍。
 - Bob 的 [GIF 写入器](https://github.com/Bndrwe/bob/blob/v1.0.1/src/export.rt#L1024) 把帧间隔限制在至少 20 毫秒。本工具的 GIF 预览用 100 帧表示 2 秒，标称 50 FPS。网页跟随浏览器刷新，实际流畅度由设备决定。
 - `--encoder auto` 对本机执行短编码测试，优先 h264_nvenc，其次 libx264。显式指定某个编码器后，测试失败即停。交付前使用 ffprobe 检查实际编码、尺寸、帧率和可解码帧数。
 - **从首次执行开始**加 `--resume 缓存目录`。中断后使用相同参数重新运行。如果交付目录已存在，换一个新输出目录。缓存必须在输出目录以外。每帧由 SHA-256 校验，损坏或缺失时补渲。Bob 每八帧一批，恢复时会重算缺帧所在批次，保留已验证帧。视频仍会重新编码。仅使用自己的缓存目录。长视频会占用较大磁盘空间。

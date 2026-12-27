@@ -17,8 +17,8 @@ import subprocess
 import sys
 import tempfile
 
-from planner import plan_input, compile_plan, check_parts, recolor
-from review import review,score
+from planner import plan_input, compile_plan, check_parts, recolor, expand_layout
+from review import review,score,uv_precision
 from video import movie, load_rig, SHOTS
 from setup_rtx import CONFIG, CUDA, RTX
 from studio import stage, read_glb, STUDIOS, MATERIALS
@@ -177,7 +177,7 @@ def build(args,work,source,plan):
         raise SystemExit("存在空件或未封闭零件，请用 bob eval --full 定位")
     for warning in report.get("warnings",[]):
         print("Bob 警告",warning,file=sys.stderr)
-    read_glb(glb)
+    report["uv_precision"]=uv_precision(*read_glb(glb))
     return report
 
 
@@ -341,7 +341,7 @@ def main():
     parser.add_argument("--shot",choices=SHOTS,help="产品默认 orbit，--room 自动使用室内漫游")
     parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，preview 默认 1280 720，其他默认 1920 1080")
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
-    parser.add_argument("--fps",type=int,choices=(30,60),help="MP4 帧率，默认 60")
+    parser.add_argument("--fps",type=int,choices=(30,60,90,120),help="MP4 帧率，默认 60")
     parser.add_argument("--encoder",choices=("auto","h264_nvenc","libx264"))
     parser.add_argument("--resume",type=Path,help="中断时可复用，成片验收后清理当前序列")
     parser.add_argument("--keep-frames",action="store_true",help="保留 --resume 帧，用于多次编码")
@@ -463,7 +463,7 @@ def main():
         parser.error("请使用发布包，或在源码根目录运行 npm ci 和 npm run build")
     dest=args.output.absolute()
     dest.parent.mkdir(parents=True,exist_ok=True)
-    plan=room=None
+    plan=room=layout=None
     if args.room:
         from room import build_room
         source,room=build_room(args.source,enhanced=bool(kit_hdr),terrace=args.terrace)
@@ -479,7 +479,8 @@ def main():
     elif suffix==".pipe":
         source=expand_materials(args.source.read_text("utf-8-sig")).encode()
     else:
-        plan,changes=plan_input(args.source,args.edit)
+        layout,changes=plan_input(args.source,args.edit)
+        plan=expand_layout(layout)
         source,bounds,repairs=compile_plan(plan,args.size[0]/args.size[1])
         args.studio=args.studio or plan.get("studio")
         args.proof=args.rtx
@@ -496,7 +497,8 @@ def main():
             parser.error("请换用不含批处理元字符的输出路径")
         if args.scene:
             from still_life import prepare_scene,support_check
-            plan,changes=plan_input(args.source,args.edit)
+            layout,changes=plan_input(args.source,args.edit)
+            plan=expand_layout(layout)
             captures,assets=prepare_scene(plan,args.source.parent,work)
             source,bounds,repairs=compile_plan(plan,args.size[0]/args.size[1])
             args.studio=args.studio or plan.get("studio","industrial")
@@ -549,6 +551,10 @@ def main():
             check_parts(bounds,report,plan)
             report.update(edits=changes,repairs=repairs)
             (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
+        report.pop("layout",None)
+        if layout is not None and layout is not plan:
+            report["layout"]={"definitions":len(layout["parts"]),"instances":len(plan["parts"])}
+            (work/"layout.json").write_text(json.dumps(layout,ensure_ascii=False,indent=2),encoding="utf8")
         if args.assembly:
             from assembly import solids, inspect
             parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
@@ -566,6 +572,10 @@ def main():
                 maps.update(apply_maps(glb,work/"surfaces.json"))
             report["pbr"]=maps
             report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
+        if kit_hdr or args.pbr or (args.scene and captures):
+            report["uv_precision"]=uv_precision(*read_glb(glb))
+        if report["uv_precision"]["risk"]:
+            print("请复核半精度 UV",report["uv_precision"]["risk"],file=sys.stderr)
         if args.focus_part and args.focus_part not in report["parts"]:
             parser.error("指定零件不存在")
         report["build_s"]=round(time.perf_counter()-start,4)
@@ -600,6 +610,8 @@ def main():
             files.extend(assets)
         if plan:
             files.append(work/"plan.json")
+            if "layout" in report:
+                files.append(work/"layout.json")
         if need_web:
             web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr)
         if room:

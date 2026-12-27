@@ -1,0 +1,24 @@
+{
+  "studio": "soft",
+  "parts": {
+    "walnutbase": {"shape":"box","size":[360,238,25],"material":"wood","bevel":10},
+    "bay": {"shape":"box","size":[350,226,9],"material":"#2c7883","parent":"walnutbase","bevel":4},
+    "isle": {"shape":"box","size":[331,135,12],"material":"#819470","parent":"bay","offset":[0,37],"bevel":5},
+    "trunk": {"shape":"cylinder","size":[5.2,15],"material":"wood","parent":"isle","offset":[-53,3],"bevel":0.55,"repeat":{"scatter":16,"area":[181,104],"spacing":27,"seed":26}},
+    "fir": {"shape":"vessel","size":[26,74],"material":"#215045","parent":"trunk","profile":[[0,1],[0.04,1],[0.33,0.55],[0.34,0.88],[0.62,0.4],[0.63,0.62],[1,0.033]]},
+    "foundation": {"shape":"cylinder","size":[81,11],"material":"stone","parent":"isle","offset":[101,0],"bevel":2},
+    "tower": {"shape":"cone","size":[54,47,32],"material":"#f4e8c9","parent":"foundation"},
+    "stripe": {"shape":"cone","size":[47,41,31],"material":"#b33422","parent":"tower"},
+    "upper": {"shape":"cone","size":[41,36,30],"material":"#ffe6c6","parent":"stripe"},
+    "gallery": {"shape":"cylinder","size":[51,5],"material":"matte","parent":"upper","bevel":1},
+    "lampglass": {"shape":"cylinder","size":[29,21],"material":"opal","parent":"gallery"},
+    "railpost": {"shape":"cylinder","size":[1.1,21],"material":"matte","parent":"gallery","repeat":{"circle":8,"radius":19}},
+    "hood": {"shape":"cone","size":[47,9,15],"material":"#bd3a21","parent":"lampglass"},
+    "mast": {"shape":"cylinder","size":[2,14],"material":"gold","parent":"hood"},
+    "dock": {"shape":"box","size":[25,60,13],"material":"wood","parent":"bay","offset":[99,-60.5],"bevel":2},
+    "plank": {"shape":"box","size":[30,5,2],"material":"#ad7345","parent":"dock","bevel":0.3,"repeat":{"grid":[1,10],"pitch":[0,6]}},
+    "floatbase": {"shape":"cylinder","size":[10,6],"material":"#cb4427","parent":"bay","bevel":0.6,"repeat":{"points":[[-137,-74],[-82,-85],[-18,-68],[43,-76]]}},
+    "reflector": {"shape":"cylinder","size":[8,5],"material":"#f7eacd","parent":"floatbase","bevel":0.4},
+    "pole": {"shape":"cylinder","size":[3,9],"material":"#a03525","parent":"reflector"}
+  }
+}

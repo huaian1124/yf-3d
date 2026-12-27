@@ -37,7 +37,7 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v4.9.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v4.10.0", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):

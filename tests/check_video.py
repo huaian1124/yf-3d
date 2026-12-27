@@ -61,6 +61,8 @@ camera((2,-2,2),(0,0,0),fov=35)
     slower=run("compat",*opts,"--fps","30")
     assert slower["fps"]==30 and slower["frames"]==15 and slower["resumed"]==0
     assert run("drive","--shot","mechanism","--rig",rig,"--fps","60")["frames"]==30
+    assert run("fast",*opts,"--fps","120")["frames"]==60
+    assert run("ninety","--shot","timeline","--video-spp","2","--fps","90")["frames"]==45
     run("odd","--video-size","321","240",fail=True)
     run("no-rig","--shot","mechanism",fail=True)
     for bad in [{"other":{}},{"dial":{"axis":[0,0,0]}},{"dial":{"turns":True}},{"dial":{"color":"not-a-color"}}]:
@@ -70,4 +72,4 @@ camera((2,-2,2),(0,0,0),fov=35)
         except SystemExit:
             continue
         raise AssertionError(bad)
-print("通过拆装、断点修复、CPU 编码、Bob 时间轴、默认 60 FPS、30 FPS 兼容与联动和参数检查")
+print("通过拆装、断点修复、CPU 编码、Bob 时间轴、默认 60 FPS、30/90/120 FPS与联动和参数检查")

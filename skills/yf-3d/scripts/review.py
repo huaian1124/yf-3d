@@ -9,15 +9,52 @@ from studio import read_glb
 def values(scene, data, index):
     a = scene["accessors"][index]
     view = scene["bufferViews"][a["bufferView"]]
-    code = {5126: "3f", 5121: "B", 5123: "H", 5125: "I"}[a["componentType"]]
+    code = {
+        (5126, "VEC3"): "3f",
+        (5126, "VEC2"): "2f",
+        (5121, "SCALAR"): "B",
+        (5123, "SCALAR"): "H",
+        (5125, "SCALAR"): "I",
+    }.get((a["componentType"], a["type"]))
+    if not code:
+        raise SystemExit("不支持的 Bob 网格属性类型")
     fmt = struct.Struct("<" + code)
     if view.get("byteStride", fmt.size) != fmt.size or "sparse" in a:
         raise SystemExit("审图需要 Bob 连续缓冲区")
     offset = view.get("byteOffset", 0) + a.get("byteOffset", 0)
     length = a["count"] * fmt.size
-    if not (0 <= offset <= len(data) - length):
+    if not (
+        0 <= offset <= len(data) - length and 0 <= a.get("byteOffset", 0) <= view["byteLength"] - length
+    ):
         raise SystemExit("网格数据超出缓冲区")
     return fmt.iter_unpack(memoryview(data)[offset : offset + length])
+
+
+def center_tiles(uv):
+    """按整件平移整数周期，保留平铺纹理相位和跨面连续性。"""
+    uv -= ((uv.min(axis=0) + uv.max(axis=0)) * 0.5).round()
+
+
+def uv_precision(scene, data):
+    """对 Bob 连续缓冲区的主 UV 模拟半精度存储，报告风险零件。"""
+    result = dict(checked=0, max_error=0.0, risk=[])
+    half = struct.Struct("<ee")
+    for mesh in scene["meshes"]:
+        worst = 0.0
+        for prim in mesh["primitives"]:
+            key = prim["attributes"].get("TEXCOORD_0")
+            if key is None:
+                continue
+            result["checked"] += 1
+            for u, v in values(scene, data, key):
+                if not (math.isfinite(u) and math.isfinite(v) and max(abs(u), abs(v)) <= 65504):
+                    raise SystemExit("UV 非有限或超出半精度范围 " + mesh.get("name", ""))
+                a, b = half.unpack(half.pack(u, v))
+                worst = max(worst, abs(u - a), abs(v - b))
+        result["max_error"] = max(result["max_error"], worst)
+        if worst >= 0.001:
+            result["risk"].append(mesh.get("name", ""))
+    return result
 
 
 def raster(zbuf, points, depth, ids, size):

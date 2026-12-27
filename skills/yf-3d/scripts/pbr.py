@@ -4,7 +4,7 @@ import io
 import json
 from pathlib import Path
 
-from review import values
+from review import center_tiles, values
 from studio import read_glb, write_glb
 
 
@@ -128,6 +128,8 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
                 u[~wall], v[~wall] = (1, 0, 0), (0, 0, 1)
                 v[wall] = (0, -1, 0)
                 u[wall] = np.cross(normals[wall], v[wall]) * np.where(normals[wall, 2:] < 0, -1, 1)
+        if not profile:
+            center_tiles(uv)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
         if (
             sum(q.get("material") == prim["material"] for m in scene["meshes"] for q in m["primitives"])

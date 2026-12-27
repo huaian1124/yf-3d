@@ -2,6 +2,7 @@
 
 import json
 import math
+import random
 import re
 
 from products import PRODUCTS, populate
@@ -193,7 +194,7 @@ def plan_input(path, edits):
             sep
             and name in parts
             and isinstance(parts[name], dict)
-            and field in ("size", "offset", "bevel", "material", "holes", "teeth", "angle"),
+            and field in ("size", "offset", "bevel", "material", "holes", "teeth", "angle", "repeat"),
             "无效修改 " + expr,
         )
         if field != "material":
@@ -204,6 +205,107 @@ def plan_input(path, edits):
         changes.append({"field": key, "before": parts[name].get(field), "after": value})
         parts[name][field] = value
     return plan, changes
+
+
+def placements(pattern):
+    """在安装面内生成毫米偏移。限额先于分配和散布搜索。"""
+    require(isinstance(pattern, dict), "repeat 需要一个排布对象")
+
+    def pair(v):
+        return isinstance(v, list) and len(v) == 2 and all(map(number, v))
+
+    def count(n):
+        return type(n) is int and 1 <= n <= 256
+
+    if set(pattern) == {"grid", "pitch"}:
+        grid, step = pattern["grid"], pattern["pitch"]
+        require(pair(grid) and all(map(count, grid)) and math.prod(grid) <= 256, "网格总数须在 1–256 之间")
+        require(
+            pair(step) and all(s >= 0 and (n == 1 or s > 0) for s, n in zip(step, grid)), "网格间距无效"
+        )
+        nx, ny = grid
+        return [
+            ((x - (nx - 1) / 2) * step[0], (y - (ny - 1) / 2) * step[1])
+            for y in range(ny)
+            for x in range(nx)
+        ]
+    if "circle" in pattern and {"circle", "radius"} <= pattern.keys() <= {"circle", "radius", "start"}:
+        n, r, start = pattern["circle"], pattern["radius"], pattern.get("start", 0)
+        require(count(n) and number(r) and r > 0 and number(start), "圆周参数无效")
+        angles = (math.radians(start + i * 360 / n) for i in range(n))
+        return [(r * math.cos(a), r * math.sin(a)) for a in angles]
+    if set(pattern) == {"points"}:
+        pts = pattern["points"]
+        require(
+            isinstance(pts, list) and 1 <= len(pts) <= 256 and all(map(pair, pts)),
+            "点位需要 1–256 组二维坐标",
+        )
+        require(len(set(map(tuple, pts))) == len(pts), "点位不能重复")
+        return pts
+    if set(pattern) == {"scatter", "area", "spacing", "seed"}:
+        n, area, spacing, seed = (pattern[k] for k in ("scatter", "area", "spacing", "seed"))
+        require(
+            count(n)
+            and pair(area)
+            and min(area) > 0
+            and number(spacing)
+            and spacing > 0
+            and type(seed) is int
+            and number(seed),
+            "散布参数无效",
+        )
+        rng = random.Random(seed)
+        pts = []
+        for _ in range(100 * n):
+            p = tuple(rng.uniform(-s / 2, s / 2) for s in area)
+            if all(math.dist(p, q) >= spacing for q in pts):
+                pts.append(p)
+                if len(pts) == n:
+                    return pts
+        raise SystemExit(f"散布仅找到 {len(pts)}/{n} 个点，请减小间距、减少数量或扩大区域")
+    raise SystemExit("未知排布或多余字段，请检查 repeat")
+
+
+def expand_layout(plan):
+    """父件先展开。子件继承同一编号，独立的子阵列追加编号。"""
+    parts = plan["parts"]
+    if not any(isinstance(p, dict) and "repeat" in p for p in parts.values()):
+        return plan
+    pending = dict(parts)
+    copies = {None: [("", None)]}
+    result = {}
+    while pending:
+        size = len(pending)
+        for key, p in list(pending.items()):
+            require(isinstance(p, dict), key + " 的零件定义无效")
+            parent = p.get("parent")
+            require(parent is None or isinstance(parent, str) and parent in parts, key + " 缺少父件")
+            if parent not in copies:
+                continue
+            locations = placements(p["repeat"]) if "repeat" in p else [(0, 0)]
+            require(len(result) + len(copies[parent]) * len(locations) <= 256, "展开后超过 256 个零件")
+            base = p.get("offset", [0, 0])
+            require(isinstance(base, list) and len(base) == 2 and all(map(number, base)), key + " 偏移无效")
+            copies[key] = []
+            for prefix, attached in copies[parent]:
+                for i, (x, y) in enumerate(locations, 1):
+                    suffix = prefix + (f"_{i:03}" if "repeat" in p else "")
+                    name = key + suffix
+                    require(
+                        name not in result and (not suffix or name not in parts) and len(name) <= 48,
+                        "展开名称冲突或过长 " + name,
+                    )
+                    spec = dict(p)
+                    if attached is not None:
+                        spec["parent"] = attached
+                    if "repeat" in spec:
+                        del spec["repeat"]
+                        spec["offset"] = [round(base[0] + x, 7), round(base[1] + y, 7)]
+                    result[name] = spec
+                    copies[key].append((suffix, name))
+            del pending[key]
+        require(len(pending) < size, "排布中的零件依赖存在环路")
+    return {**plan, "parts": result}
 
 
 def vessel(part, d):

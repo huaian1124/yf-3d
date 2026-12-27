@@ -11,7 +11,7 @@ import tempfile
 import urllib.request
 
 from studio import ASSETS
-from review import values
+from review import center_tiles, values
 
 
 def prepare(directory, download=False, terrace=False, detail=False):
@@ -244,7 +244,7 @@ def furnish(root, scene, binary, append, attr):
         if name in ("siding", "column", "rafter", "frame"):
             # 整个零件平移整数周期，避免半精度 UV 截断木纹。不能对单个顶点取模。
             uv[:, 0] += (int(mesh["name"].split("_")[-1]) * 0.618034) % 1
-            uv -= np.round(uv.mean(axis=0))
+        center_tiles(uv)
         if name == "deck":
             # 倒角处局部褪色，板面受光仍由法线与粗糙度控制。
             edge = np.abs(pos[:, 0] - pos[:, 0].mean())

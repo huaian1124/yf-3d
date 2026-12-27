@@ -1,0 +1,21 @@
+{
+  "studio": "daylight",
+  "parts": {
+    "platform": {"shape":"cylinder","size":[5800,180],"material":"stone","bevel":24},
+    "terrace": {"shape":"cylinder","size":[5200,140],"material":"#b79e7a","parent":"platform","bevel":17},
+    "flooring": {"shape":"cylinder","size":[4820,110],"material":"#e6d6b4","parent":"terrace","bevel":14},
+    "footing": {"shape":"cylinder","size":[330,130],"material":"#875939","parent":"flooring","bevel":16,"repeat":{"circle":14,"radius":2110}},
+    "post": {"shape":"cylinder","size":[195,1960],"material":"#653922","parent":"footing","bevel":14},
+    "joint": {"shape":"cylinder","size":[236,70],"material":"gold","parent":"post","bevel":8},
+    "capital": {"shape":"cone","size":[236,388,170],"material":"#c69d76","parent":"joint"},
+    "core": {"shape":"cylinder","size":[890,2330],"material":"#584133","parent":"flooring","bevel":14},
+    "roof": {"shape":"cylinder","size":[5350,184],"material":"#1c3434","parent":"core","bevel":26},
+    "fascia": {"shape":"cylinder","size":[5420,48],"material":"gold","parent":"roof","bevel":12},
+    "canopy": {"shape":"vessel","size":[5740,990],"material":"#236460","parent":"fascia","profile":[[0,1],[0.074,1],[0.18,0.827],[0.3,0.661],[0.45,0.498],[0.64,0.312],[0.83,0.202],[1,0.145]]},
+    "cap": {"shape":"cylinder","size":[860,80],"material":"gold","parent":"canopy","bevel":27},
+    "finial": {"shape":"vessel","size":[292,445],"material":"#223c42","parent":"cap","profile":[[0,0.98],[0.1,1],[0.2,0.7],[0.34,0.55],[0.55,0.83],[0.7,0.78],[1,0.05]]},
+    "lanternbase": {"shape":"cylinder","size":[166,58],"material":"#40372c","parent":"terrace","bevel":8,"repeat":{"circle":16,"radius":2505}},
+    "lightbox": {"shape":"cylinder","size":[126,225],"material":"opal","parent":"lanternbase","bevel":9},
+    "hat": {"shape":"cylinder","size":[165,48],"material":"#61472d","parent":"lightbox","bevel":8}
+  }
+}
