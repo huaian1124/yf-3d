@@ -5,6 +5,10 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 
 # YF 3D
 
+## 安装自检
+
+迁移、升级或怀疑环境异常时，先在技能根目录执行 `py -3 -X utf8 scripts/selftest.py`。在临时目录生成组件排布、扫掠模型、GLB 和离线页，再从 layout.json 重建并核对模型哈希。加 --full 同时使用 numpy、manifold3d、Playwright、Chromium 和 FFmpeg 实测严格装配及 120 FPS 短片。通过只代表对应工作流可用，RTX、UE、外部素材和实际成品仍须分别验收。
+
 ## 从用户要做的东西出发
 
 1. 先确定主体轮廓、尺度依据、可见面、材质和要交付的画面或交互。保留原工程和用户指定的布局。缺尺寸时标出估值，先做可修改的初稿。
@@ -15,7 +19,7 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 
 - 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
 - 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
-- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 4.19.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 4.20.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
 - 用户要求 Unreal Engine 实际渲染时，读 [UE 导入与拍摄](references/unreal.md)。产品或沙盘用 ue_stage.py --studio 按导入边界棚拍，湖岸场景按 --hdr 路径执行。用已安装的 UE 5.9 在新项目中导入，验证标尺、场景实例与重开记录，目检 UE 截图。独立 Vulkan 或网页成片不能替代 UE 验收。
 - 湖岸样例的 Walk、Route、雨景、性能对照和电影输出按 [原生漫游与电影](references/realtime.md) 执行。首次导入和重开时核对 full_precision_uv。用 --views 复拍 Walk 的门内、门槛、栈桥、侧岸和反向机位，结合路线成片和帧耗时排查。大场景按 [湖岸栈桥](references/shore.md) 比较分区和整组实例提交量，再核对实际帧耗时。UE 静态合并仅限同材质固定件，保留可交互物体。其他场景沿用测量方法，单独定义机位与碰撞。优化前核对 [双平台开源参考](references/open-source.md) 的许可和适用版本。
 - 参数化阅读室按 [室内漫游](references/room.md) 运行 --room。要求增强写实感、门窗互动、玄关或昼夜切换时，优先按 [湖畔书房](references/lakeside.md) 加 --room-kit。要求从室内走到室外、增强植被、湖面、玻璃或风雾时，按 [湖岸栈桥](references/shore.md) 加 --terrace。保留五组家具布局并核对通行。单独测量实时帧率与离线视频。
