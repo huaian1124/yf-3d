@@ -2,6 +2,8 @@
 
 从中文短句、毫米制零件计划或 [Bob](https://github.com/Bndrwe/bob) 脚本生成可编辑模型、产品图、交互网页和 60 FPS 视频。可以从命令行直接运行，也可以装成 Codex 技能。
 
+[下载 v4.5.0](https://github.com/huaian1124/yf-3d/releases/tag/v4.5.0) · [玻璃门与书本慢放对照](https://github.com/huaian1124/yf-3d/releases/download/v4.5.0/Approach.mp4) · [湖岸 1080p120](https://github.com/huaian1124/yf-3d/releases/download/v4.5.0/Lake-UE-1080p120.mp4) · [输入、近景与帧耗时](https://github.com/huaian1124/yf-3d/releases/download/v4.5.0/yf-3d-gallery-v4.5.0.zip)
+
 [下载 v4.4.0](https://github.com/huaian1124/yf-3d/releases/tag/v4.4.0) · [新版 1080p120 电影](https://github.com/huaian1124/yf-3d/releases/download/v4.4.0/Lake-UE-1080p120.mp4) · [输入、原图与帧耗时](https://github.com/huaian1124/yf-3d/releases/download/v4.4.0/yf-3d-gallery-v4.4.0.zip)
 
 [下载 v4.3.0](https://github.com/huaian1124/yf-3d/releases/tag/v4.3.0) · [湖畔书房 1080p120](https://github.com/huaian1124/yf-3d/releases/download/v4.3.0/Study-UE-1080p120.mp4) · [场景输入、原图和性能数据](https://github.com/huaian1124/yf-3d/releases/download/v4.3.0/yf-3d-gallery-v4.3.0.zip)
@@ -11,6 +13,12 @@
 [下载 v4.1.0](https://github.com/huaian1124/yf-3d/releases/tag/v4.1.0) · [阵雨电影 1080p60](https://github.com/huaian1124/yf-3d/releases/download/v4.1.0/Lakeside-Rain-UE-1080p60.mp4) · [场景输入、原图和帧耗时](https://github.com/huaian1124/yf-3d/releases/download/v4.1.0/yf-3d-gallery-v4.1.0.zip)
 
 [下载 v4.0.0](https://github.com/huaian1124/yf-3d/releases/tag/v4.0.0) · [UE 原生电影](https://github.com/huaian1124/yf-3d/releases/download/v4.0.0/Lakeside-UE-1080p60.mp4) · [v4 场景输入与测量数据](https://github.com/huaian1124/yf-3d/releases/download/v4.0.0/yf-3d-gallery-v4.0.0.zip) · [UE 渲染与完整模型](https://github.com/huaian1124/yf-3d/releases/download/v3.7.0/yf-3d-gallery-v3.7.0.zip) · [新版离线漫游](https://github.com/huaian1124/yf-3d/releases/download/v3.7.0/yf-3d-shore-v3.7.0.html) · [湖岸完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-gallery-v3.6.0.zip) · [湖岸离线漫游](https://github.com/huaian1124/yf-3d/releases/download/v3.6.0/yf-3d-shore-v3.6.0.html) · [湖畔书房完整样例](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-gallery-v3.5.0.zip) · [单文件漫游网页](https://github.com/huaian1124/yf-3d/releases/download/v3.5.0/yf-3d-lakeside-v3.5.0.html) · [午后书房漫游包](https://github.com/huaian1124/yf-3d/releases/download/v3.4.0/yf-3d-gallery-v3.4.0.zip) · [梅瓶陈列与 60 FPS 视频](https://github.com/huaian1124/yf-3d/releases/download/v3.3.0/yf-3d-gallery-v3.3.0.zip) · [3.2 模型](https://github.com/huaian1124/yf-3d/releases/download/v3.2.0/yf-3d-gallery-v3.2.0.zip) · [3.1 放样模型](https://github.com/huaian1124/yf-3d/releases/download/v3.1.0/yf-3d-gallery-v3.1.0.zip) · [3.0 三案样例](https://github.com/huaian1124/yf-3d/releases/download/v3.0.0/yf-3d-gallery-v3.0.0.zip) · [场景脚本](examples) · [1.1 性能基准](docs/validation.md) · [2.3 版 12 类样例和单图重建示例](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-gallery-v2.3.0.zip) · [13 个离线交互页](https://github.com/huaian1124/yf-3d/releases/download/v2.3.0/yf-3d-offline-v2.3.0.zip)
+
+## 4.5 近景闪动与自动清理
+
+UE 重建关卡后，水珠和玻璃共用一个材质，书封颜色不再因表面高度跨界而跳变。正常窗口下 120 档自动导览实测 119.26 FPS。查看[逐帧对照](docs/shore45.md)和[重建说明](skills/yf-3d/references/realtime.md)。
+
+成片通过验收后清理对应原始帧。发布验收工具会删除哈希相同的验证副本，仅保留最近两版完整测试环境。详见[清理范围](skills/yf-3d/references/cleanup.md)。
 
 ## 4.4 湖岸天光与启动卡顿
 
@@ -282,7 +290,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v4.4.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v4.5.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -305,7 +313,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web -
 
 ## 拆装视频
 
-先按 [视频与交互使用指南](docs/video.md) 安装可选依赖。初次运行就加 `--resume` 才会保留断点。
+先按 [视频与交互使用指南](docs/video.md) 安装可选依赖。初次运行加 `--resume` 保留中断恢复能力。成功验收后默认清理该序列，多次编码时加 `--keep-frames`。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe animation --web --rig examples/camera.json --mp4 --shot showcase --seconds 6 --fps 60 --resume frame-cache
@@ -346,7 +354,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v4.4.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v4.5.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 

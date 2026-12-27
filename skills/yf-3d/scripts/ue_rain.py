@@ -47,8 +47,15 @@ def material(name, source=None):
 float fine=frac(sin(dot(floor(Pos*9.),float3(16.43,5.87,7.73)))*27153.);
 float band=sin(Pos.z*17.+.6*sin(Pos.x*.49)+.39*sin(Pos.y*.57));
 """
+        if name in ("Pages", "Binding"):
+            # 细纹频率超过像素覆盖范围时回到均值，避免移动时逐像素跳色。
+            code += """
+float footprint=max(length(ddx(Pos)),length(ddy(Pos)));
+fine=lerp(fine,.5,smoothstep(.025,.10,footprint));
+band*=1.-smoothstep(.06,.18,fwidth(Pos.z));
+"""
         if name == "Pages":
-            color = "float3(.60,.46,.294)*(.89+.09*fine+.055*band+.04*sin(Pos.z*52.))"
+            color = "float3(.60,.46,.294)*(.89+.09*fine+.055*band+.04*sin(Pos.z*52.)*(1.-smoothstep(.02,.065,fwidth(Pos.z))))"
         elif name == "Planter":
             color = "float3(.254,.094,.047)*(.75+.17*fine+.078*band+.1*sin(Pos.y*.53+Pos.z*.4))*(.66+.34*smoothstep(0.,14.,Pos.z))"
         elif name == "Shade":
@@ -69,13 +76,14 @@ return float3(1.,.55,.22)*(.13+.63*glow)*(.86+.2*fine+.06*band);
         elif name == "Leaf":
             color = "lerp(float3(.018,.051,.013),float3(.095,.171,.024),saturate(.39+.002*(Pos.z-112.)+.29*sin(.42*Pos.x+.33*Pos.y)+.08*fine))"
         else:
+            pos["Centre"] = node("ObjectPositionWS")
             code += """
-float book=floor((Pos.z-46.)/3.8);
+float book=clamp(floor((Centre.z-46.)/3.8),0.,2.);
 float a=.10472*book;
 float2 p=Pos.xy-float2(-32.,-74.);
 float2 localUV=float2(p.x*cos(a)-p.y*sin(a),p.y*cos(a)+p.x*sin(a));
 float wear=smoothstep(.915,1.,max(abs(localUV.x)/19.,abs(localUV.y)/14.));
-float weave=sin(localUV.x*29.)*cos(localUV.y*28.);
+float weave=sin(localUV.x*29.)*cos(localUV.y*28.)*(1.-smoothstep(.025,.1,footprint));
 """
             color = "lerp(book < 1.0 ? float3(.027,.043,.05):(book < 2.0 ? float3(.35,.241,.125):float3(.172,.044,.023)),float3(.43,.27,.12),wear*(.15+.43*fine))*(.88+.12*fine+.065*weave)"
         out(
@@ -236,7 +244,7 @@ return normalize(float3(Nrm.xy*(.75-.52*Wet)+delta/(r+.0001)*ripple*.18*Wet,1.))
     else:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_UNLIT)
-        mat.set_editor_property("two_sided", True)
+        mat.set_editor_property("two_sided", name not in ("Glass", "Beads"))
         inputs["Eye"] = node("CameraPositionWS")
         if name == "Rain":
             # 各层按风向错位，相机经过时淡出，避免雨片切屏。
@@ -260,23 +268,69 @@ float body=exp(-pow(abs(Pos.x-1.3-shift)/(2.+rise*4.),2.));
 return .041*body*(1.-rise)*smoothstep(.0,.13,rise)*(.64+.36*sin(Clock*3.-rise*14.));
 """
         else:
-            # 窗外水珠与滑落水痕，仅附在固定玻璃上。
+            # 每块闭合玻璃只绘制朝向视点的一面。水珠和透射共用材质，消除叠片排序跳变。
             code = """
+float3 view=normalize(Eye-Pos);
+float opacity=.065+.24*pow(1.-abs(view.x),4.);
+"""
+            if name == "Beads":
+                code += """
 float2 p=Pos.yz*float2(.36,.255);
+float pix=max(length(ddx(p)),length(ddy(p)));
 p.x+=sin(floor(p.y)*.637)*3.12;
 float h=frac(sin(dot(floor(p),float2(53.7,47.3)))*4137.);
 float2 f=frac(p)-.5;
 f.x+=.35*sin(23.*h);
 f.y+=.25*sin(13.*h+Clock*.86);
-float bead=1.-smoothstep(.022,.075,length(f*float2(1.,1.4)));
-float run=exp(-125.*abs(f.x))*(.5+.5*sin(Pos.z*.19+Clock*3.));
-return (.38*bead+.12*run)*step(.44,h)*(1.-smoothstep(100.,650.,distance(Eye,Pos)));
+float radius=.045+.025*h;
+float size=max(.012,.65*pix);
+float bead=(1.-smoothstep(radius-size,radius+size,length(f*float2(1.,1.4))))*min(1.,radius/size);
+float run=exp(-abs(f.x)/max(.011,pix))*(.011/max(.011,pix))*(.5+.5*sin(Pos.z*.19+Clock*3.));
+opacity+=(.46*bead+.085*run)*step(.44,h)*(1.-smoothstep(.06,.22,pix));
 """
+            code += "return saturate(opacity);"
         out(field(mat, code, inputs), "OPACITY")
-        out(node("Constant3Vector", constant=u.LinearColor(1.18, 1.36, 1.52, 1)), "EMISSIVE_COLOR")
+        tint = (
+            u.LinearColor(0.42, 0.54, 0.63, 1)
+            if name in ("Glass", "Beads")
+            else u.LinearColor(1.18, 1.36, 1.52, 1)
+        )
+        out(node("Constant3Vector", constant=tint), "EMISSIVE_COLOR")
     lib.layout_material_expressions(mat)
     lib.recompile_material(mat)
     return mat
+
+
+def stabilize_door(actors, rain):
+    glass = material("Glass")
+    wet = material("Beads") if rain else glass
+    rails = 0
+    panes = 0
+    for a in actors.get_all_level_actors():
+        if not isinstance(a, u.StaticMeshActor):
+            continue
+        label = a.get_actor_label()
+        c = a.static_mesh_component
+        if label.startswith(("pane_", "slider_")):
+            c.set_material(0, wet if label.startswith("pane_") else glass)
+            c.set_cast_shadow(False)
+            panes += 1
+        elif label.startswith("sash_"):
+            center, extent = a.get_actor_bounds(False)
+            if extent.y > 50 and extent.z < 4:
+                # 横档止于两侧立柱内缘，修正烘焙进顶点的偏心原点。
+                c.set_mobility(u.ComponentMobility.MOVABLE)
+                a.set_actor_scale3d(u.Vector(1, (extent.y - 2.1) / extent.y, 1))
+                a.set_actor_location(
+                    a.get_actor_location() + center - a.get_actor_bounds(False)[0], False, True
+                )
+                rails += 1
+        elif label.startswith("threshold_"):
+            c.set_mobility(u.ComponentMobility.MOVABLE)
+            a.set_actor_location(a.get_actor_location() + u.Vector(0, 0, 0.15), False, True)
+    if panes != 3 or rails != 2:
+        raise RuntimeError("标准湖岸玻璃门结构不匹配")
+    u.log("YF stable glazing 3 panes 2 rails")
 
 
 def apply_rain(actors):
@@ -312,6 +366,10 @@ def apply_rain(actors):
             if bark is None:
                 bark = material("Bark", c.get_material(0))
             c.set_material(0, bark)
+        if kind == "foil":
+            # 将 2 毫米的金线完整放到书脊表面，避免与书皮共面。
+            c.set_mobility(u.ComponentMobility.MOVABLE)
+            a.set_actor_location(a.get_actor_location() + u.Vector(-0.10, 0, 0), False, True)
         if kind == "throw":
             blanket = a
         if kind in ("celadon", "porcelain", "infusion", "citrus"):
@@ -431,9 +489,6 @@ def apply_rain(actors):
     rain = material("Rain")
     for i in range(12):
         card(rain, (-450 - i * 117, 0, 265), 1680, 530)
-    beads = material("Beads")
-    for side in (-1, 1):
-        card(beads, (-334, 199.375 * side, 165), 241, 266)
     steam = material("Steam")
     a = actors.spawn_actor_from_class(
         u.StaticMeshActor, u.Vector(1.3, -52.5, 65.1), u.Rotator(pitch=0, yaw=0, roll=90)

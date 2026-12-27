@@ -124,6 +124,8 @@ def movie(args,work,source,bob,report,rig,trace):
         if args.resume:
             path.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest(),encoding="ascii")
     missing=[i for i in range(count) if not args.resume or not valid(i)]
+    if args.resume:
+        args.completed_cache=(cache,suffix)
     if cinematic:
         extra=render_frames(work,args,report["parts"],rig,exposure,missing,count,save,trace)
     elif native:

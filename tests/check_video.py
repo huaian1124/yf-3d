@@ -45,14 +45,17 @@ camera((2,-2,2),(0,0,0),fov=35)
         return report
 
     opts=["--shot","explode","--rig",rig,"--web"]
-    first=run("first",*opts)
+    first=run("first",*opts,"--keep-frames")
     assert first["fps"]==60 and first["frames"]==30 and first["resumed"]==0
     pages=(wd/"first/viewer.html").read_text("utf8")
     assert "__RIG__" not in pages and "播放拆装" in pages
     frames=sorted(cache.rglob("*.jpg"))
     frames[1].write_bytes(b"bad")
-    assert run("repair",*opts, "--encoder","libx264")["resumed"]==29
-    assert run("resume",*opts)["resumed"]==30
+    assert run("repair",*opts, "--encoder","libx264","--keep-frames")["resumed"]==29
+    final=run("resume",*opts)
+    assert final["resumed"]==30
+    from cleanup import accepted
+    assert bool(list(cache.rglob("*.jpg"))) != accepted(final["audit"],30)
     native=run("native","--shot","timeline","--video-spp","2")
     assert native["fps"]==60 and native["frames"]==30 and native["resumed"]==0
     slower=run("compat",*opts,"--fps","30")

@@ -76,6 +76,7 @@ if args.project:
         assert (root / "Content" / name).stat().st_size > 1000
     weather = {p.stem for p in (root / "Content/Weather").glob("*.uasset")}
     rain = root / "rain.json"
+    weather.discard("YF_Glass")
     if rain.exists():
         assert json.loads(rain.read_bytes()) == {"weather": "rain", "layers": 12}
         extra = {"YF_" + k for k in ("Rain", "Beads", "Steam", "Loam", "WetOak")}

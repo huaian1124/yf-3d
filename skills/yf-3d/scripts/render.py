@@ -343,7 +343,8 @@ def main():
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
     parser.add_argument("--fps",type=int,choices=(30,60),help="MP4 帧率，默认 60")
     parser.add_argument("--encoder",choices=("auto","h264_nvenc","libx264"))
-    parser.add_argument("--resume",type=Path,help="可复用的独立帧缓存目录")
+    parser.add_argument("--resume",type=Path,help="中断时可复用，成片验收后清理当前序列")
+    parser.add_argument("--keep-frames",action="store_true",help="保留 --resume 帧，用于多次编码")
     parser.add_argument("--rig",type=Path,help="按零件名定义运动的 JSON")
     parser.add_argument("--video-spp",type=int,help="时间轴或 RTX 每像素采样数，默认分别 4 与 32")
     args=parser.parse_args()
@@ -406,6 +407,8 @@ def main():
     need_web=args.web or (args.mp4 and not cinematic and args.shot!="timeline")
     if args.rig and not (need_web or cinematic):
         parser.error("--rig 需要 --web 或 GLB 视频")
+    if args.keep_frames and not args.resume:
+        parser.error("--keep-frames 需要 --resume 指定缓存目录")
     if args.resume and args.resume.resolve().is_relative_to(args.output.resolve()):
         parser.error("帧缓存必须放在输出目录之外")
     start=time.perf_counter()
@@ -623,6 +626,11 @@ def main():
         dest.mkdir()
         for path in files+[work/"report.json",work/"source.pipe"]:
             path.rename(dest/path.name)
+        if args.mp4 and args.resume and not args.keep_frames:
+            from cleanup import clear_frames
+            cache,suffix=args.completed_cache
+            video=report["video"]
+            clear_frames(cache,dest/"motion.mp4",video["audit"],video["frames"],suffix)
         print(dest,report["rendering"])
 
 

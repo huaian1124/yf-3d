@@ -63,6 +63,9 @@ from ue_fx import apply, verify_sky
 
 rain = (root / "rain.json").is_file()
 apply(actors, rain)
+from ue_rain import stabilize_door
+
+stabilize_door(actors, rain)
 if rain:
     from ue_rain import apply_rain
 
@@ -112,10 +115,14 @@ cut.set_range(0, 840)
 cut.set_camera_binding_id(seq.get_binding_id(binding))
 for a in slider:
     loc = a.get_actor_location()
+    scale = a.get_actor_scale3d()
     animate(
         a,
         [
-            (frame, (loc.x, loc.y + gap * smooth((frame - 78) / 96), loc.z, 0, 0, 0, 1, 1, 1))
+            (
+                frame,
+                (loc.x, loc.y + gap * smooth((frame - 78) / 96), loc.z, 0, 0, 0, scale.x, scale.y, scale.z),
+            )
             for frame in range(0, 841, 6)
         ],
     )

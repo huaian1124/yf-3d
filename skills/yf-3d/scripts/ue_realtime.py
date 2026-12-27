@@ -37,6 +37,7 @@ def prepare(source, root, rain=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
+    (root / ".yf-test-version").write_text("v4.5.0", encoding="ascii")
     if rain:
         (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):
@@ -90,8 +91,10 @@ def encode(root):
     from video import tool, choose_encoder
     from temporal import audit
 
-    fps = json.loads((root / "movie.json").read_bytes())["fps"]
+    status = json.loads((root / "movie.json").read_bytes())
+    fps = status["fps"]
     require(fps in (60, 90, 120), "电影帧率无效")
+    require(status.get("success") is True and status.get("frames") == 14 * fps, "电影渲染未完整通过")
     target = root / "Lakeside.mp4"
     ff = tool("ffmpeg")
     enc = choose_encoder(ff, "auto")
@@ -104,6 +107,7 @@ def encode(root):
         [
             ff,
             "-nostdin",
+            "-n",
             "-v",
             "error",
             "-xerror",
@@ -123,8 +127,19 @@ def encode(root):
         check=True,
     )
     info = audit(target, ff, tool("ffprobe"), 14 * fps, fps, [1920, 1080], False)
+    # 通过完整解码再核对帧唯一性，失败时留下原始序列供排查。
+    hashes = subprocess.check_output(
+        [ff, "-v", "error", "-xerror", "-i", target, "-map", "0:v:0", "-f", "framemd5", "-"], text=True
+    )
+    info["distinct"] = len(
+        {line.rsplit(",", 1)[-1] for line in hashes.splitlines() if not line.startswith("#")}
+    )
     (root / "audit.json").write_text(json.dumps(info, indent=2), encoding="utf8")
+    require(info["distinct"] == 14 * fps, "成片存在重复帧，保留原始序列")
+    from cleanup import clear_frames
+
     print(info)
+    print("已清理原始帧字节", clear_frames(root / "Frames", target, info, 14 * fps))
 
 
 if __name__ == "__main__":
