@@ -382,7 +382,7 @@ def main():
         args.assembly=args.assembly or "strict"
     if not 0<=args.tolerance<=1 or (not args.assembly and args.tolerance!=0.05):
         parser.error("请配合 --assembly 使用 0 至 1 毫米的阈值")
-    if args.pbr and not args.rtx:
+    if args.pbr and not (args.rtx or args.project):
         parser.error("--pbr 需要 RTX。Bob 原生渲染不读取 GLB 贴图")
     if args.candidates and args.views!=1:
         parser.error("择优输出单张，不能同时指定多视角输出")
@@ -515,6 +515,10 @@ def main():
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
+        if args.project and "pbr" in project:
+            if args.pbr:
+                parser.error("请只选工程内的 pbr 或外部 --pbr，避免覆盖")
+            args.pbr=args.source
         if args.assets:
             from assets import place_assets,check_assets
             source,records,assets=place_assets(args.source,work,args.size[0]/args.size[1],bob)
@@ -587,7 +591,6 @@ def main():
             if report["parts"].keys()!=specs.keys():
                 raise SystemExit("组合工程的零件名与模型不符")
             report["project"]=instances
-            (work/"project.json").write_text(json.dumps(project,ensure_ascii=False,indent=2),encoding="utf8")
         else:
             specs=records if args.assets else plan["parts"] if plan else {}
         contacts={k:p["contacts"] for k,p in specs.items() if p.get("contacts")}
@@ -607,7 +610,11 @@ def main():
                 raise SystemExit("装配检查失败 "+json.dumps(report["assembly"]["issues"]))
         if args.pbr or (args.scene and captures):
             from pbr import apply_maps
-            maps=apply_maps(glb,args.pbr,wrap=args.profile and not args.handle) if args.pbr else {}
+            if args.project:
+                from pbr import project_maps
+                maps=project_maps(glb,args.pbr,project,instances,work)
+            else:
+                maps=apply_maps(glb,args.pbr,wrap=args.profile and not args.handle) if args.pbr else {}
             if args.scene and captures:
                 maps.update(apply_maps(glb,work/"surfaces.json"))
             report["pbr"]=maps
@@ -654,7 +661,10 @@ def main():
         if args.scene or args.assets:
             files.extend(assets)
         if args.project:
+            (work/"project.json").write_text(json.dumps(project,ensure_ascii=False,indent=2),encoding="utf8")
             files.append(work/"project.json")
+            if args.pbr:
+                files.append(work/"maps")
         if plan:
             files.append(work/"plan.json")
             if "layout" in report:

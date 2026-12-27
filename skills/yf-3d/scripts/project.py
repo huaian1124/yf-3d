@@ -27,9 +27,11 @@ def compose(path, edits, aspect, bob):
         raise SystemExit(f"工程 JSON 错误 {exc}")
     require(
         isinstance(project, dict)
-        and {"models", "objects"} <= project.keys() <= {"models", "objects", "studio"},
+        and {"models", "objects"} <= project.keys() <= {"models", "objects", "studio", "pbr"},
         "需要 models 和 objects",
     )
+    if "pbr" in project:
+        require(isinstance(project["pbr"],dict) and project["pbr"],"pbr 需要零件贴图配置")
     models, objects = project["models"], project["objects"]
     require(
         all(isinstance(v, dict) and 0 < len(v) <= 128 for v in (models, objects)), "需要 1–128 个模型和物件"

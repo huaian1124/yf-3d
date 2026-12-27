@@ -1,5 +1,6 @@
 """把本地材质贴图和按米计算的 UV 嵌入 Bob 导出的 GLB。"""
 
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -8,13 +9,37 @@ from review import center_tiles, values
 from studio import read_glb, write_glb
 
 
-def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
+def project_maps(glb, config, project, instances, work):
+    """将工程的图片依赖转存为无元数据 PNG。共享通道只存一份。"""
+    maps = project.get("pbr")
+    if maps is None:
+        maps = json.loads(config.read_text("utf-8-sig"))
+    dest = work / "maps"
+    dest.mkdir()
+    report = apply_maps(glb, config, project_maps=maps, instances=instances, snapshot=dest)
+    project["pbr"] = maps
+    return report
+
+
+def apply_maps(
+    path,
+    config,
+    wrap=False,
+    *,
+    room_kit=False,
+    terrace=None,
+    project_maps=None,
+    instances=None,
+    snapshot=None,
+):
     import numpy as np
     from PIL import Image
 
     scene, binary = read_glb(path)
     buf = bytearray(binary)
-    maps = None if room_kit else json.loads(config.read_text("utf-8-sig"))
+    maps = project_maps
+    if maps is None and not room_kit:
+        maps = json.loads(config.read_text("utf-8-sig"))
     by_name = {mesh["name"]: mesh for mesh in scene["meshes"]}
     if not room_kit and (not isinstance(maps, dict) or not maps or not maps.keys() <= by_name.keys()):
         raise SystemExit("贴图配置需匹配 GLB 零件名")
@@ -42,21 +67,27 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
 
     if room_kit:
         from room_kit import furnish
-        report=furnish(config,scene,binary,append,attr)
+
+        report = furnish(config, scene, binary, append, attr)
         if terrace:
             from shore import scatter
-            scatter(config,scene,append,attr,terrace)
-        scene["buffers"][0]["byteLength"]=len(buf)
-        write_glb(path,scene,buf)
+
+            scatter(config, scene, append, attr, terrace)
+        scene["buffers"][0]["byteLength"] = len(buf)
+        write_glb(path, scene, buf)
         return report
 
     images_by_content = {}
 
-    def texture(image):
+    def encode(image):
         stream = io.BytesIO()
         image.info.clear()
         image.save(stream, format="PNG")
-        raw = stream.getvalue()
+        return stream.getvalue()
+
+    def texture(image, raw=None):
+        if raw is None:
+            raw = encode(image)
         if raw in images_by_content:
             return {"index": images_by_content[raw]}
         images = scene.setdefault("images", [])
@@ -67,6 +98,7 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         return {"index": len(textures) - 1}
 
     report = {}
+    copied = {}
     for name, spec in maps.items():
         profile = isinstance(spec, dict) and spec.get("projection") == "profile"
         if profile:
@@ -74,6 +106,11 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
                 raise SystemExit("轮廓投影只接受一张外观图")
             spec = {"base": spec["base"]}
         controls = {"tile_mm", "rotation_deg", "u_axis", "tint"}
+        if instances is not None:
+            controls.add("space")
+        space = spec.get("space", "world") if isinstance(spec, dict) else "world"
+        if space not in ("world", "object"):
+            raise SystemExit("空间只能为 world 或 object")
         allowed = {"base", "normal", "height", "arm", "roughness", "metallic", "ao"} | controls
         if not isinstance(spec, dict) or not set(spec) <= allowed or not set(spec) - controls:
             raise SystemExit("无效 PBR 字段 " + name)
@@ -95,31 +132,51 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         if type(rotation) not in (int, float) or not -360 <= rotation <= 360:
             raise SystemExit("纹理转角范围为 -360 至 360 度")
         loaded = {}
+        encoded = {}
         for key, file in spec.items():
             if key in controls:
                 continue
             if not isinstance(file, str) or Path(file).anchor or ":" in file or ".." in Path(file).parts:
                 raise SystemExit("仅允许材质目录下的相对路径")
-            src = (root / file).resolve(strict=True)
+            src = (root / file).resolve()
             if not src.is_relative_to(root) or not src.is_file():
                 raise SystemExit("贴图路径越界")
             with Image.open(src) as im:
                 if im.format not in ("JPEG", "PNG") or not 2 <= min(im.size) <= max(im.size) <= 4096:
                     raise SystemExit("仅支持每边 2–4096 像素的 PNG/JPEG")
                 loaded[key] = im.convert("RGB" if key in ("base", "normal", "arm") else "L")
+            if snapshot is not None:
+                marker = (src, loaded[key].mode)
+                if marker not in copied:
+                    raw = encode(loaded[key])
+                    label = hashlib.sha256(raw).hexdigest() + ".png"
+                    if not (snapshot / label).exists():
+                        (snapshot / label).write_bytes(raw)
+                    copied[marker] = ("maps/" + label, raw)
+                maps[name][key], encoded[key] = copied[marker]
         (prim,) = by_name[name]["primitives"]
         attrs = prim["attributes"]
         if "TEXCOORD_0" in attrs:
             raise SystemExit("该模型已有 UV，请从无贴图源稿生成")
         xyz = np.array(list(values(scene, binary, attrs["POSITION"])))
         normals = np.array(list(values(scene, binary, attrs["NORMAL"])))
+        if space == "object":
+            obj = instances[name.split("__", 1)[0]]
+            x, y, z = obj["origin_mm"]
+            yaw = np.deg2rad(obj["yaw"])
+            c, s = np.cos(yaw), np.sin(yaw)
+            axes = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+            # 只消去平移和朝向，保留实际米制尺寸。
+            xyz = (xyz - np.array([x, z, -y]) / 1000) @ axes
+            normals = normals @ axes
+            normals = np.round(normals, 6)
         # 取主法向对应的平面做投影。复杂曲面在轴切换处可能产生接缝。
         axis = np.abs(normals).argmax(axis=1)
         u = np.eye(3)[(axis + 1) % 3]
         v = np.eye(3)[(axis + 2) % 3]
         if grain:
             # Bob 的 +Y 对应 GLB 的 -Z。端面保留原有分轴投影。
-            direction = np.array({"x":[1,0,0], "y":[0,0,-1], "z":[0,1,0]}[grain])
+            direction = np.array({"x": [1, 0, 0], "y": [0, 0, -1], "z": [0, 1, 0]}[grain])
             sides = axis != abs(direction).argmax()
             u[sides] = direction
             v[sides] = np.cross(np.eye(3)[axis[sides]], direction)
@@ -157,19 +214,16 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
                 angle = np.deg2rad(rotation)
                 c, s = np.cos(angle), np.sin(angle)
                 uv = uv @ np.array([[c, -s], [s, c]])
-                u, v = c*u + s*v, -s*u + c*v
+                u, v = c * u + s * v, -s * u + c * v
             uv /= sizes
             center_tiles(uv)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
-        if (
-            sum(q.get("material") == prim["material"] for m in scene["meshes"] for q in m["primitives"])
-            != 1
-        ):
+        if sum(q.get("material") == prim["material"] for m in scene["meshes"] for q in m["primitives"]) != 1:
             raise SystemExit("共用材质请先按零件拆分")
         mat = scene["materials"][prim["material"]]
         pbr = mat["pbrMetallicRoughness"]
         if "base" in loaded:
-            pbr["baseColorTexture"] = texture(loaded["base"])
+            pbr["baseColorTexture"] = texture(loaded["base"], encoded.get("base"))
             if not tint:
                 pbr["baseColorFactor"] = [1, 1, 1, pbr.get("baseColorFactor", [1] * 4)[3]]
         if "height" in loaded:
@@ -182,10 +236,12 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
             length = np.linalg.norm(tangent, axis=1, keepdims=True)
             if length.min() < 1e-8:
                 raise SystemExit("纹理切线退化 " + name)
-            sign = np.where((tangent*u).sum(1) < 0, -1, 1)
+            sign = np.where((tangent * u).sum(1) < 0, -1, 1)
             tangent *= sign[:, None] / length
+            if space == "object":
+                tangent = tangent @ axes.T
             attrs["TANGENT"] = attr(np.column_stack((tangent, sign)), "VEC4")
-            mat["normalTexture"] = texture(loaded["normal"])
+            mat["normalTexture"] = texture(loaded["normal"], encoded.get("normal"))
         if "arm" in loaded:
             for key, channel in zip(("ao", "roughness", "metallic"), loaded["arm"].split()):
                 loaded[key] = channel
@@ -195,7 +251,7 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
                 loaded[k].resize(size) if k in loaded else Image.new("L", size, 255)
                 for k in ("ao", "roughness", "metallic")
             ]
-            packed = texture(Image.merge("RGB", channels))
+            packed = texture(Image.merge("RGB", channels), encoded.get("arm"))
             if "ao" in loaded:
                 mat["occlusionTexture"] = packed
             if "metallic" in loaded or "roughness" in loaded:
@@ -208,6 +264,8 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
             if profile
             else {"tile_mm": tile, "maps": sorted(set(spec) - controls)}
         )
+        if instances is not None:
+            report[name]["space"] = space
         if tint:
             report[name]["tint"] = True
         if grain:
