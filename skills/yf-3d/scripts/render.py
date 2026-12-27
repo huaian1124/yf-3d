@@ -299,6 +299,17 @@ def photos(args,work,report):
             yield work/a["file"]
     for entry in report["images"]:
         yield work/entry["file"]
+    for index,key in enumerate(dict.fromkeys(args.closeup),1):
+        from review import aim
+        names={name for name in report["parts"] if name==key or name.split("__",1)[0]==key}
+        png=work/f"detail-{index:02}.png"
+        lens=aim(work/"render.glb",png.with_suffix(".glb"),names)
+        info=trace(args,png,args.size,args.spp,report["rendering"]["exposure"],angles[0])
+        stats,_=review(work/"model.glb",png,key,names)
+        if stats["issues"] or stats.get("visible",0)<0.55:
+            raise SystemExit("特写未通过，调整机位或遮挡物 "+key+" "+json.dumps(stats))
+        report["images"].append(dict(file=png.name,closeup=key,camera=lens,subject=stats,**info))
+        yield png
 
 
 def main():
@@ -307,6 +318,7 @@ def main():
     parser.add_argument("--terrace",action="store_true",help="湖岸花园、玻璃移门、栈桥与风雾")
     parser.add_argument("--room-kit",type=Path,help="使用已校验的山居材质目录，开启双房间漫游")
     parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
+    parser.add_argument("--closeup", action="append",default=[],help="为组合工程追加指定物件或零件的 RTX 特写，可重复")
     parser.add_argument("--project",action="store_true",help="组合可编辑模型，按支撑关系定位和检查")
     parser.add_argument("--assets",action="store_true",help="按 JSON 导入本地 OBJ/STL 并标定高度和落点")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
@@ -442,6 +454,8 @@ def main():
             parser.error("--height-mm 和 --depth-mm 需配合 --profile，范围 1–100000 毫米")
     if not photo and args.width_mm is not None:
         parser.error("--width-mm 仅用于图片")
+    if args.closeup and not (args.project and args.rtx):
+        parser.error("--closeup 需要 --project 和 --rtx")
     if args.project:
         if suffix!=".json" or args.room or args.scene or args.assets or args.reuse or args.design:
             parser.error("--project 使用独立组合清单，不与其他建模入口或 --reuse 混用")
@@ -594,6 +608,8 @@ def main():
         if args.project:
             if report["parts"].keys()!=specs.keys():
                 raise SystemExit("组合工程的零件名与模型不符")
+            if any(k not in instances and k not in specs for k in args.closeup):
+                parser.error("特写需要物件名或完整零件名")
             report["project"]=instances
         else:
             specs=records if args.assets else plan["parts"] if plan else {}

@@ -24,3 +24,4 @@ v4.20.0 是 4.x 的综合验收节点。旧计划保留原有入口。
 - v5.1.0 支持 [贴图随工程迁移](../skills/yf-3d/references/project.md#将贴图一起交付)，用旋转板件和胡桃木茶盘复核方向与脱机重建。
 - v5.2.0 支持 [离线布局编辑](../skills/yf-3d/references/project.md#在离线网页里调整布局)，调整整件物品并导出修改后的工程文件。
 - v5.3.0 将 [侧岸接缝排查](../skills/yf-3d/references/shore.md#排查侧向背景接缝) 加入 UE 和网页流程。
+- v5.4.0 支持 [组合场景特写](../skills/yf-3d/references/project.md#在同一场景中拍摄特写)，用整件及单键复核取景、可见性和机位记录。

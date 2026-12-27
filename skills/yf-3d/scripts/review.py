@@ -3,7 +3,7 @@
 import math
 import struct
 
-from studio import read_glb
+from studio import read_glb, write_glb
 
 
 def values(scene, data, index):
@@ -23,9 +23,7 @@ def values(scene, data, index):
         raise SystemExit("审图需要 Bob 连续缓冲区")
     offset = view.get("byteOffset", 0) + a.get("byteOffset", 0)
     length = a["count"] * fmt.size
-    if not (
-        0 <= offset <= len(data) - length and 0 <= a.get("byteOffset", 0) <= view["byteLength"] - length
-    ):
+    if not (0 <= offset <= len(data) - length and 0 <= a.get("byteOffset", 0) <= view["byteLength"] - length):
         raise SystemExit("网格数据超出缓冲区")
     return fmt.iter_unpack(memoryview(data)[offset : offset + length])
 
@@ -72,15 +70,55 @@ def raster(zbuf, points, depth, ids, size):
                 zbuf[i, j] = max(zbuf.get((i, j), 0), l * a + r * b + (1 - l - r) * c)
 
 
-def project(model, camera, size, focus=None):
-    from PIL import Image, ImageDraw
-
-    scene, data = read_glb(model)
-    eye = camera["translation"]
+def camera_axes(camera):
     x, y, z, w = camera["rotation"]
     right = (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y))
     up = (2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x))
     back = (2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
+    return right, up, back
+
+
+def aim(source, target, names):
+    """移动真实相机并调整视场角。保留地面、遮挡物及其他网格。"""
+    import numpy as np
+
+    scene, binary = read_glb(source)
+    camera = next(node for node in scene["nodes"] if node.get("camera") == 0)
+    axes = np.array(camera_axes(camera))
+    lens = scene["cameras"][0]["perspective"]
+    points = np.array(
+        [
+            p
+            for node in scene["nodes"]
+            if node.get("name") in names and "mesh" in node
+            for prim in scene["meshes"][node["mesh"]]["primitives"]
+            for p in values(scene, binary, prim["attributes"]["POSITION"])
+        ]
+    )
+    if not len(points):
+        raise SystemExit("特写对象没有顶点")
+    view = points @ axes.T
+    eye = axes @ np.array(camera["translation"])
+    eye[:2] = ((view.max(axis=0) + view.min(axis=0)) / 2)[:2]
+    distance = eye[2] - view[:, 2]
+    if distance.min() <= lens["znear"]:
+        raise SystemExit("特写对象穿过近裁剪面，请改用 --angle")
+    xy = abs(view[:, :2] - eye[:2]) / distance[:, None]
+    span = max(xy[:, 0].max() / lens["aspectRatio"], xy[:, 1].max())
+    if not span > 0:
+        raise SystemExit("特写对象没有可见宽度")
+    lens["yfov"] = 2 * math.atan(span / 0.78)
+    camera["translation"] = (axes.T @ eye).tolist()
+    write_glb(target, scene, binary)
+    return dict(position=camera["translation"], rotation=camera["rotation"], yfov=lens["yfov"])
+
+
+def project(model, camera, size, focus=None, framed=None):
+    from PIL import Image, ImageDraw
+
+    scene, data = read_glb(model)
+    eye = camera["translation"]
+    right, up, back = camera_axes(camera)
     ex, ey, ez = (sum(e * t for e, t in zip(eye, axis)) for axis in (right, up, back))
     W, H = size
     v = math.tan(camera["yfov"] / 2)
@@ -96,6 +134,7 @@ def project(model, camera, size, focus=None):
             continue
         if set(node) & {"matrix", "translation", "rotation", "scale", "children"}:
             raise SystemExit("投影审图仅支持 Bob 已烘焙变换的网格")
+        chosen = node.get("name") in framed if framed else node.get("name") == focus
         for prim in scene["meshes"][node["mesh"]]["primitives"]:
             pixels = []
             depths = []
@@ -119,10 +158,9 @@ def project(model, camera, size, focus=None):
             )
             for i, j, k in zip(indices, indices, indices):
                 if focus:
-                    raster(
-                        selected if node.get("name") == focus else others, pixels, depths, (i, j, k), size
-                    )
-                draw.polygon((pixels[i], pixels[j], pixels[k]), fill=255)
+                    raster(selected if chosen else others, pixels, depths, (i, j, k), size)
+                if not framed or chosen:
+                    draw.polygon((pixels[i], pixels[j], pixels[k]), fill=255)
     # 保持镜头朝向，计算所有顶点能装入画幅 80% 区域的最近机位。
     a, b = ((low[i] + high[i]) / 2 for i in (0, 1))
     c = max(z + max(abs(x - a) / h, abs(y - b) / v) / 0.8 for x, y, z in vertices)
@@ -182,7 +220,7 @@ def score(stats):
     )
 
 
-def review(model, png, focus=None):
+def review(model, png, focus=None, framed=None):
     from PIL import Image
 
     stage, _ = read_glb(png.with_suffix(".glb"))
@@ -192,7 +230,7 @@ def review(model, png, focus=None):
     camera = {**node, **stage["cameras"][0]["perspective"]}
     with Image.open(png) as image:
         image.thumbnail((480, 480))
-        mask, stats, position = project(model, camera, image.size, focus)
+        mask, stats, position = project(model, camera, image.size, focus, framed)
         if mask.getbbox():
             detail(image, mask, stats)
             hist = image.convert("L").histogram(mask)
