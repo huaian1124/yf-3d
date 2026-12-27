@@ -52,12 +52,20 @@ def animated_material(source, water, rain=False):
         # 近处保留完整法线，远处在湖面网格边缘之前渐隐到环境实拍水域。
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         mat.set_editor_property("dither_opacity_mask", True)
-        fade = node("Saturate")
-        # 视深会随转头改变，改用相机至水面点的实际距离。
-        distance = op("Distance", node("CameraPositionWS"), node("WorldPosition"))
-        link(op("Divide", op("Subtract", scalar(5900), distance), scalar(3250)), fade, "")
+        from ue_rain import field
+
+        # 实拍全景的两侧带有旧木平台，侧向观察时让真实网格水面延伸至岸线。
+        fade = field(
+            mat,
+            """
+float3 ray=Pos-Eye;
+float bank=1.-smoothstep(.46,.78,-ray.x/max(length(ray.xy),1.));
+return 1.-smoothstep(lerp(2650.,11000.,bank),lerp(5900.,14400.,bank),length(ray));
+""",
+            {"Pos": node("WorldPosition"), "Eye": node("CameraPositionWS")},
+        )
         output(fade, "OPACITY_MASK")
-        uv = node("TextureCoordinate")
+        uv = op("Multiply", node("TextureCoordinate"), scalar(2))
         waves = []
         for scale, sx, sy in [(1, 0.014, 0.006), (2.7, -0.008, 0.017)]:
             pan = node("Panner", speed_x=sx, speed_y=sy)
@@ -71,7 +79,6 @@ def animated_material(source, water, rain=False):
         unit = node("Normalize")
         link(mix, unit, "")
         output(unit, "NORMAL")
-        from ue_rain import field
 
         # 用 UE 距离场定位浅水、石边和木桩。离岸渐隐，抑制远处细波闪动。
         surf = field(
@@ -255,6 +262,9 @@ def apply(actors, rain=False):
         c = actor.static_mesh_component
         water = label.startswith("lake_")
         if water:
+            # 延长水平覆盖，同时以两倍 UV 密度保留近处波长。高度及碰撞不变。
+            scale = actor.get_actor_scale3d()
+            actor.set_actor_scale3d(u.Vector(2*scale.x, 2*scale.y, scale.z))
             # 水面自身不能成为最近的障碍物。
             c.set_editor_property("affect_distance_field_lighting", False)
             c.set_cast_shadow(False)

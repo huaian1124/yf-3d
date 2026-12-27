@@ -31,8 +31,8 @@ py -3 -X utf8 scripts/ue_stage.py gallery/shore D:/Projects/Lakeside --editor "D
 ~~~
 
 3. 先校验 GLB 与报告的一致性，再生成一件 1 × 0.5 × 0.25 米的 Bob 标尺。导入阶段测量 UE 中的尺寸，按升序与 25、50、100 厘米比较，容差 0.1 厘米。之后以 Interchange 场景模式导入关卡、保存、关闭编辑器、再启动并比对实例数。尺寸排序无法检查轴向，另看实拍结果。
-4. 传入 HDR 时另启一次编辑器，为湖岸配置可移动光源、环境图和八个摄像机。单独对针叶网格关闭 Nanite，保留遮罩覆盖率，复核细叶。使用编辑器高分辨率截图，在 Renders 中输出 room、inside、threshold、dock、edge、reverse、tea、mooring 八张 PNG。检查门内移到栈桥的亮度、地面和岸线，反向检查反射、窗框和屋檐遮挡。曝光和相机参数为此示例设计。首次运行需等待着色器编译。
-5. 依次检查 import.json、verify.json 和拍摄时的 capture.json，以及 Content/Scale.umap、Content/Shore.umap 和八张实际图像。在 Unreal Editor 中打开 YFShore.uproject，选择 Shore 关卡。导入异常时检查 Saved/Logs，保留失败工程，用新目录重试。脚本不覆盖既有项目。
+4. 传入 HDR 时另启一次编辑器，为湖岸配置可移动光源、环境图和十个摄像机。单独对针叶网格关闭 Nanite，保留遮罩覆盖率，复核细叶。使用编辑器高分辨率截图，在 Renders 中输出 room、inside、threshold、dock、edge、opposite、column、reverse、tea、mooring 十张 PNG。检查门内移到栈桥的亮度、地面和岸线，反向检查反射、窗框和屋檐遮挡。曝光和相机参数为此示例设计。首次运行需等待着色器编译。
+5. 依次检查 import.json、verify.json 和拍摄时的 capture.json，以及 Content/Scale.umap、Content/Shore.umap 和十张实际图像。在 Unreal Editor 中打开 YFShore.uproject，选择 Shore 关卡。导入异常时检查 Saved/Logs，保留失败工程，用新目录重试。脚本不覆盖既有项目。
 
 项目旁的 YFDerivedDataCache 用于本次进程的派生数据。系统组件和启动器仍可能在用户配置目录写入日志。发布时只分享有权分发的素材、脚本与输出，避免上传本机的自动生成配置、缓存或凭据。静帧验收不代表 UE 实时性能、物理碰撞、交互或 MRQ 视频验收。
 

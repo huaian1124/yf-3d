@@ -123,6 +123,12 @@ if args.page:
         pg.locator("#home").click()
         pg.wait_for_timeout(1100)
         assert pg.locator("#sash").text_content() == "开露台门"
+        # 同一条水岸从左到右横移，校验导出镜头与着色器可以实际运行。
+        sides = pg.evaluate("""()=>{
+            const snaps=[0,.5,1].map(t=>window.yfFrame("bank",t,640,360));
+            return [new Set(snaps).size,document.querySelector("canvas").getContext("webgl2").getError()];
+        }""")
+        assert sides == [3,0],sides
         assert not errors, errors
         b.close()
         print("栈桥末端、风雾与复位检查通过")

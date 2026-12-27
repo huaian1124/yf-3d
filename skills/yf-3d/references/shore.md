@@ -50,3 +50,9 @@ py -3 -X utf8 scripts/room_kit.py D:/Tools/yf-3d/lodge --terrace --detail
 相同几何和材质共用绘制批次。当一组索引网格合计达到 15 万个三角形时，按水平面 8 米网格分区，允许相机剔除不可见区域。可见实例保留原网格细节。风动时为枝梢预留包围球范围。此优化只改变 Three.js 漫游页，不改变 GLB、UE 或 RTX 几何。
 
 从仓库执行 `py -3 -X utf8 tests/check_cells.py 路径/viewer.html`，对照九个机位的三角形、绘制调用和画面变化。统计含阴影、反射和后处理等渲染阶段。再用 `tests/check_shore.py --page 路径/viewer.html` 测整条路线，加 --whole 可测未分区的对照组。手动对照在页面地址后加 #whole 并重新加载。低面数或自定义场景未必受益，结合实际帧耗时选取。
+
+## 排查侧向背景接缝
+
+先查看全景原片，找出已经拍入的近景物体。属都湖全景左右有木平台，正对湖心看不出来，沿岸转头时会露出来。v5.3 的网页与 UE 派生关卡扩大了水平水面并同步提高 UV 重复次数。依据视线在水平面上的世界方向调整远景渐隐，面向湖心为 26.5–59 米，向两岸逐步延伸到 110–144 米。换 HDR 或舞台范围时重测岸线、地面遮挡、掠射角和近景波长。此参数针对当前场景。
+
+WebGL 横移复测用 `py -3 -X utf8 scripts/render.py room.json bank-out --room --room-kit D:/Tools/yf-3d/lodge --terrace --web --mp4 --shot bank --seconds 6 --fps 120`。横移只用于露台，默认时长 8 秒。常规导览仍使用 14 秒路线。UE 重建派生关卡时加 --views，比较 WalkViews 中 edge、column、opposite 和 dock。原始 GLB 和静态 Shore 不含这些运行时材质改动。

@@ -59,11 +59,17 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
     if(node.name.startsWith("lake_")){
       const m=node.material;
       water=m.normalMap;
+      node.scale.x*=2;
+      node.scale.z*=2;
+      water.repeat.set(2,2);
       m.fog=false;
       m.transparent=true;
       m.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
-          diffuseColor.a=1.-smoothstep(13.,40.,length(vViewPosition));
+          // 还原世界空间射线，使远水交界固定在岸边方向。
+          vec3 ray=-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+          float bank=1.-smoothstep(.46,.78,-ray.x/max(length(ray.xz),.01));
+          diffuseColor.a=1.-smoothstep(mix(26.5,110.,bank),mix(59.,144.,bank),length(ray));
           #include <opaque_fragment>
         `);
       };

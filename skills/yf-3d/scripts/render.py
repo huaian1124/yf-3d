@@ -345,7 +345,7 @@ def main():
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
     parser.add_argument("--quality",choices=("preview","standard","cinematic"),help="视频预览、标准或 RTX 离线光追")
     parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
-    parser.add_argument("--shot",choices=SHOTS,help="产品默认 orbit，--room 自动使用室内漫游")
+    parser.add_argument("--shot",choices=(*SHOTS,"bank"),help="产品默认 orbit，--room 默认漫游，--terrace 可选 bank 侧岸横移")
     parser.add_argument("--video-size",type=int,nargs=2,help="视频宽高，preview 默认 1280 720，其他默认 1920 1080")
     parser.add_argument("--seconds",type=float,help="时长 0.2 至 60 秒，默认 4 秒")
     parser.add_argument("--fps",type=int,choices=(30,60,90,120),help="MP4 帧率，默认 60")
@@ -369,10 +369,12 @@ def main():
             args.hdr=kit_hdr
             if args.env_rotation is None:
                 args.env_rotation=195
+    if args.shot=="bank" and not (args.room and args.terrace):
+        parser.error("bank 镜头需要 --room --terrace")
     if args.room:
         if (args.source.suffix.lower()!=".json" or args.scene or args.rig or args.reuse or args.edit
                 or args.reference or args.proof or args.candidates or args.focus_part or args.gif
-                or args.views!=1 or args.angle is not None or args.shot or args.quality=="cinematic"):
+                or args.views!=1 or args.angle is not None or args.shot not in (None,"bank") or args.quality=="cinematic"):
             parser.error("--room 需要独立的房间 JSON，使用室内机位和默认漫游视频，不支持产品机位或拆装参数")
         args.web=True
         args.no_floor=args.rtx
@@ -405,9 +407,9 @@ def main():
         parser.error("采样数仅用于 timeline 1–1024 或 cinematic 8–1024")
     args.video_spp=args.video_spp or (32 if cinematic else 4)
     args.video_size=args.video_size or ([1280,720] if args.quality=="preview" else [1920,1080])
-    args.seconds=(14 if args.terrace else 8 if args.room else 4) if args.seconds is None else args.seconds
+    args.seconds=(14 if args.terrace and args.shot!="bank" else 8 if args.room else 4) if args.seconds is None else args.seconds
     args.fps=args.fps or 60
-    args.shot="walk" if args.room else args.shot or "orbit"
+    args.shot=args.shot or ("walk" if args.room else "orbit")
     args.encoder=args.encoder or "auto"
     if not 0.2<=args.seconds<=60 or any(v%2 or not 128<=v<=3840 for v in args.video_size):
         parser.error("时长应为 0.2–60 秒，宽高均需为 128–3840 范围内的偶数")

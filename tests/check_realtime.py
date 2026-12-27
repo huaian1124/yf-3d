@@ -91,7 +91,7 @@ if args.project:
     rain = root / "rain.json"
     weather.discard("YF_Glass")
     route = json.loads((root / "route.json").read_bytes())
-    if not rain.exists() and "batches" in route:
+    if not rain.exists() and route.get("batches"):
         expected = {"SM_Batch_" + k for k in route["batches"]}
         assert expected <= weather and sum(route["batches"].values()) > len(expected)
         weather -= expected
@@ -126,7 +126,8 @@ if args.project:
     if (root / "views.json").is_file():
         from PIL import Image, ImageStat
         views = json.loads((root / "views.json").read_bytes())
-        assert views["success"] and len(set(views["images"])) == 8
+        base={"room.png","inside.png","threshold.png","dock.png","edge.png","reverse.png","tea.png","mooring.png"}
+        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"})
         for file in views["images"]:
             with Image.open(root / "WalkViews" / file) as im:
                 assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10

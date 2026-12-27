@@ -109,3 +109,5 @@ Windows 11、RTX 4060 Laptop 8 GB、Bob 1.0.1、FFmpeg 9.1。相机 1080p60 共 
 ## 局部闪动
 
 对原片选定区域和帧区间进行双向跟踪，参照 [局部复核](../skills/yf-3d/references/flicker.md)。命令与整片验收相互独立。
+
+带露台的房间支持 [bank 侧岸横移](../skills/yf-3d/references/shore.md#排查侧向背景接缝)，用于检查朝向相关的远景问题。

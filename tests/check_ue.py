@@ -125,6 +125,7 @@ if args.project:
             "dock.png",
             "tea.png",
             "mooring.png",
+            *(["opposite.png","column.png"] if "opposite.png" in status["images"] else []),
             *(["inside.png", "threshold.png", "edge.png", "reverse.png"] if "full_precision_uv" in original else []),
         }
         assert status["pine_triangles"] > 100000

@@ -333,10 +333,19 @@ export async function walk(renderer,scene,model,room){
   }
   requestAnimationFrame(tick);
   window.yfFrame=(shot,t,width,height)=>{
-    if(shot!=="walk")throw Error("需要漫游镜头");
+    if(shot!=="walk"&&!(shore&&shot==="bank"))throw Error("需要漫游镜头");
     exporting=true;
     if(canvas.width!==width||canvas.height!==height)resize(width,height);
-    if(shore){elapsed=t*14;route(t)}else if(lodge){
+    if(shore&&shot==="bank"){
+      // 由木柱旁横移至另一侧，视线转过远水与两侧岸线。
+      const u=T.MathUtils.smoothstep(t,0,1);
+      elapsed=t*8;
+      x=-w/2-1.25;
+      y=(2*u-1)*Math.min(2.30,d/2-radius-.2);
+      yaw=-Math.PI/2+1.21*(2*u-1);
+      pitch=-.18-.045*Math.sin(Math.PI*t);
+      sash.position.z=shore.opening;
+    }else if(shore){elapsed=t*14;route(t)}else if(lodge){
       door.position.x=.28+1.04*T.MathUtils.smoothstep(t,0,.22);
       renderer.shadowMap.needsUpdate=t<=.24;
       pose(Math.max(0,(t-.32)/.68));
