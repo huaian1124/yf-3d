@@ -40,12 +40,15 @@ def solids(path):
     return result
 
 
-def inspect(solids, parents, tolerance):
+def inspect(solids, parents, tolerance, contacts=None):
+    contacts = contacts or {}
     issues = []
     checked = 0
     boxes = {name: m.bounding_box() for name, m in solids.items()}
     for a, b in combinations(solids, 2):
-        attached = parents.get(a) == b or parents.get(b) == a
+        attached = (
+            parents.get(a) == b or parents.get(b) == a or b in contacts.get(a, ()) or a in contacts.get(b, ())
+        )
         x, y = boxes[a], boxes[b]
         apart = any(x[i] > y[i + 3] or y[i] > x[i + 3] for i in range(3))
         if not attached and apart:

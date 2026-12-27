@@ -32,3 +32,18 @@
 ## 读取审图记录
 
 report.json 的 repairs 和 edits 分别记录倒角修正和用户修改。proof 逐轮记录小样文件、主体投影框、留白、占比和投影区亮度。images 中的 subject 是成片复检。edge、offscreen、near_plane、small 触发重新取景，dark、bright 触发调整曝光。相机修正只作用于 RTX 图片，原 GLB 和脚本保持原镜头。允许创意裁切时可改用已导出的 source.pipe 并省略 --proof。
+
+## 路径扫掠
+
+将以下内容存为 handle.json，运行 `py -3 -X utf8 scripts/render.py handle.json out --assembly strict --web`。按实物直径、接头中心和弯曲半径修改，换路径可用 `--edit` 修改 path、bend。
+
+~~~json
+{"parts":{
+  "base":{"shape":"box","size":[160,50,10],"material":"wood"},
+  "handle":{"shape":"sweep","size":[12],"material":"steel","path":[[-60,0,10],[-60,0,65],[60,0,65],[60,0,10]],"bend":25,"contacts":["base"]}
+}}
+~~~
+
+- path 为世界坐标的开放中心线，2–64 个 XYZ 毫米点。起止点是端面中心。可加 XY offset 和 repeat，不依附 parent，也不能作为其他零件的安装面。
+- size 用 [直径] 表示圆管实心外形，用 [宽,高] 扫掠矩形。起始朝向由 Bob 决定，沿线平行传输。两点为直段。折线必须指定统一的 bend，半径大于截面外接半径，邻接弯头间留出直段。程序以不超过 5 度的步长逼近相切圆弧。
+- contacts 使用实际展开后的零件名，启用 --assembly strict 或 report。检测对象之间最近距离和相交体积，不区分同一对象上的不同接点。还要检查端面方向、接触面积及路径自交。report.json 的 sweeps 给出离散中心线长度和截面。静置重心只适用于独立站立的零件，悬挂线缆用装配检查。

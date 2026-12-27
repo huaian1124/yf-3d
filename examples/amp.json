@@ -1,0 +1,21 @@
+{
+  "studio": "industrial",
+  "parts": {
+    "cabinet": {"shape":"box","size":[300,142,205],"material":"#205254","bevel":14},
+    "bezel": {"shape":"box","size":[274,4,137],"material":"#be9352","bevel":1.7,"parent":"cabinet","face":"front","offset":[0,-20]},
+    "cloth": {"shape":"box","size":[268,3,131],"material":"#291c14","bevel":1,"parent":"bezel","face":"front","offset":[0,0]},
+    "grille": {"shape":"box","size":[2.2,2,125],"material":"#caae83","bevel":0.8,"repeat":{"grid":[65,1],"pitch":[4,0]},"parent":"cloth","face":"front","offset":[0,0]},
+    "panel": {"shape":"box","size":[274,4,35],"material":"#c69754","bevel":1.65,"parent":"cabinet","face":"front","offset":[0,70]},
+    "jack": {"shape":"cylinder","size":[18,4],"material":"matte","repeat":{"grid":[2,1],"pitch":[210,0]},"parent":"panel","face":"front","offset":[0,0]},
+    "plug": {"shape":"cylinder","size":[14,16],"material":"titanium","bevel":1.4,"parent":"jack","face":"front","offset":[0,0]},
+    "sleeve": {"shape":"cylinder","size":[11,10],"material":"rubber","bevel":1,"parent":"plug","face":"front","offset":[0,0]},
+    "dial": {"shape":"cylinder","size":[24,13],"material":"matte","bevel":1.8,"repeat":{"grid":[5,1],"pitch":[32,0]},"parent":"panel","face":"front","offset":[0,0]},
+    "cap": {"shape":"cylinder","size":[19,2],"material":"#f9edce","bevel":0.7,"parent":"dial","face":"front","offset":[0,0]},
+    "tick": {"shape":"box","size":[1.5,0.4,6],"material":"#321a12","parent":"cap","face":"front","offset":[0,5]},
+    "led": {"shape":"cylinder","size":[6,3],"material":"opal","parent":"panel","face":"front","offset":[124,0]},
+    "screw": {"shape":"cylinder","size":[5,1],"material":"steel","parent":"panel","face":"front","offset":[-124,0]},
+    "foot": {"shape":"box","size":[32,40,5],"material":"gold","parent":"cabinet","bevel":2,"repeat":{"grid":[2,1],"pitch":[166,0]}},
+    "grip": {"shape":"sweep","size":[27,9],"material":"leather","path":[[-83,0,210],[-83,0,255],[83,0,255],[83,0,210]],"bend":27,"contacts":["foot_001", "foot_002"]},
+    "cable": {"shape":"sweep","size":[7],"material":"#db4624","path":[[-105,-105,172.5],[-105,-150,172.5],[-105,-150,103],[-58,-150,62],[32,-150,62],[105,-150,96],[105,-150,172.5],[105,-105,172.5]],"bend":34,"contacts":["sleeve_001", "sleeve_002"]}
+  }
+}

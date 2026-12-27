@@ -194,7 +194,19 @@ def plan_input(path, edits):
             sep
             and name in parts
             and isinstance(parts[name], dict)
-            and field in ("size", "offset", "bevel", "material", "holes", "teeth", "angle", "repeat"),
+            and field
+            in (
+                "size",
+                "offset",
+                "bevel",
+                "material",
+                "holes",
+                "teeth",
+                "angle",
+                "repeat",
+                "path",
+                "bend",
+            ),
             "无效修改 " + expr,
         )
         if field != "material":
@@ -346,6 +358,74 @@ def vessel(part, d):
     return f"revolve([{coords}],segs=128) | smooth(angle=42)"
 
 
+def sweep(part):
+    """把毫米中心线的折点换成相切圆弧，截面由 Bob 平行传输。"""
+    require(
+        set(part) <= {"shape", "path", "size", "bend", "offset", "material", "contacts"},
+        "扫掠件使用独立世界坐标",
+    )
+    pts, size = part.get("path"), part.get("size")
+    require(
+        isinstance(pts, list)
+        and 2 <= len(pts) <= 64
+        and all(isinstance(p, list) and len(p) == 3 and all(map(number, p)) for p in pts),
+        "扫掠路径需要 2–64 个 XYZ 点",
+    )
+    require(
+        isinstance(size, list) and len(size) in (1, 2) and all(number(x) and x >= 0.05 for x in size),
+        "截面需要直径或宽高",
+    )
+    shift = part.get("offset", [0, 0])
+    require(
+        isinstance(shift, list) and len(shift) == 2 and all(map(number, shift)),
+        "扫掠偏移无效",
+    )
+    radius = math.hypot(*size) / 2
+    bend = part.get("bend", 0)
+    require(
+        number(bend) and (bend > radius if len(pts) > 2 else bend == 0),
+        "折点的弯曲半径须大于截面外接半径，直线不设弯曲",
+    )
+    require(len(set(map(tuple, pts))) == len(pts), "开放路径不允许重复点")
+    lengths = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    require(min(lengths) >= 0.05, "路径线段过短")
+    line = [pts[0]]
+    previous = 0
+    for i, p in enumerate(pts[1:-1], 1):
+        u = [(b - a) / lengths[i - 1] for a, b in zip(pts[i - 1], p)]
+        v = [(b - a) / lengths[i] for a, b in zip(p, pts[i + 1])]
+        cos = sum(a * b for a, b in zip(u, v))
+        require(-0.999999 < cos < 0.999999, "折点回折或共线，请调整路径")
+        angle = math.acos(cos)
+        trim = bend * math.tan(angle / 2)
+        require(
+            previous + trim < lengths[i - 1] - 0.01 and trim < lengths[i] - 0.01,
+            "相邻弯头没有足够的直段",
+        )
+        previous = trim
+        normal = [(b - a * cos) / math.sin(angle) for a, b in zip(u, v)]
+        steps = math.ceil(angle / math.radians(5))
+        for j in range(steps + 1):
+            t = angle * j / steps
+            line.append(
+                [
+                    x + a * (bend * math.sin(t) - trim) + n * bend * (1 - math.cos(t))
+                    for x, a, n in zip(p, u, normal)
+                ]
+            )
+    line.append(pts[-1])
+    path = [tuple(round((x + d) / 1000, 10) for x, d in zip(p, [*shift, 0])) for p in line]
+    if len(size) == 1:
+        expr = f"tube({path},r={radius / 1000:.10f},segs=32) | smooth()"
+    else:
+        a, b = (x / 2000 for x in size)
+        expr = f"sweep({[(-a, -b), (a, -b), (a, b), (-a, b)]},{path})"
+    # 仅用于取景，真实边界由导出网格复核。
+    center = [(max(row) + min(row)) / 2 for row in zip(*path)]
+    extent = [max(row) - min(row) + radius / 500 for row in zip(*path)]
+    return expr, (center, extent), sum(math.dist(a, b) for a, b in zip(line, line[1:]))
+
+
 def compile_plan(plan, aspect):
     parts = plan["parts"]
     bounds = {}
@@ -361,6 +441,18 @@ def compile_plan(plan, aspect):
     while pending:
         start = len(pending)
         for name, p in list(pending.items()):
+            if isinstance(p, dict) and p.get("shape") == "sweep":
+                contacts = p.get("contacts", [])
+                require(
+                    isinstance(contacts, list)
+                    and all(isinstance(k, str) and k in parts and k != name for k in contacts)
+                    and len(contacts) == len(set(contacts)),
+                    name + " 需要不同的目标接触件名称",
+                )
+                expr, bounds[name], _ = sweep(p)
+                lines.append(f"{name} = {expr} | mat({paint(p.get('material'))})")
+                del pending[name]
+                continue
             require(
                 isinstance(p, dict)
                 and set(p)
@@ -382,7 +474,12 @@ def compile_plan(plan, aspect):
                 name + " 含未知属性",
             )
             parent = p.get("parent")
-            require(parent is None or (isinstance(parent, str) and parent in parts), name + " 缺少父件")
+            require(
+                parent is None or (isinstance(parent, str) and parent in parts),
+                name + " 缺少父件",
+            )
+            if parent and isinstance(parts[parent], dict):
+                require(parts[parent].get("shape") != "sweep", "请把接头单独定位到扫掠端点")
             if parent in pending:
                 continue
             shape = p.get("shape")
@@ -543,6 +640,26 @@ def check_parts(bounds, report, plan=None):
     require(set(bounds) == set(report["parts"]), "导出零件与计划不符")
     for name, (center, size) in bounds.items():
         p = report["parts"][name]
+        if plan and plan["parts"][name]["shape"] == "sweep":
+            spec = plan["parts"][name]
+            _, _, length = sweep(spec)
+            section = spec["size"]
+            area = math.prod(section) if len(section) == 2 else math.pi * (section[0] / 2) ** 2
+            require(
+                p.get("components", 1) == 1
+                and p.get("genus", 0) == 0
+                and math.isclose(p["volume"] * 1e9, area * length, rel_tol=0.012),
+                name + " 扫掠截面体积异常",
+            )
+            allowance = math.hypot(*section) / 2000 + 1e-6
+            for side, sign in (("bbox_min", -1), ("bbox_max", 1)):
+                for x, c, d in zip(p[side], center, size):
+                    require(
+                        -1e-6 <= d / 2 - sign * (x - c) <= allowance,
+                        name + " 扫掠边界异常",
+                    )
+            report.setdefault("sweeps", {})[name] = dict(length_mm=round(length, 4), section_mm=section)
+            continue
         if plan and "holes" in plan["parts"][name]:
             require(
                 p.get("genus", 0)

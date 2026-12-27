@@ -152,7 +152,7 @@ def build(args,work,source,plan):
             raise SystemExit("外部资源、源脚本或模型校验不符，请去掉 --reuse 重新构建")
         if report.get("pbr") and (args.pbr or original!=source):
             raise SystemExit("换贴图或改色时请从原计划重建")
-        for key in ("assembly","candidates","winner"):
+        for key in ("assembly","candidates","winner","sweeps"):
             report.pop(key,None)
         if original==source:
             shutil.copyfile(old/"model.glb",glb)
@@ -555,11 +555,16 @@ def main():
         if layout is not None and layout is not plan:
             report["layout"]={"definitions":len(layout["parts"]),"instances":len(plan["parts"])}
             (work/"layout.json").write_text(json.dumps(layout,ensure_ascii=False,indent=2),encoding="utf8")
+        if plan and not args.assembly and any(p.get("contacts") for p in plan["parts"].values()):
+            raise SystemExit("检查指定接头请加 --assembly strict 或 --assembly report")
         if args.assembly:
             from assembly import solids, inspect
             parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
             bodies=solids(glb)
-            report["assembly"]=inspect(bodies,parents,args.tolerance)
+            contacts={k:p["contacts"] for k,p in plan["parts"].items() if p.get("contacts")} if plan else {}
+            report["assembly"]=inspect(bodies,parents,args.tolerance,contacts)
+            if contacts:
+                report["assembly"]["contacts"]=contacts
             if args.scene:
                 support_check(bodies,parents,report["assembly"])
                 report["captures"]=captures
