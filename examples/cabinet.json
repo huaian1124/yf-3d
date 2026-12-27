@@ -1,0 +1,40 @@
+{
+  "left": {
+    "pivot_local_mm": [
+      -223,
+      -14,
+      0
+    ],
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "swing_deg": -96
+  },
+  "right": {
+    "pivot_local_mm": [
+      223,
+      -14,
+      0
+    ],
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "swing_deg": 96
+  },
+  "flutes_l": {
+    "follow": "left"
+  },
+  "flutes_r": {
+    "follow": "right"
+  },
+  "knob_l": {
+    "follow": "left"
+  },
+  "knob_r": {
+    "follow": "right"
+  }
+}

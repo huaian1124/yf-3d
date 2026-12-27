@@ -1,0 +1,30 @@
+{
+  "lid": {
+    "pivot_local_mm": [
+      0,
+      94,
+      -9.5
+    ],
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "swing_deg": -102
+  },
+  "lining": {
+    "follow": "lid"
+  },
+  "medal": {
+    "follow": "lid"
+  },
+  "inlay": {
+    "follow": "lid"
+  },
+  "star": {
+    "follow": "lid"
+  },
+  "lock": {
+    "follow": "lid"
+  }
+}

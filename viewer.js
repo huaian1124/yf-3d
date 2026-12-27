@@ -35,6 +35,8 @@ async function show(){
   pmrem.dispose();
   room.dispose();
   const bounds=new T.Box3().setFromObject(model);
+  const motion=JSON.parse($("rig").dataset.bounds);
+  if(motion) for(const point of motion) bounds.expandByPoint(bob(point));
   const {center,radius:r}=bounds.getBoundingSphere(new T.Sphere());
   const camera=new T.PerspectiveCamera(34,1,r/100,r*100);
   const controls=new OrbitControls(camera,canvas);
@@ -75,7 +77,7 @@ async function show(){
     const color=mat.color.clone();
     const end=spec.color?new T.Color(spec.color):color;
     $("part").add(new Option(node.name||"零件 "+(parts.length+1),parts.length));
-    parts.push({node,box,move,pivot,spin,turns:spec.turns||0,mat,color,end,
+    parts.push({node,box,move,pivot,spin,turns:spec.turns||0,swing:T.MathUtils.degToRad(spec.swing_deg||0),mat,color,end,
                 pos:node.position.clone(),rot:node.quaternion.clone(),alpha:mat.opacity,transparent:mat.transparent});
   });
   $("count").textContent=parts.length+" 组";
@@ -125,7 +127,7 @@ async function show(){
   function pose(amount,phase=0,tint=null){
     applied=amount;
     for(const p of parts){
-      const q=new T.Quaternion().setFromAxisAngle(p.spin,angle*p.turns*phase);
+      const q=new T.Quaternion().setFromAxisAngle(p.spin,angle*p.turns*phase+p.swing*(1-Math.cos(angle*phase))/2);
       p.node.quaternion.copy(q).multiply(p.rot);
       p.node.position.copy(p.pos).sub(p.pivot).applyQuaternion(q).add(p.pivot).addScaledVector(p.move,amount);
       if(tint!==null&&p.end!==p.color) p.mat.color.copy(p.color).lerp(p.end,tint);
@@ -171,7 +173,7 @@ async function show(){
   }
   controls.addEventListener("change",draw);
   window.addEventListener("resize",resize);
-  $("drive").hidden=!parts.some(p=>p.turns);
+  $("drive").hidden=!parts.some(p=>p.turns||p.swing);
   $("drive").onclick=()=>play("drive");
   $("turn").onclick=()=>play("turn");
   $("play").onclick=()=>play("play");

@@ -46,6 +46,7 @@ def pose(shot, t, parts, rig):
         x, y, z = axis
         cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
         a = math.tau * cfg.get("turns", 0) * spin
+        a += math.radians(cfg.get("swing_deg", 0)) * (1 - math.cos(math.tau * spin)) / 2
         rot = np.eye(3) + math.sin(a) * cross + (1 - math.cos(a)) * (cross @ cross)
         m = np.eye(4)
         m[:3, :3] = rot
@@ -54,11 +55,34 @@ def pose(shot, t, parts, rig):
     return matrices, center, float(np.linalg.norm(hi - lo)), amount
 
 
+def motion_bounds(parts, rig):
+    """闭合与展开共用机位，避免开盖时越出画幅。"""
+    from itertools import product
+    try:
+        import numpy as np
+    except ImportError:
+        raise SystemExit("关节运动取景需要 numpy")
+    corners = {k: np.array(list(product(*zip(p["bbox_min"], p["bbox_max"])))) for k, p in parts.items()}
+    lo = np.min([p["bbox_min"] for p in parts.values()], axis=0)
+    hi = np.max([p["bbox_max"] for p in parts.values()], axis=0)
+    for i in range(1, 33):
+        matrices = pose("mechanism", i/32, parts, rig)[0]
+        for name, mat in matrices.items():
+            if name in rig:
+                points = corners[name] @ mat[:3, :3].T + mat[:3, 3]
+                lo = np.minimum(lo, points.min(axis=0))
+                hi = np.maximum(hi, points.max(axis=0))
+    return [lo.tolist(), hi.tolist()]
+
+
 def frame_scene(template, parts, rig, args, t):
     import numpy as np
 
     scene = copy.deepcopy(template)
     matrices, center, span, amount = pose(args.shot, t, parts, rig)
+    if args.shot == "mechanism" and getattr(args, "motion_bounds", None):
+        lo, hi = np.array(args.motion_bounds)
+        center, span = (lo + hi) / 2, np.linalg.norm(hi - lo)
     axes = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]])
     for node in scene["nodes"]:
         name = node.get("name")
@@ -147,6 +171,8 @@ def check_path(bodies, args, parts, rig):
 
     count = round(args.fps * args.seconds)
     samples = sorted({round(i * (count - 1) / 16) for i in range(17)})
+    if args.shot == "mechanism" and any("swing_deg" in item for item in rig.values()):
+        samples = list(range(count))
     issues = []
     for frame in samples:
         t = frame / (count if args.shot in ("mechanism", "showcase") else count - 1)

@@ -32,7 +32,7 @@ py -3 -m pip install numpy Pillow pywin32
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe clip --mp4 --quality cinematic --seconds 2 --shot push --resume rtx-cache
 ~~~
 
-cinematic 根据模型外包盒自动取景，可用 --angle 设起始角。支持下表除 timeline 外的八种镜头。展示与拆装不加临时地面。源模型接近画幅边缘或位移较大时先检查试片。--assembly report 或 strict 对刚体联动、拆装、展示自动加做最多 17 个运动帧交叠检查，分离时不报告装配间隙。仅检测采样点，不能保证连续无碰撞。
+cinematic 根据模型外包盒自动取景，可用 --angle 设起始角。支持下表除 timeline 外的八种镜头。展示与拆装不加临时地面。源模型接近画幅边缘或位移较大时先检查试片。--assembly report 或 strict 对常规刚体联动、拆装、展示自动加做最多 17 个运动帧交叠检查，分离时不报告装配间隙。仅检测采样点，不能保证连续无碰撞。
 
 缓存键包含模型、HDR 内容、摄影棚、镜头、运动、分辨率、曝光、帧率和采样配置。改变驱动、机器、引擎版本或外部条件时换用新缓存。损坏或缺帧可补渲。4.5 版在成功交付且验收通过后自动清除本次帧和对应校验值，多次编码可加 --keep-frames。报告中的 traced 为本次真实光追帧数，resumed 为校验复用帧数，optix_gpu_ms 为本次新帧降噪计时之和，不含旧缓存。若显卡报错先停，确认资源恢复后再以相同参数续渲。
 
@@ -64,7 +64,7 @@ py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --
 | push、pull、dive | 推近、拉远、从俯视降至低机位 |
 | explode、assemble | 分离零件或装回原位置 |
 | showcase | 拆开、改变配色与环境光、重组并回到初始机位 |
-| mechanism | 读取 rig 中的 turns 实现刚性联动，至少一个零件有非零圈数 |
+| mechanism | 用 turns 连续转动，或用 swing_deg 往返开合 |
 | timeline | 直接按 Bob 脚本求值，支持几何、灯光、焦点和光圈随时间变化 |
 
 前八种镜头基于 Bob 导出的零帧 GLB，在真实三维空间移动相机和网格。需要时间变化的原生 Bob 材质、网格或物理景深时使用 timeline。其默认每像素采样 4 次，用 `--video-spp` 调整。保持 frame、frames 和 t 作为内置时间变量，避免同名局部变量。引用外部网格或 HDR 的原生时间轴不支持续渲。
@@ -81,6 +81,8 @@ py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --
 ~~~
 
 - move 为完全展开时的相对位移，省略时从中心向外分散。需固定的零件显式填 [0,0,0]。
+- [开合示例](../examples/case.json) 配合 [钢笔盒源稿](../examples/case.pipe) 使用。支点可改为 pivot_local_mm，按初始包围盒中心加毫米偏移，方向沿世界轴。跟随件仅写 `{"follow":"lid"}`。主件必须指定支点。swing_deg 是有符号开合角，绝对值大于 0 且不超过 180，不与 turns 混用。
+- 开合机位用 numpy 估算整个周期的范围。WebGL 与 cinematic 中的 mechanism 镜头在含 swing_deg 并启用 --assembly 时逐帧检查交叠。以 4 秒 120 FPS 为例，共 480 次，复杂装配可能耗时较长。相邻两帧之间没有连续碰撞保证。
 - pivot 是世界坐标下的旋转中心，默认取零件包围盒中心。axis 默认为 [0,0,1]，turns 是一段动画内的有符号圈数。示例齿数为 30 和 18，齿轮分别转 3 圈和 −5 圈。自行编排时需核对啮合、碰撞和首尾状态。
 - color 为 showcase 的中间色，采用 #RRGGBB。查看器还可实时调整零件颜色，修改只保留在当前页面。
 

@@ -40,13 +40,14 @@ def bob(source, folder, *flags):
     return report
 
 
-def web(path, glb, label,rig,room=None,hdr=None):
+def web(path, glb, label,rig,room=None,hdr=None, bounds=None):
     template = (ASSETS / ("room.html" if room else "viewer.html")).read_text("utf8")
     js = (ASSETS / "viewer.min.js").read_text("utf8")
     license_text = (ASSETS / "THREE-LICENSE.txt").read_text("utf8")
     data = base64.b64encode(glb.read_bytes()).decode("ascii")
     page = template.replace("__MODEL__", data).replace("__JS__", js).replace("__LICENSE__", license_text)
     page=page.replace("__RIG__",json.dumps(room or rig).replace("<",r"\u003c"))
+    page=page.replace("__MOTION_BOUNDS__",json.dumps(bounds))
     if room:
         sky=""
         if hdr:
@@ -590,9 +591,14 @@ def main():
             report.pop("captures",None)
             report.pop("room",None)
         rig=load_rig(args.rig,report["parts"])
-        if args.shot=="mechanism" and not any(item.get("turns") for item in rig.values()):
-            parser.error("联动视频需要 --rig 指定 turns")
-        if args.assembly and cinematic and args.shot in ("mechanism","assemble","explode","showcase"):
+        args.motion_bounds=None
+        report.pop("motion_bounds",None)
+        if any(item.get("swing_deg") for item in rig.values()):
+            from cinematic import motion_bounds
+            args.motion_bounds=report["motion_bounds"]=motion_bounds(report["parts"],rig)
+        if args.shot=="mechanism" and not any(item.get("turns") or item.get("swing_deg") for item in rig.values()):
+            parser.error("联动视频需要 --rig 指定 turns 或 swing_deg")
+        if args.assembly and (args.shot=="mechanism" or cinematic and args.shot in ("assemble","explode","showcase")):
             from cinematic import check_path
             report["assembly"]["motion"]=check_path(bodies,args,report["parts"],rig)
         files=[glb,*photos(args,work,report)]
@@ -618,12 +624,12 @@ def main():
             if "layout" in report:
                 files.append(work/"layout.json")
         if need_web:
-            web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr)
+            web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr,args.motion_bounds)
         if room:
             (work/"room.json").write_bytes(args.source.read_bytes())
             files.append(work/"room.json")
         if args.rig:
-            (work/"rig.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf8")
+            (work/"rig.json").write_bytes(args.rig.read_bytes())
             files.append(work/"rig.json")
         if args.mp4:
             report["video"]=movie(args,work,source,bob,report,rig,trace)

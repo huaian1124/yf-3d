@@ -21,10 +21,14 @@ def load_rig(path,names):
     if not isinstance(data,dict) or not set(data)<=set(names):
         raise SystemExit("运动参数的零件名应与模型匹配")
     for name,opts in data.items():
-        if not isinstance(opts,dict) or not set(opts)<={"move","axis","pivot","turns","color"}:
+        if not isinstance(opts,dict) or not set(opts)<={"move","axis","pivot","pivot_local_mm","turns","swing_deg","color","follow"}:
             raise SystemExit(f"{name} 含未知运动参数")
         for key,val in opts.items():
-            if key=="color":
+            if key=="follow":
+                ok=isinstance(val,str) and val!=name and val in data and len(opts)==1
+            elif key=="swing_deg":
+                ok=type(val) in (int,float) and 0<abs(val)<=180 and "turns" not in opts
+            elif key=="color":
                 ok=isinstance(val,str) and re.fullmatch("#[a-fA-F0-9]{6}",val)
             elif key=="turns":
                 ok=type(val) in (int,float) and abs(val)<=1000
@@ -34,6 +38,23 @@ def load_rig(path,names):
                     and (key!="axis" or math.hypot(*val)>1e-9))
             if not ok:
                 raise SystemExit(f"{name} 的 {key} 不合法")
+        if "pivot_local_mm" in opts:
+            if "pivot" in opts or not isinstance(names,dict):
+                raise SystemExit(f"{name} 局部支点需提供零件边界且不能与 pivot 并用")
+            p=names[name]
+            opts["pivot"]=[(a+b)/2+d/1000 for a,b,d in
+                           zip(p["bbox_min"],p["bbox_max"],opts.pop("pivot_local_mm"))]
+    # 一个刚体组只共享运动，不继承其他零件的颜色。
+    for name,opts in data.items():
+        if "follow" in opts:
+            leader=data[opts["follow"]]
+            if "follow" in leader or "pivot" not in leader or not (leader.get("swing_deg") or leader.get("turns")):
+                raise SystemExit(f"{name} 需要直接跟随带明确支点的旋转件")
+    for name,opts in data.items():
+        if "follow" in opts:
+            leader=data[opts["follow"]]
+            leader.setdefault("move",[0,0,0])
+            data[name]={k:v for k,v in leader.items() if k!="color"}
     return data
 
 
