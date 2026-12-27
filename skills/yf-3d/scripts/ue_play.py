@@ -10,36 +10,46 @@ import subprocess
 import time
 
 from planner import require
-from ue_realtime import LEGACY, OPTIONS, environment
+from ue_realtime import LEGACY, OPTIONS, RAIN41, environment
 
 
-def summarize(path):
+def summarize(path, hz=60):
+    count = 14 * hz
     with path.open(encoding="utf-8-sig") as stream:
         rows = csv.DictReader(stream)
-        values = [float(row["FrameTime"]) for _, row in zip(range(840), rows)]
-    require(len(values) == 840 and all(v > 0 and math.isfinite(v) for v in values), "不足 840 个有效帧间隔")
+        values = [float(row["FrameTime"]) for _, row in zip(range(count), rows)]
+    require(
+        len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
+        f"不足 {count} 个有效帧间隔",
+    )
     return dict(
-        frames=840,
-        fps=round(840000 / sum(values), 2),
-        p95_ms=round(sorted(values)[797], 3),
-        over_budget=sum(v > 1000 / 60 for v in values),
+        frames=count,
+        fps=round(count * 1000 / sum(values), 2),
+        p95_ms=round(sorted(values)[math.ceil(count * 0.95) - 1], 3),
+        over_budget=sum(v > 1000 / hz for v in values),
     )
 
 
-def play(root, editor, mode, stock, legacy=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     scene = "Walk" if mode == "walk" else "Route"
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
     project = root / "YFShore.uproject"
     require(project.is_file(), "缺少湖岸工程")
-    commands = ["r.ScreenPercentage 100", "r.DynamicRes.OperationMode 0", "t.MaxFPS 0"]
+    benchmark = mode == "benchmark"
+    rate = hz or (60 if benchmark else 120)
+    commands = [
+        "r.ScreenPercentage 100",
+        "r.DynamicRes.OperationMode 0",
+        f"t.MaxFPS {0 if benchmark else rate}",
+    ]
     # UE 会记住上次的画质档位。每轮显式指定，避免对照组沿用优化档。
     if stock:
         commands.append(
             "sg.ShadowQuality 3,sg.GlobalIlluminationQuality 3,sg.AntiAliasingQuality 3,sg.PostProcessQuality 3,r.AntiAliasingMethod 4"
         )
     else:
-        commands.append(LEGACY if legacy else OPTIONS)
+        commands.append(LEGACY if legacy else RAIN41 if previous else OPTIONS)
     cmd = [
         editor,
         project,
@@ -51,7 +61,6 @@ def play(root, editor, mode, stock, legacy=False):
         "-ResY=1080",
         "-NoVsync",
     ]
-    benchmark = mode == "benchmark"
     if benchmark:
         cmd.extend(
             [
@@ -60,11 +69,11 @@ def play(root, editor, mode, stock, legacy=False):
                 "-RenderOffscreen",
                 "-ForceRes",
                 "-usefixedtimestep",
-                "-fps=60",
+                f"-fps={rate}",
                 "-ExitAfterCsvProfiling",
             ]
         )
-        commands.extend(["csv.UseLegacyFrameTime 1", "csvprofile frames=900"])
+        commands.extend(["csv.UseLegacyFrameTime 1", f"csvprofile frames={15 * rate}"])
     # Windows 原生命令行要求引号包住指令值，避免空格截断指令。
     require(os.name == "nt", "此启动入口面向 Windows")
     commandline = subprocess.list2cmdline(cmd) + ' -ExecCmds="' + ",".join(commands) + '"'
@@ -74,7 +83,11 @@ def play(root, editor, mode, stock, legacy=False):
         require(child.wait(timeout=900) == 0, "UE 进程异常退出")
         files = [p for p in (root / "Saved/Profiling/CSV").glob("*.csv") if p.stat().st_mtime >= start]
         require(len(files) == 1, "需要本次唯一的 CSV")
-        print(json.dumps(dict(stock=stock, legacy=legacy, **summarize(files[0]))))
+        print(
+            json.dumps(
+                dict(stock=stock, legacy=legacy, previous=previous, hz=rate, **summarize(files[0], rate))
+            )
+        )
 
 
 if __name__ == "__main__":
@@ -85,5 +98,17 @@ if __name__ == "__main__":
     preset = parser.add_mutually_exclusive_group()
     preset.add_argument("--legacy", action="store_true", help="使用 v4.0 实时参数")
     preset.add_argument("--stock", action="store_true", help="使用 Epic 档和 TSR 作为基线")
+    preset.add_argument("--previous", action="store_true", help="使用 v4.1 参数")
+    parser.add_argument(
+        "--hz", type=int, choices=(60, 90, 120), help="漫游或导览帧率上限，基准模式为仿真频率且不限帧"
+    )
     args = parser.parse_args()
-    play(args.project.resolve(), args.editor.resolve(), args.mode, args.stock, args.legacy)
+    play(
+        args.project.resolve(),
+        args.editor.resolve(),
+        args.mode,
+        args.stock,
+        args.legacy,
+        args.previous,
+        args.hz,
+    )

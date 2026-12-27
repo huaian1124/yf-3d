@@ -236,7 +236,7 @@ def scatter(root, scene, append, attr, room):
                         mesh=m,
                         translation=[u, z, -v],
                         rotation=[0, math.sin(yaw), 0, math.cos(yaw)],
-                        scale=[scale] * 3,
+                        scale=[scale, scale * (0.75 + 0.25 * math.sin(u * 5)) if rock else scale, scale],
                     )
                 )
                 triangles += n
@@ -244,8 +244,8 @@ def scatter(root, scene, append, attr, room):
 
         for s in (-1, 1):
             if pine:
-                place(x - 4.24, s * (d / 2 - 0.54), -0.24, 4.25)
-                place(x - 6.38, s * (d / 2 - 0.24), -0.27, 3.38)
+                place(x - 4.24 + s * 0.16, s * (d / 2 - 0.54), -0.24, 4.25 + s * 0.54)
+                place(x - 6.38 - s * 0.19, s * (d / 2 - 0.24), -0.27, 3.38 - s * 0.48)
                 continue
             for i in range(
                 {

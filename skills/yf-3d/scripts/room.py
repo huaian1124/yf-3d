@@ -255,7 +255,7 @@ def build_room(path, enhanced=False, terrace=False):
                     tip = (gx + u, gy + v, level)
                     part("twig", f"tube([{tip},{pos}],r=.003,segs=5)", (0, 0, 0), "594635")
                     part(
-                        "leaf",
+                        "groveleaf",
                         f"sphere(1,segs=8,rings=4) | scale(.145,.062,.017) | rot(0,{grove.randint(-45, 45)},{grove.randint(0, 180)}) | smooth()",
                         pos,
                         grove.choice(["7a8b39", "324623", "4f642d", "849549", "9b9e49"]),
@@ -286,21 +286,26 @@ def build_room(path, enhanced=False, terrace=False):
         # 鼓起的超椭圆靠枕，边缘收紧并沿中缝包边。
         def pillow(sign):
             loops = []
-            for i in range(15):
-                a = math.pi * (i + 0.12) / 14.24
+            for i in range(23):
+                a = math.pi * (i + 0.12) / 22.24
                 ring = []
-                for k in range(40):
-                    t = 2 * math.pi * k / 40
+                for k in range(80):
+                    t = 2 * math.pi * k / 80
 
                     def power(v):
                         return math.copysign(abs(v) ** 0.42, v)
 
                     f = math.sin(a) ** 0.54
-                    ripple = 1 + 0.018 * math.sin(t * 8 + sign) * math.sin(a) ** 4
+                    ripple = (
+                        1
+                        + (0.025 * math.sin(t * 8 + sign) + 0.014 * math.sin(19 * t + a * 2))
+                        * math.sin(a) ** 4
+                    )
+                    crease = 0.014 * math.sin(18 * t + sign * a * 2) * math.sin(a) ** 3
                     ring.append(
                         (
                             round(0.258 * f * power(math.cos(t)) * ripple, 5),
-                            round(0.121 * math.cos(a) * (1 - 0.17 * math.sin(a) ** 5), 5),
+                            round((0.121 + crease) * math.cos(a) * (1 - 0.17 * math.sin(a) ** 5), 5),
                             round(0.26 * f * power(math.sin(t)), 5),
                         )
                     )
@@ -315,7 +320,7 @@ def build_room(path, enhanced=False, terrace=False):
             )
             part(
                 "cord",
-                f"tube({loops[7] + [loops[7][0]]},r=.004,segs=6)" + turn,
+                f"tube({loops[11] + [loops[11][0]]},r=.004,segs=6)" + turn,
                 pos,
                 "294234" if sign < 0 else "af834a",
             )
@@ -364,6 +369,36 @@ def build_room(path, enhanced=False, terrace=False):
             0.085,
             (-12, sign * 14, sign * 12),
         )
+    if enhanced:
+        # 毛毯沿座面、圆角和前沿连续垂下，横截面的褶深随重力变化。
+        rings = []
+        path = [(2.43 - i * 0.047, 0.49, 0) for i in range(11)]
+        for i in range(1, 11):
+            a = i * math.pi / 20
+            path.append((1.96 - 0.075 * math.sin(a), 0.415 + 0.075 * math.cos(a), a))
+        path += [(1.885 - i * 0.001, 0.415 - i * 0.03, math.pi / 2) for i in range(1, 11)]
+        for i, (v, z, a) in enumerate(path):
+            ring = []
+            for j in range(55):
+                t = j / 54
+                fold = 1 + math.sin(29 * t + 0.19 * i + 1.3 * math.sin(8 * t - 0.12 * i))
+                depth = fold * (0.009 + 0.008 * math.sin(a)) + 0.005 * math.sin(51 * t + i * 0.08) ** 2
+                hem = max(0, (i - 20) / 10) ** 2 * (0.02 * math.sin(11 * t) + 0.061 * t)
+                ring.append(
+                    (
+                        round(0.26 + 0.51 * t + 0.037 * math.sin(i * 0.21), 5),
+                        round(v - 2.43 - depth * math.sin(a), 5),
+                        round(z + depth * math.cos(a) + hem, 5),
+                    )
+                )
+            rings.append(
+                ring
+                + [
+                    (u, round(v - 0.006 * math.sin(a), 5), round(h + 0.006 * math.cos(a), 5))
+                    for u, v, h in reversed(ring)
+                ]
+            )
+        part("throw", f"loft({rings}) | smooth(angle=65)", (x, y, 0), "466362")
     # 后墙三联装饰画。
     for i in (-1, 0, 1):
         u = i * 0.795
@@ -419,17 +454,28 @@ def build_room(path, enhanced=False, terrace=False):
         for u, v, r, c in [
             (0.255, -0.025, 0.047, "df8b22"),
             (0.354, -0.037, 0.05, "c75925"),
-            (0.319, 0.048, 0.044, "e1ad31"),
+            (0.319, 0.055, 0.044, "e1ad31"),
         ]:
-            part("table", f"sphere({r},segs=24,rings=12) | smooth()", (x + u, y + v, 0.474 + r), c)
+            part(
+                "citrus",
+                f"revolve(spline([(0,.04),(.32,.012),(.79,.26),(1,.87),(.87,1.38),(.46,1.71),(.18,1.72),(0,1.62)],5),segs=48) | scale({r},{r * 0.97},{r}) | smooth()",
+                (x + u, y + v, 0.474),
+                c,
+            )
+            part(
+                "stem",
+                "cone(.004,.002,.011,segs=12) | rot(0,14,0)",
+                (x + u, y + v, 0.474 + r * 1.72),
+                "52532a",
+            )
         cyl("table", (x + 0.013, y - 0.215, 0.465), 0.081, 0.01, gold)
         part(
-            "table",
-            "revolve([(0,0),(.043,0),(.056,.089),(.052,.089),(.039,.006),(0,.006)],segs=48) | smooth()",
+            "porcelain",
+            "revolve(spline([(0,.002),(.028,.002),(.036,0),(.04,.003),(.041,.009),(.048,.025),(.053,.063),(.056,.088),(.054,.089),(.051,.082),(.045,.032),(.035,.012),(0,.008)],5),segs=80) | smooth()",
             (x + 0.013, y - 0.215, 0.47),
             "ece0c4",
         )
-        cyl("table", (x + 0.013, y - 0.215, 0.545), 0.049, 0.003, "432312")
+        part("infusion", "cyl(.051,.003,segs=80)", (x + 0.013, y - 0.215, 0.545), "432312")
         for i in range(3):
             box(
                 "table",
@@ -442,18 +488,18 @@ def build_room(path, enhanced=False, terrace=False):
         tx, ty = x + 0.035, y + 0.155
         cyl("table", (tx, ty, 0.468), 0.146, 0.016, wood)
         part(
-            "table",
-            "revolve([(0,0),(.065,0),(.092,.024),(.099,.072),(.089,.11),(.058,.136),(.052,.136),(.052,.129),(.082,.102),(.09,.07),(.085,.028),(.058,.009),(0,.009)],segs=64) | smooth()",
+            "celadon",
+            "revolve(spline([(0,.002),(.048,.002),(.061,0),(.066,.008),(.091,.028),(.102,.067),(.091,.101),(.061,.126),(.058,.136),(.052,.136),(.052,.125),(.083,.097),(.093,.067),(.082,.033),(.056,.011),(0,.009)],5),segs=96) | smooth()",
             (tx, ty, 0.476),
             "stoneware",
         )
         part(
-            "table",
-            "revolve([(0,0),(.069,0),(.065,.008),(.026,.018),(0,.018)],segs=48) | smooth()",
+            "celadon",
+            "revolve(spline([(0,0),(.054,0),(.064,.003),(.063,.007),(.048,.011),(.024,.017),(0,.018)],5),segs=80) | smooth()",
             (tx, ty, 0.612),
             "stoneware",
         )
-        cyl("table", (tx, ty, 0.638), 0.015, 0.016, gold)
+        cyl("table", (tx, ty, 0.637), 0.015, 0.016, gold)
         part(
             "table",
             "tube([(.083*cos(pi*i/28),0,.102+.124*sin(pi*i/28)) for i in range(29)],r=.006,segs=10) | smooth()",
@@ -461,13 +507,13 @@ def build_room(path, enhanced=False, terrace=False):
             "bronze",
         )
         part(
-            "table",
-            "tube([(.073,-.032,.054),(.112,-.049,.072),(.134,-.064,.113),(.16,-.071,.127)],r=[.031,.022,.012,.015],segs=18) | smooth()",
+            "celadon",
+            "tube(spline([(.073,-.032,.054),(.112,-.049,.072),(.134,-.064,.113),(.16,-.071,.127)],6),r=[.012+.021*(1-i/18)**2+.003*(i/18)**9 for i in range(19)],segs=36) | cut(tube([(.136,-.063,.113),(.17,-.075,.132)],r=.009,segs=32)) | smooth()",
             (tx, ty, 0.476),
             "stoneware",
         )
         part(
-            "table",
+            "porcelain",
             "tube([(.045+.042*sin(pi*i/20),0,.03*cos(pi*i/20)) for i in range(21)],r=.006,segs=10) | smooth()",
             (x + 0.013, y - 0.215, 0.514),
             "ece0c4",
@@ -544,13 +590,52 @@ def build_room(path, enhanced=False, terrace=False):
         u, v = math.cos(a), math.sin(a)
         r = 0.44 - 0.017 * i
         z = 1.13 + i * 0.081
+        branch = "r=[.017,.009,.003],segs=10" if enhanced else "r=.011,segs=8"
         part(
             "tree",
-            f"tube([(0,0,.44),(.018,0,{z - 0.41}),({u * r},{v * r},{z})],r=.011,segs=8)",
+            f"tube([(0,0,.44),(.018,0,{z - 0.41}),({u * r},{v * r},{z})],{branch})",
             (x, y, 0),
             wood,
         )
         for j in (-1, 0, 1):
+            if enhanced:
+                # 叶柄贴着枝条，沿叶脉弯曲，叶尖下垂。
+                length = 0.163 + 0.022 * math.sin(7 * i + 2 * j)
+                angle = math.degrees(a) + j * 56 + 9 * math.cos(i)
+                frac = 1 - 0.24 * abs(j)
+                leaf = []
+                for k in range(13):
+                    f = k / 12
+                    width = 0.003 + 0.052 * math.sin(math.pi * f) ** 0.85
+                    rise = 0.052 * math.sin(3.5 * f) + 0.04 * f * math.cos(i + j)
+                    leaf.append(
+                        [
+                            (
+                                round(length * f, 5),
+                                round(b * width, 5),
+                                round(rise + width * (0.26 * abs(b) + 0.21 * b * f) + h, 5),
+                            )
+                            for b, h in [
+                                (-1, 0),
+                                (-0.5, 0),
+                                (0, 0),
+                                (0.5, 0),
+                                (1, 0),
+                                (1, 0.002),
+                                (0.5, 0.002),
+                                (0, 0.002),
+                                (-0.5, 0.002),
+                                (-1, 0.002),
+                            ]
+                        ]
+                    )
+                part(
+                    "leaf",
+                    f"loft({leaf}) | smooth() | rot(0,0,{angle})",
+                    (x + 0.018 * (1 - frac) + u * r * frac, y + v * r * frac, z - 0.41 * (1 - frac)),
+                    rng.choice(["355437", "697843", "4d6838"]),
+                )
+                continue
             part(
                 "tree",
                 f"sphere(1,segs=12,rings=8) | scale(.17,.079,.021) | rot(0,-32,{round(math.degrees(a)) + j * 48}) | smooth()",
@@ -576,8 +661,9 @@ def verify_room(room, report):
     """按实际网格复核导航障碍，不让生成物越出预留范围。"""
     require(not report.get("warnings"), "房间存在 Bob 建模警告，请检查 source.pipe")
     parts = report["parts"]
+    extras = {"tree": ("leaf_",), "table": ("citrus_", "celadon_", "porcelain_", "infusion_", "stem_")}
     for key, (l, f, r, t) in room["bounds"].items():
-        group = [p for n, p in parts.items() if n.startswith(key + "_")]
+        group = [p for n, p in parts.items() if n.startswith((key + "_", *extras.get(key, ())))]
         require(group, key + " 未生成")
         for p in group:
             x, y, z = p["bbox_min"]
@@ -590,6 +676,19 @@ def verify_room(room, report):
                 and b <= t + 0.001
                 and c <= room["size"][2],
                 key + " 超出预留碰撞范围",
+            )
+    for n, blanket in parts.items():
+        if n.startswith("throw_"):
+            l, f, r, t = room["bounds"]["sofa"]
+            u, v, z = blanket["bbox_min"]
+            # 垂毯离开前沿几厘米，仍须落在地毯上方且与茶几留出空隙。
+            require(
+                l <= u
+                and v >= max(f - 0.07, room["bounds"]["table"][3])
+                and z > 0.014
+                and blanket["bbox_max"][0] <= r
+                and blanket["bbox_max"][1] <= t,
+                "毛毯越界",
             )
     room["meshes"] = len(parts)
     room["triangles"] = sum(p["tris"] for p in parts.values())

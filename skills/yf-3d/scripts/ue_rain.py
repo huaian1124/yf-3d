@@ -40,7 +40,44 @@ def material(name, source=None):
             raise RuntimeError("天气材质输出错误 " + key)
 
     inputs = {"Pos": node("WorldPosition"), "Clock": node("Time")}
-    if name == "Loam":
+    if name in ("Celadon", "Porcelain", "Infusion", "Citrus"):
+        # 世界坐标以厘米计。釉层用拉坯细纹，果皮用分散的凹点和色差。
+        base, rough = {
+            "Celadon": ("float3(.026,.113,.095)", 0.21),
+            "Porcelain": ("float3(.72,.599,.42)", 0.26),
+            "Infusion": ("float3(.085,.026,.006)", 0.085),
+            "Citrus": ("float3(.82,.185+.07*sin(Pos.x*.49),.009)", 0.48),
+        }[name]
+        pos = {"Pos": inputs["Pos"]}
+        if name == "Infusion":
+            color = base
+        elif name == "Citrus":
+            color = base + "*(.83+.08*sin(Pos.x*2.+Pos.z)*cos(Pos.y*3.)+.16*speckle)"
+        else:
+            color = (
+                base
+                + "*(.92+.055*sin(Pos.z*21.+.43*sin(Pos.y*2.))+.09*speckle)*(1.-.64*step(.974,speckle))"
+            )
+        noise = """
+float3 p=floor(Pos*11.);
+float speckle=frac(sin(dot(p,float3(9.23,17.71,39.91)))*10983.);
+"""
+        out(
+            field(mat, noise + "return " + color + ";", pos, u.CustomMaterialOutputType.CMOT_FLOAT3),
+            "BASE_COLOR",
+        )
+        out(field(mat, noise + f"return {rough}+.065*speckle;", pos), "ROUGHNESS")
+        if name == "Citrus":
+            out(
+                field(
+                    mat,
+                    noise + "return normalize(float3(.19*(speckle-.5),.14*(frac(speckle*9.)-.5),1.));",
+                    pos,
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "NORMAL",
+            )
+    elif name == "Loam":
         out(
             field(
                 mat,
@@ -113,7 +150,7 @@ return normalize(float3(Nrm.xy*(.75-.52*Wet)+delta/(r+.0001)*ripple*.18*Wet,1.))
         if name == "Rain":
             # 各层按风向错位，相机经过时淡出，避免雨片切屏。
             code = """
-float shear=.083+.022*sin(Clock*.96+Pos.x*.003);
+float shear=.067+.022*sin(Clock*.96+Pos.x*.003);
 float column=(Pos.y+shear*Pos.z)*.138+Pos.x*.239;
 float velocity=frac(sin(floor(column)*9.43)*1773.);
 float2 q=float2(column,Pos.z*.019+Clock*(10.+velocity*5.)+Pos.x*.039);
@@ -122,7 +159,7 @@ float h=frac(sin(dot(cell,float2(93.25,18.32)))*1331.);
 float2 f=frac(q);
 float streak=saturate(1.-abs(f.x-.15-.7*h)/(.016+.014*velocity))*(1.-smoothstep(.0,.08+.13*velocity,abs(f.y-.5)));
 float dist=abs(Pos.x-Eye.x);
-return streak*step(.55,h)*.21*smoothstep(45.,135.,dist)*(1.-smoothstep(630.,1250.,dist))*smoothstep(0.,25.,Pos.z);
+return streak*step(.55,h)*.135*smoothstep(45.,135.,dist)*(1.-smoothstep(630.,1250.,dist))*smoothstep(0.,25.,Pos.z);
 """
         elif name == "Steam":
             code = """
@@ -155,13 +192,14 @@ def apply_rain(actors):
     oak = None
     loam = material("Loam")
     wood = None
+    pottery = {}
     beds = []
     sprouts = []
     groups = {k: [] for k in ("foil", "bolt", "cage", "fringe")}
     count = 0
     for a in actors.get_all_level_actors():
         if isinstance(a, u.DirectionalLight):
-            a.light_component.set_intensity(0.6)
+            a.light_component.set_intensity(0.43)
             a.light_component.set_editor_property("light_source_angle", 7.0)
             a.light_component.set_light_color(u.LinearColor(0.79, 0.88, 1.0, 1))
         if isinstance(a, u.ExponentialHeightFog):
@@ -170,6 +208,11 @@ def apply_rain(actors):
             continue
         c = a.static_mesh_component
         label = a.get_actor_label()
+        kind = label.split("_")[0]
+        if kind in ("celadon", "porcelain", "infusion", "citrus"):
+            if kind not in pottery:
+                pottery[kind] = material(kind.title())
+            c.set_material(0, pottery[kind])
         if label.startswith("deck_"):
             if oak is None:
                 oak = material("WetOak", c.get_material(0))
@@ -223,7 +266,7 @@ def apply_rain(actors):
         for i in range(12):
             sample = sprouts[i].static_mesh_component
             pos = u.Vector(
-                center.x + (-1 if i % 2 else 1) * (0.53 + 0.09 * (i % 4)) * extent.x,
+                center.x + (-1 if i % 2 else 1) * (0.38 + 0.13 * ((i * 7) % 4)) * extent.x,
                 center.y + extent.y * (i - 5.5) / 6,
                 center.z + extent.z - 2,
             )
@@ -235,8 +278,10 @@ def apply_rain(actors):
             c.set_static_mesh(sample.static_mesh)
             c.set_material(0, sample.get_material(0))
             c.set_cast_shadow(False)
-            grass.set_actor_scale3d(u.Vector(1.1, 1.1, 0.8 + 0.15 * (i % 4)))
+            grass.set_actor_scale3d(u.Vector(1.24, 1.16, 1.0 + 0.23 * (i % 5)))
             grass.set_actor_label("RainGrass")
+    if pottery and len(pottery) != 4:
+        raise RuntimeError("茶具或果盘不完整")
     if count != 52:
         raise RuntimeError("露台板数量不符")
     plane = u.load_asset("/Engine/BasicShapes/Plane")
@@ -281,4 +326,4 @@ def apply_rain(actors):
         c.set_light_color(u.LinearColor(1, 0.58, 0.25, 1))
         c.set_intensity(intensity)
         c.set_attenuation_radius(radius)
-    u.log("YF rain: 52 deck boards, 12 rain layers, 2 glass sheets")
+    u.log(f"YF rain: 52 deck boards, 12 rain layers, 2 glass sheets, {len(pottery)} still life materials")

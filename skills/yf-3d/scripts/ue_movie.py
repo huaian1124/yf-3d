@@ -1,6 +1,7 @@
-"""用 Unreal Movie Render Queue 输出 60 FPS 的独立 PNG 序列。"""
+"""用 Unreal Movie Render Queue 输出指定帧率 的独立 PNG 序列。"""
 
 import json
+import os
 from pathlib import Path
 import unreal as u
 
@@ -8,6 +9,9 @@ root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 folder = root / "Frames"
 if folder.exists() or not u.EditorAssetLibrary.does_asset_exist("/Game/LakesideTour"):
     raise RuntimeError("请先生成 LakesideTour，并使用空的输出目录")
+fps = int(os.environ.get("YF_MOVIE_FPS", "60"))
+if fps not in (60, 90, 120):
+    raise ValueError("电影帧率无效")
 folder.mkdir()
 queue = u.MoviePipelineQueue()
 job = queue.allocate_new_job(u.MoviePipelineExecutorJob)
@@ -21,7 +25,7 @@ out.file_name_format = "lake_{frame_number}"
 out.zero_pad_frame_numbers = 4
 out.flush_disk_writes_per_shot = True
 out.use_custom_frame_rate = True
-out.output_frame_rate = u.FrameRate(60, 1)
+out.output_frame_rate = u.FrameRate(fps, 1)
 config.find_or_add_setting_by_class(u.MoviePipelineDeferredPassBase)
 config.find_or_add_setting_by_class(u.MoviePipelineImageSequenceOutput_PNG)
 aa = config.find_or_add_setting_by_class(u.MoviePipelineAntiAliasingSetting)
@@ -36,9 +40,9 @@ executor = u.MoviePipelinePIEExecutor(sub)
 def finish(executor, success):
     count = len(list(folder.glob("lake_*.png")))
     result = dict(
-        success=bool(success and count == 840),
+        success=bool(success and count == 14 * fps),
         frames=count,
-        fps=60,
+        fps=fps,
         engine=u.SystemLibrary.get_engine_version(),
     )
     (root / "movie.json").write_text(json.dumps(result, indent=2), encoding="utf8")

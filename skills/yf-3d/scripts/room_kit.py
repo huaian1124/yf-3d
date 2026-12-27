@@ -144,7 +144,7 @@ def furnish(root, scene, binary, append, attr):
             key, meters, tint = "oak_wood_planks", 2.5, [0.85, 0.86, 0.88]
         elif name in ("wall", "ceiling", "lintel", "annex"):
             key, meters, tint = "white_plaster_02", 1.85, [1, 0.93, 0.79]
-        elif name == "rug":
+        elif name in ("rug", "throw"):
             key, meters, tint = "wool_boucle", 0.33, color[:3]
         elif mat.get("extras", {}).get("bob_shader") == "wood" and name != "tree":
             key, meters, tint = "american_walnut_veneer", 1.35, [min(1, c * 1.65) for c in color[:3]]

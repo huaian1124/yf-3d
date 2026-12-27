@@ -5,20 +5,24 @@
 ~~~powershell
 $ed = "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
 $old = "D:/Projects/Lakeside"
-$new = "D:/Projects/Rain41"
-py -3 -X utf8 scripts/ue_realtime.py $old $new --editor $ed --rain --movie
-py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk
+$new = "D:/Projects/Shore42"
+py -3 -X utf8 scripts/ue_realtime.py $old $new --editor $ed --rain --movie-fps 120
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 120
+# 关闭漫游窗口后，分别运行两档，比较同一条 14 秒路线。
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120 --previous
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
 ~~~
 
-去掉 --rain 可保留原场景天气。阵雨模式需要标准湖岸原始组件名、材质及尺度。脚本为两处种植槽加上湿土、木边框和 24 丛植物，按离屋檐的距离和板缝计算 52 块露台木板的干湿。检查固定玻璃上的水珠、杯口蒸汽和雨丝在推镜时是否跳变。远处湖面通过时序抖动渐隐到实拍背景，关闭抗锯齿时可能出现颗粒。雨丝采用 12 层半透明平面，侧看会变稀，水珠与木面波纹由材质模拟，未做逐滴碰撞或流体仿真。迁移到其他建筑需要重新布置这些平面和遮雨区域。
+使用 4.2 的湖岸 GLB 和报告或按 [湖岸步骤](shore.md) 重建，才能获得圆润的茶具、橘子、叶片和垂毯。对旧版输入使用新脚本不会改变原模型。去掉 --rain 可保留原场景天气。阵雨模式需要标准湖岸原始组件名、材质及尺度。脚本为两处种植槽加上湿土、木边框和 24 丛植物，按离屋檐的距离和板缝计算 52 块露台木板的干湿。检查固定玻璃上的水珠、杯口蒸汽和雨丝在推镜时是否跳变。远处湖面通过时序抖动渐隐到实拍背景，关闭抗锯齿时可能出现颗粒。雨丝采用 12 层半透明平面，侧看会变稀，水珠与木面波纹由材质模拟，未做逐滴碰撞或流体仿真。迁移到其他建筑需要重新布置这些平面和遮雨区域。
 
 ## 操作
 
+- walk 和 tour 默认限帧 120，可用 --hz 90 或 --hz 60 降低上限。实际帧率取决于显卡、负载和显示器。建议在正常窗口体验，离屏运行并限帧可能出现额外等待。
 - walk 在 Walk 关卡启动默认 Pawn，用鼠标环视、WASD 移动，速度 165 cm/s。门预先打开。以 35 cm 碰撞球和隐藏阻挡体限制视点，沿室内、露台、栈桥移动。无真实角色骨骼或行走动画。关闭窗口退出。
 - tour 进入 Route 关卡，Sequencer 控制相机、六件移门组件和雾密度。相机沿 14 秒的预设路线前进。只在此关卡自动开门。水波和四类岸边草本及灌木由材质动画驱动。UE 不提供网页版时钟、百叶和开关界面。
-- benchmark 在同一条 Route 上运行 UE CSV Profiler，原生 1920×1080、关闭动态分辨率，按 1/60 秒推进仿真。每次录 900 帧，统计前 840 个真实帧耗时，包含开头。加 --legacy 使用 v4.0 实时参数，或加 --stock 选 Epic 级别和 TSR。比较参数时保持工程相同，按旧、新、新、旧顺序分别运行，切勿混用晴天与阵雨。每次单独运行，避免后台录屏或别的渲染影响。CSV 在 Saved/Profiling/CSV，含本机元数据，发布前只保留必要字段。
-- 实时优化使用 TAA、High 级别的阴影和间接光、降低反射采样与定向阴影射线数。保留 Lumen，关闭运动模糊，减少雾和间接光的采样。雨景生成时会合并四组同材质装饰，并关闭部分细小装饰的投影。--legacy 只切换渲染参数，合批结果不会改变。细枝边缘、细阴影和反射可能比 Epic 档柔和。
-- --movie 可省略。启用时需 FFmpeg 和 ffprobe。Movie Render Queue 使用独立离线渲染设置，在 Frames 中生成 840 张 PNG，编码为 Lakeside.mp4。保留原始帧用于逐帧复核，电影帧率和实时帧率分开报告。
+- benchmark 在同一条 Route 上运行 UE CSV Profiler，原生 1920×1080、关闭动态分辨率，基准模式不限帧。--hz 指定每秒仿真步数，默认 60，可选 90、120。每次记录 15 秒的仿真，统计前 14 秒的真实帧耗时，保留开头。120 Hz 时统计 1,680 帧，over_budget 统计耗时超过 8.33 毫秒的帧数。90 Hz 和 60 Hz 分别使用 11.11 和 16.67 毫秒。加 --previous 使用 v4.1 实时参数，加 --legacy 使用 v4.0 实时参数，或加 --stock 选 Epic 级别和 TSR。比较参数时保持工程相同，按旧、新、新、旧顺序分别运行，切勿混用晴天与阵雨。每次单独运行，避免后台录屏或别的渲染影响。CSV 在 Saved/Profiling/CSV，含本机元数据，发布前只保留必要字段。
+- 实时优化使用 TAA、High 级别的阴影和间接光、降低反射采样与定向阴影射线数。保留 Lumen，关闭运动模糊，减少雾和间接光的采样。4.2 进一步降低屏幕探针密度、粗糙表面反射上限、级联阴影分辨率和泛光品质。雨景生成时会合并四组同材质装饰，并关闭部分细小装饰的投影。--legacy 只切换渲染参数，合批结果不会改变。细枝边缘、细阴影和反射可能比 Epic 档柔和。
+- --movie-fps 可选 60、90、120，分别在 Frames 中生成 840、1,260、1,680 张 PNG，再编码为 Lakeside.mp4。单独加 --movie 沿用 60 FPS，两个参数都省略时只生成关卡。Movie Render Queue 按指定时间间隔重新采样 60 Hz 关键帧序列，使用独立离线渲染设置。需要 FFmpeg 和 ffprobe。保留原始帧用于逐帧复核，电影帧率和实时帧率分开报告。
 
 ## 验收
 

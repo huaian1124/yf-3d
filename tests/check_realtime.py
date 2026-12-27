@@ -35,6 +35,11 @@ with tempfile.TemporaryDirectory() as tmp:
     csv = folder / "frames.csv"
     csv.write_text("FrameTime\n" + "10\n" * 798 + "20\n" * 42 + "100\n" * 60)
     assert summarize(csv) == dict(frames=840, fps=95.24, p95_ms=10.0, over_budget=42)
+    for hz in (90, 120):
+        csv.write_text("FrameTime\n" + "10\n" * (14 * hz))
+        assert summarize(csv, hz) == dict(
+            frames=14 * hz, fps=100.0, p95_ms=10.0, over_budget=0 if hz == 90 else 1680
+        )
     csv.write_text("FrameTime\n12\n")
     try:
         summarize(csv)
@@ -53,6 +58,8 @@ if args.project:
         assert json.loads(rain.read_bytes()) == {"weather": "rain", "layers": 12}
         extra = {"YF_" + k for k in ("Rain", "Beads", "Steam", "Loam", "WetOak")}
         extra.update("SM_Batch_" + k for k in ("foil", "bolt", "cage", "fringe"))
+        if "YF_Celadon" in weather:
+            extra.update("YF_" + n for n in ("Celadon", "Porcelain", "Infusion", "Citrus"))
         assert extra <= weather
         weather -= extra
     assert len(weather) == 5
@@ -69,10 +76,13 @@ if args.project:
 if args.video:
     video = args.video
     ff = tool("ffmpeg")
-    info = audit(video, ff, tool("ffprobe"), 840, 60, [1920, 1080], False)
+    movie = (args.project or video.parent) / "movie.json"
+    fps = json.loads(movie.read_bytes())["fps"] if movie.exists() else 60
+    assert fps in (60, 90, 120)
+    info = audit(video, ff, tool("ffprobe"), 14 * fps, fps, [1920, 1080], False)
     lines = subprocess.check_output(
         [ff, "-v", "error", "-xerror", "-i", video, "-f", "framemd5", "-"], text=True
     )
     decoded = [l.split(",")[-1] for l in lines.splitlines() if not l.startswith("#")]
-    assert len(decoded) == len(set(decoded)) == 840
-    print("840 个不同解码画面", info, "SHA256", hashlib.sha256(video.read_bytes()).hexdigest())
+    assert len(decoded) == len(set(decoded)) == 14 * fps
+    print(len(decoded), "个不同解码画面", info, "SHA256", hashlib.sha256(video.read_bytes()).hexdigest())
