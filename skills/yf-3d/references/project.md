@@ -40,3 +40,9 @@ py -3 -X utf8 scripts/render.py first/project.json second --project --edit "righ
 图片位置相对于配置所在目录，须使用其下的 PNG/JPEG 文件。space 默认 world，保持原来的世界坐标投影。设为 object 时，以实例原点和最终朝向计算纹理，父物件旋转时材质方向跟随，缩放仍按实物毫米间距铺贴。多面曲线的投影交界处仍可能出现接缝。参数见 [贴图通道](quality.md)。
 
 交付时将实际使用的 RGB 或灰度通道转为 PNG，按内容哈希命名，写入 maps/，并将引用放进 project.json。可见图案仍可能含有私人内容。保留原始图片和许可文件，发布前另查授权。只复用 source.pipe 不含贴图设置。Bob 原生静帧只使用基础材质，带贴图静帧加 --rtx，网页、GLB 和 Three.js 视频直接显示贴图。
+
+## 在离线网页里调整布局
+
+1. 组合工程加 --web，打开 viewer.html。页面内包含模型和工程清单。点击一个零件或选择物件名，查看它的支撑件。X、Y 为相对支撑件的毫米坐标，旋转为角度。移动支撑台时其上物件跟随。原始轴对齐尺寸供参考。
+2. 用“还原此物件”撤销当前项，用“复位”清空所有预览改动。修改超出相机范围时先缩小查看。页面不做碰撞检查。改色、剖切、拆装和灯光仍是预览功能。
+3. “导出布局”下载 layout-edit.json，仅保存位置和朝向。放到原 project.json 同级以便继续使用 maps 文件夹。用 `py -3 -X utf8 scripts/render.py layout-edit.json revised --project --web` 重新验收。外部 rig 的世界支点和世界空间纹理在重建后需按新位置复核。保留原工程，避免覆盖已有文件。

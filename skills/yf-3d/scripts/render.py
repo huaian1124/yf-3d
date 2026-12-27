@@ -40,21 +40,23 @@ def bob(source, folder, *flags):
     return report
 
 
-def web(path, glb, label,rig,room=None,hdr=None, bounds=None):
+def web(path, glb, label,rig,room=None,hdr=None, bounds=None, layout=None):
     template = (ASSETS / ("room.html" if room else "viewer.html")).read_text("utf8")
     js = (ASSETS / "viewer.min.js").read_text("utf8")
     license_text = (ASSETS / "THREE-LICENSE.txt").read_text("utf8")
     data = base64.b64encode(glb.read_bytes()).decode("ascii")
     page = template.replace("__MODEL__", data).replace("__JS__", js).replace("__LICENSE__", license_text)
-    page=page.replace("__RIG__",json.dumps(room or rig).replace("<",r"\u003c"))
-    page=page.replace("__MOTION_BOUNDS__",json.dumps(bounds))
+    # 仅替换模板占位符，不能把工程数据中的同名文本再次替换。
+    payload={"__RIG__":room or rig,"__MOTION_BOUNDS__":bounds,"__LAYOUT__":layout}
+    page=re.sub(r"__RIG__|__MOTION_BOUNDS__|__LAYOUT__|__NAME__",
+                lambda m: html.escape(label) if m[0]=="__NAME__" else json.dumps(payload[m[0]]).replace("<",r"\u003c"),page)
     if room:
         sky=""
         if hdr:
             from room_kit import panorama
             sky=base64.b64encode(panorama(hdr)).decode("ascii")
         page=page.replace("__SKY__",sky)
-    path.write_text(page.replace("__NAME__", html.escape(label)), encoding="utf8")
+    path.write_text(page, encoding="utf8")
 
 
 def render_rtx(args, parts, folder, png, angle, size, samples, exposure, position=None):
@@ -670,7 +672,8 @@ def main():
             if "layout" in report:
                 files.append(work/"layout.json")
         if need_web:
-            web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr,args.motion_bounds)
+            web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr,args.motion_bounds,
+                dict(project=project,instances=instances) if args.project else None)
         if room:
             (work/"room.json").write_bytes(args.source.read_bytes())
             files.append(work/"room.json")

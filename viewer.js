@@ -1,4 +1,5 @@
 import * as T from "three";
+import {layout} from "./layout.js";
 import {walk} from "./walk.js";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -94,6 +95,7 @@ async function show(){
   function select(index){
     $("part").value=String(index);
     const p=current();
+    if(p?.group)editor.choose(p.group.id);
     $("material").textContent=p?.mat.name||"";
     $("color").disabled=!p;
     $("color").value=p?"#"+p.mat.color.getHexString():"#db4825";
@@ -130,6 +132,10 @@ async function show(){
       const q=new T.Quaternion().setFromAxisAngle(p.spin,angle*p.turns*phase+p.swing*(1-Math.cos(angle*phase))/2);
       p.node.quaternion.copy(q).multiply(p.rot);
       p.node.position.copy(p.pos).sub(p.pivot).applyQuaternion(q).add(p.pivot).addScaledVector(p.move,amount);
+      if(p.group){
+        p.node.position.applyQuaternion(p.group.rotation).add(p.group.translation);
+        p.node.quaternion.premultiply(p.group.rotation);
+      }
       if(tint!==null&&p.end!==p.color) p.mat.color.copy(p.color).lerp(p.end,tint);
     }
     floor.material.opacity=0.12*(1-ease(amount*3));
@@ -171,6 +177,8 @@ async function show(){
       }
     });
   }
+  const config=JSON.parse($("layoutData").textContent);
+  const editor=config?layout(config,parts,()=>{play("");pose(0);draw()}):null;
   controls.addEventListener("change",draw);
   window.addEventListener("resize",resize);
   $("drive").hidden=!parts.some(p=>p.turns||p.swing);
@@ -220,7 +228,7 @@ async function show(){
       p.mat.color.copy(p.color);p.mat.opacity=p.alpha;p.mat.transparent=p.transparent;
       p.mat.depthWrite=true;p.mat.needsUpdate=true;
     }
-    pose(0);select(-1);$("strength").oninput();resize();
+    editor?.reset();pose(0);select(-1);$("strength").oninput();resize();
   };
   function expand(on){
     document.body.classList.toggle("expanded",on);
