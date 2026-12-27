@@ -117,7 +117,46 @@ def animated_material(source, water, rain=False):
     return mat
 
 
+def fixed_sky(actors):
+    # 湖景来自固定 HDR。蓝图重开时会清空内置天光的贴图，单独存储光源。
+    backdrop = next(
+        a for a in actors.get_all_level_actors() if a.get_class().get_name() == "HDRIBackdrop_C"
+    )
+    cube = u.load_asset("/Game/Sky/YFLake")
+    if not isinstance(cube, u.TextureCube):
+        raise RuntimeError("缺少湖岸环境贴图")
+    original = backdrop.get_component_by_class(u.SkyLightComponent)
+    original.set_visibility(False)
+    original.set_editor_property("source_type", u.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+    sky = actors.spawn_actor_from_class(u.SkyLight, u.Vector(0, 0, 250))
+    sky.set_actor_label("YF_Sky")
+    light = sky.get_component_by_class(u.SkyLightComponent)
+    light.set_mobility(u.ComponentMobility.MOVABLE)
+    light.set_editor_property("source_type", u.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+    light.set_editor_property("cubemap", cube)
+    light.set_editor_property("source_cubemap_angle", 245.0)
+    light.set_editor_property("lower_hemisphere_is_black", True)
+    light.set_intensity(0.16)
+
+
+def verify_sky(actors):
+    lights = [
+        c
+        for a in actors.get_all_level_actors()
+        for c in a.get_components_by_class(u.SkyLightComponent)
+        if c.get_editor_property("visible")
+    ]
+    if (
+        len(lights) != 1
+        or lights[0].get_editor_property("source_type") != u.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP
+        or lights[0].get_editor_property("cubemap") != u.load_asset("/Game/Sky/YFLake")
+    ):
+        raise RuntimeError("重开后天光或环境贴图不匹配")
+    return lights[0].get_editor_property("cubemap").get_path_name()
+
+
 def apply(actors, rain=False):
+    fixed_sky(actors)
     cache = {}
     for actor in actors.get_all_level_actors():
         if not isinstance(actor, u.StaticMeshActor):

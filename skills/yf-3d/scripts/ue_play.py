@@ -22,10 +22,17 @@ def summarize(path, hz=60):
         len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
         f"不足 {count} 个有效帧间隔",
     )
+    # 保留所有帧，同时拆分第一秒与后续路线，避免均值掩盖启动停顿。
+    ordered = sorted(values)
     return dict(
         frames=count,
         fps=round(count * 1000 / sum(values), 2),
-        p95_ms=round(sorted(values)[math.ceil(count * 0.95) - 1], 3),
+        p95_ms=round(ordered[math.ceil(count * 0.95) - 1], 3),
+        p99_ms=round(ordered[math.ceil(count * 0.99) - 1], 3),
+        first_second_peak_ms=round(max(values[:hz]), 3),
+        route_peak_ms=round(max(values[hz:]), 3),
+        worst_frame=values.index(ordered[-1]) + 1,
+        over_33ms=sum(v > 1000 / 30 for v in values),
         over_budget=sum(v > 1000 / hz for v in values),
     )
 

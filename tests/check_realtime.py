@@ -34,11 +34,33 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "r.ScreenPercentage " not in config
     csv = folder / "frames.csv"
     csv.write_text("FrameTime\n" + "10\n" * 798 + "20\n" * 42 + "100\n" * 60)
-    assert summarize(csv) == dict(frames=840, fps=95.24, p95_ms=10.0, over_budget=42)
+    assert summarize(csv) == dict(
+        frames=840,
+        fps=95.24,
+        p95_ms=10.0,
+        p99_ms=20.0,
+        first_second_peak_ms=10.0,
+        route_peak_ms=20.0,
+        worst_frame=799,
+        over_33ms=0,
+        over_budget=42,
+    )
+    csv.write_text("FrameTime\n10\n10\n105\n" + "10\n" * 837)
+    hitch = summarize(csv)
+    assert hitch["worst_frame"] == 3 and hitch["first_second_peak_ms"] == 105
+    assert hitch["over_33ms"] == 1 and hitch["route_peak_ms"] == 10
     for hz in (90, 120):
         csv.write_text("FrameTime\n" + "10\n" * (14 * hz))
         assert summarize(csv, hz) == dict(
-            frames=14 * hz, fps=100.0, p95_ms=10.0, over_budget=0 if hz == 90 else 1680
+            frames=14 * hz,
+            fps=100.0,
+            p95_ms=10.0,
+            p99_ms=10.0,
+            first_second_peak_ms=10.0,
+            route_peak_ms=10.0,
+            worst_frame=1,
+            over_33ms=0,
+            over_budget=0 if hz == 90 else 1680,
         )
     csv.write_text("FrameTime\n12\n")
     try:
@@ -60,6 +82,8 @@ if args.project:
         extra.update("SM_Batch_" + k for k in ("foil", "bolt", "cage", "fringe"))
         if "YF_Celadon" in weather:
             extra.update("YF_" + n for n in ("Celadon", "Porcelain", "Infusion", "Citrus"))
+        if "YF_Bark" in weather:
+            extra.add("YF_Bark")
         if "YF_Leaf" in weather:
             extra.add("YF_Leaf")
         if "YF_Worktop" in weather:
@@ -76,6 +100,11 @@ if args.project:
     )
     route = json.loads((root / "route.json").read_bytes())
     assert route["success"] and (route["frames"], route["fps"], route["doors"]) == (840, 60, 6)
+    if "sky" in route or "sky" in walk:
+        assert route["sky"] == walk["sky"] == "/Game/Sky/YFLake.YFLake"
+        assert (root / "Content/Sky/YFLake.uasset").is_file()
+        if rain.exists():
+            assert "YF_Bark" in {p.stem for p in (root / "Content/Weather").glob("*.uasset")}
     print("关卡、相机序列、风场水面材质与阻挡记录通过")
 if args.video:
     video = args.video

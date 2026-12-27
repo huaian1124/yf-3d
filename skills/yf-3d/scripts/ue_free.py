@@ -1,6 +1,7 @@
 """用 UE 默认飞行 Pawn 和隐藏碰撞体限定人眼高度与步行范围。"""
 
 import json
+import sys
 from pathlib import Path
 import unreal as u
 
@@ -108,9 +109,13 @@ tests = {
     "table": trace((0, 115, 155), (0, -74, 155)),
     "ceiling": trace((65, y - 42, 155), (65, y - 42, 260)),
 }
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ue_fx import verify_sky
+
 guards = sum(a.get_actor_label().startswith("Guard_") for a in actors.get_all_level_actors())
 status = dict(
     guards=guards,
+    sky=verify_sky(actors),
     checks=tests,
     speed=pawn.get_component_by_class(u.FloatingPawnMovement).get_editor_property("max_speed"),
     success=all(tests.values())

@@ -136,7 +136,7 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             "BASE_COLOR",
         )
         out(node("Constant", r=0.67), "ROUGHNESS")
-    elif name in ("WetOak", "Worktop"):
+    elif name in ("WetOak", "Worktop", "Bark"):
         textures = {
             str(t.parameter_info.name): t.parameter_value
             for t in source.get_editor_property("texture_parameter_values")
@@ -147,7 +147,28 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             texture=textures["NormalTexture"],
             sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL,
         )
-        if name == "Worktop":
+        if name == "Bark":
+            # 保留扫描法线，靠近岸边的树根较湿，树皮反射随高度变化。
+            damp = field(
+                mat,
+                """
+float grain=sin(.39*Pos.x+sin(.11*Pos.z))*sin(.37*Pos.y+.04*Pos.z);
+return saturate(.23+.66*(1.-smoothstep(-15.,88.,Pos.z))+.13*grain);
+""",
+                {"Pos": inputs["Pos"]},
+            )
+            out(
+                field(
+                    mat,
+                    "return Albedo.rgb*lerp(float3(.89,.88,.81),float3(.48,.56,.52),Wet);",
+                    {"Albedo": color, "Wet": damp},
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "BASE_COLOR",
+            )
+            out(field(mat, "return .76-.41*Wet;", {"Wet": damp}), "ROUGHNESS")
+            out(normal, "NORMAL")
+        elif name == "Worktop":
             # 主要磨损落在常接触的桌边，杯底留下不完整的浅色水圈。
             patina = field(
                 mat,
@@ -260,6 +281,7 @@ return (.38*bead+.12*run)*step(.44,h)*(1.-smoothstep(100.,650.,distance(Eye,Pos)
 
 def apply_rain(actors):
     oak = None
+    bark = None
     loam = material("Loam")
     wood = None
     blanket = None
@@ -273,6 +295,7 @@ def apply_rain(actors):
     for a in actors.get_all_level_actors():
         if isinstance(a, u.DirectionalLight):
             a.light_component.set_intensity(0.43)
+            a.light_component.set_editor_property("contact_shadow_length", 0.018)
             a.light_component.set_editor_property("light_source_angle", 7.0)
             a.light_component.set_light_color(u.LinearColor(0.79, 0.88, 1.0, 1))
         if isinstance(a, u.ExponentialHeightFog):
@@ -282,6 +305,13 @@ def apply_rain(actors):
         c = a.static_mesh_component
         label = a.get_actor_label()
         kind = label.split("_")[0]
+        if (
+            label.startswith("shore_pine_sapling_small_")
+            and c.get_material(0).get_name() == "pine_sapling_small_bark"
+        ):
+            if bark is None:
+                bark = material("Bark", c.get_material(0))
+            c.set_material(0, bark)
         if kind == "throw":
             blanket = a
         if kind in ("celadon", "porcelain", "infusion", "citrus"):
@@ -425,5 +455,6 @@ def apply_rain(actors):
         c.set_light_color(u.LinearColor(1, 0.58, 0.25, 1))
         c.set_intensity(intensity)
         c.set_attenuation_radius(radius)
+    u.log("YF wet bark " + str(bark is not None))
     u.log("YF interior " + str(sorted(details)) + " herbs " + str(len(herbs)))
     u.log(f"YF rain: 52 deck boards, 12 rain layers, 2 glass sheets, {len(pottery)} still life materials")
