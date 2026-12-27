@@ -6,7 +6,7 @@ lib = u.MaterialEditingLibrary
 prop = u.MaterialProperty
 
 
-def animated_material(source, water):
+def animated_material(source, water, rain=False):
     name = "YF_" + source.get_name()
     mat = u.AssetToolsHelpers.get_asset_tools().create_asset(
         name, "/Game/Weather", u.Material, u.MaterialFactoryNew()
@@ -49,6 +49,13 @@ def animated_material(source, water):
     if water:
         if normal is None:
             raise RuntimeError("缺少水面法线")
+        if rain:
+            # 近处保留完整法线，远处在湖面网格边缘之前渐隐到环境实拍水域。
+            mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
+            mat.set_editor_property("dither_opacity_mask", True)
+            fade = node("Saturate")
+            link(op("Divide", op("Subtract", scalar(5900), node("PixelDepth")), scalar(3250)), fade, "")
+            output(fade, "OPACITY_MASK")
         uv = node("TextureCoordinate")
         waves = []
         for scale, sx, sy in [(1, 0.014, 0.006), (2.7, -0.008, 0.017)]:
@@ -65,7 +72,7 @@ def animated_material(source, water):
         output(unit, "NORMAL")
         output(color(0.016, 0.072, 0.085), "BASE_COLOR")
         output(scalar(0.06), "METALLIC")
-        output(scalar(0.235), "ROUGHNESS")
+        output(scalar(0.31 if rain else 0.235), "ROUGHNESS")
     else:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         mat.set_editor_property("two_sided", True)
@@ -80,7 +87,12 @@ def animated_material(source, water):
                 ),
                 "NORMAL",
             )
-        output(scalar(0.76), "ROUGHNESS")
+        if rain:
+            # 叶面起伏和叶脉在掠射角下产生不同强度的湿润反射。
+            edge = node("Fresnel", exponent=3.0, base_reflect_fraction=0.06)
+            output(op("Add", scalar(0.32), op("Multiply", edge, scalar(0.24))), "ROUGHNESS")
+        else:
+            output(scalar(0.76), "ROUGHNESS")
         # 同一阵风从湖边向书房移动，离地越高偏移越明显。
         pos = node(
             "WorldPosition",
@@ -105,7 +117,7 @@ def animated_material(source, water):
     return mat
 
 
-def apply(actors):
+def apply(actors, rain=False):
     cache = {}
     for actor in actors.get_all_level_actors():
         if not isinstance(actor, u.StaticMeshActor):
@@ -119,7 +131,7 @@ def apply(actors):
             continue
         old = c.get_material(0)
         if old.get_name() not in cache:
-            cache[old.get_name()] = animated_material(old, water)
+            cache[old.get_name()] = animated_material(old, water, rain)
         c.set_material(0, cache[old.get_name()])
     fog = actors.spawn_actor_from_class(u.ExponentialHeightFog, u.Vector(0, 0, -50))
     fc = fog.get_component_by_class(u.ExponentialHeightFogComponent)

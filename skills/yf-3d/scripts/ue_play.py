@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from planner import require
-from ue_realtime import OPTIONS, environment
+from ue_realtime import LEGACY, OPTIONS, environment
 
 
 def summarize(path):
@@ -26,7 +26,7 @@ def summarize(path):
     )
 
 
-def play(root, editor, mode, stock):
+def play(root, editor, mode, stock, legacy=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     scene = "Walk" if mode == "walk" else "Route"
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
@@ -35,9 +35,11 @@ def play(root, editor, mode, stock):
     commands = ["r.ScreenPercentage 100", "r.DynamicRes.OperationMode 0", "t.MaxFPS 0"]
     # UE 会记住上次的画质档位。每轮显式指定，避免对照组沿用优化档。
     if stock:
-        commands.append("sg.ShadowQuality 3,sg.GlobalIlluminationQuality 3,sg.AntiAliasingQuality 3,sg.PostProcessQuality 3,r.AntiAliasingMethod 4")
+        commands.append(
+            "sg.ShadowQuality 3,sg.GlobalIlluminationQuality 3,sg.AntiAliasingQuality 3,sg.PostProcessQuality 3,r.AntiAliasingMethod 4"
+        )
     else:
-        commands.append(OPTIONS)
+        commands.append(LEGACY if legacy else OPTIONS)
     cmd = [
         editor,
         project,
@@ -72,7 +74,7 @@ def play(root, editor, mode, stock):
         require(child.wait(timeout=900) == 0, "UE 进程异常退出")
         files = [p for p in (root / "Saved/Profiling/CSV").glob("*.csv") if p.stat().st_mtime >= start]
         require(len(files) == 1, "需要本次唯一的 CSV")
-        print(json.dumps(dict(stock=stock, **summarize(files[0]))))
+        print(json.dumps(dict(stock=stock, legacy=legacy, **summarize(files[0]))))
 
 
 if __name__ == "__main__":
@@ -80,6 +82,8 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("--editor", type=Path, required=True)
     parser.add_argument("--mode", choices=("walk", "tour", "benchmark"), default="walk")
-    parser.add_argument("--stock", action="store_true", help="使用 Epic 档和 TSR 作为基线")
+    preset = parser.add_mutually_exclusive_group()
+    preset.add_argument("--legacy", action="store_true", help="使用 v4.0 实时参数")
+    preset.add_argument("--stock", action="store_true", help="使用 Epic 档和 TSR 作为基线")
     args = parser.parse_args()
-    play(args.project.resolve(), args.editor.resolve(), args.mode, args.stock)
+    play(args.project.resolve(), args.editor.resolve(), args.mode, args.stock, args.legacy)

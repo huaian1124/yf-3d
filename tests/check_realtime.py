@@ -16,7 +16,7 @@ parser.add_argument("--video", type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from ue_play import summarize
-from ue_realtime import prepare
+from ue_realtime import LEGACY, OPTIONS, prepare
 from video import tool
 from temporal import audit
 
@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as tmp:
         pass
     else:
         raise AssertionError("没有拦截覆盖")
+    assert "r.MotionBlurQuality 0" in OPTIONS and "r.MotionBlurQuality 2" in LEGACY
+    for config in (LEGACY, OPTIONS):
+        assert "r.AntiAliasingMethod 2" in config
+        assert "r.ScreenPercentage " not in config
     csv = folder / "frames.csv"
     csv.write_text("FrameTime\n" + "10\n" * 798 + "20\n" * 42 + "100\n" * 60)
     assert summarize(csv) == dict(frames=840, fps=95.24, p95_ms=10.0, over_budget=42)
@@ -43,7 +47,15 @@ if args.project:
     root = args.project
     for name in ["Shore.umap", "Route.umap", "Walk.umap", "LakesideTour.uasset"]:
         assert (root / "Content" / name).stat().st_size > 1000
-    assert len(list((root / "Content/Weather").glob("*.uasset"))) == 5
+    weather = {p.stem for p in (root / "Content/Weather").glob("*.uasset")}
+    rain = root / "rain.json"
+    if rain.exists():
+        assert json.loads(rain.read_bytes()) == {"weather": "rain", "layers": 12}
+        extra = {"YF_" + k for k in ("Rain", "Beads", "Steam", "Loam", "WetOak")}
+        extra.update("SM_Batch_" + k for k in ("foil", "bolt", "cage", "fringe"))
+        assert extra <= weather
+        weather -= extra
+    assert len(weather) == 5
     walk = json.loads((root / "walk.json").read_bytes())
     assert (
         walk["success"]

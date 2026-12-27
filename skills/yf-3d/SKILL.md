@@ -9,9 +9,9 @@ description: 用 Bob 制作或优化 3D 产品和可漫游世界。适用于室�
 
 - 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
 - 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
-- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 4.0.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 4.1.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
 - 用户要求 Unreal Engine 实际渲染时，读 [UE 导入与拍摄](references/unreal.md)。用已安装的 UE 5.9 在新项目中导入，验证标尺、场景实例与重开记录，目检 UE 截图。独立 Vulkan 或网页成片不能替代 UE 验收。
-- UE 湖岸自由漫游、优化帧率或 60 FPS 电影输出时，按 [原生漫游与电影](references/realtime.md) 在已验证的标准湖岸项目副本中生成 Walk 和 Route。保持原生输出分辨率，报告两个档位的真实帧耗时、慢帧、采样差异和 MRQ 逐帧检查。
+- UE 湖岸自由漫游、优化帧率或 60 FPS 电影输出时，按 [原生漫游与电影](references/realtime.md) 在已验证的标准湖岸项目副本中生成 Walk 和 Route。阵雨用 --rain，重点检查窗面、屋檐干湿过渡、植物和茶杯。与 --legacy 在相同场景交替测试，保持原生输出分辨率，报告两个档位的真实帧耗时、慢帧、采样差异和 MRQ 逐帧检查。
 - 参数化阅读室按 [室内漫游](references/room.md) 运行 --room。要求增强写实感、门窗互动、玄关或昼夜切换时，优先按 [湖畔书房](references/lakeside.md) 加 --room-kit。要求从室内走到室外、增强植被、湖面、玻璃或风雾时，按 [湖岸栈桥](references/shore.md) 加 --terrace。保留五组家具布局并核对通行。单独测量实时帧率与离线视频。
 - 多物体陈列、实拍回转器物与底座组合，先读 [实拍静物组合](references/scene.md)。使用 --scene 和 JSON 计划，复查接触面、重心和估高，说明密度假设、镜像背面与高光修补。RTX 用 --env-rotation 调整光向。
 - 瓶身、花器、车削件等直立单体有正面或正侧参考图时，先读 [轮廓放样](references/profiles.md)。用 --profile 按轮廓建模，可加 --side 右侧视图，无侧视时披露圆截面假设。偏口加 --asymmetric，开口用 --wall-mm 指定壁厚，给无柄杯身加 --handle left 或 right。参考图侧光可用 --delight 减弱。平面带孔剪影单独用 --extrude-mm 指定厚度。核对尺寸、孔数、连通性和材质。输出可编辑的 source.pipe。

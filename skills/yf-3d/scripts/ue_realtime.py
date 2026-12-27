@@ -9,10 +9,11 @@ import subprocess
 
 from planner import require
 
-OPTIONS = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 2,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 3"
+LEGACY = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 2,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 3"
+OPTIONS = "sg.ShadowQuality 2,sg.GlobalIlluminationQuality 2,sg.AntiAliasingQuality 2,sg.PostProcessQuality 2,r.Lumen.Reflections.DownsampleFactor 2,r.TSR.History.ScreenPercentage 100,r.MotionBlurQuality 0,r.DepthOfFieldQuality 0,r.AntiAliasingMethod 2,r.Shadow.Virtual.SMRT.RayCountDirectional 3,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 2,r.VolumetricFog.GridSizeZ 48,r.VolumetricFog.GridPixelSize 20,r.VolumetricFog.HistoryMissSupersampleCount 2,r.Lumen.ScreenProbeGather.TracingOctahedronResolution 4,r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget 72,r.TranslucencyLightingVolumeDim 32"
 
 
-def prepare(source, root):
+def prepare(source, root, rain=False):
     require(not root.exists() and not root.is_relative_to(source), "请使用原工程之外的新目录")
     require(
         json.loads((source / "verify.json").read_bytes())["success"]
@@ -31,6 +32,8 @@ def prepare(source, root):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
+    if rain:
+        (root / "rain.json").write_text(json.dumps(dict(weather="rain", layers=12)), encoding="utf8")
     for name in ("Content", "Config", "SourceArt"):
         shutil.copytree(source / name, root / name)
     for name in ("verify.json", "import.json", "capture.json"):
@@ -121,11 +124,12 @@ if __name__ == "__main__":
     parser.add_argument("dest", type=Path)
     parser.add_argument("--editor", type=Path, required=True)
     parser.add_argument("--movie", action="store_true")
+    parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     args = parser.parse_args()
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
-    prepare(args.source.resolve(strict=True), root)
+    prepare(args.source.resolve(strict=True), root, args.rain)
     execute(root, editor, "route")
     execute(root, editor, "walk")
     if args.movie:

@@ -61,7 +61,12 @@ def save():
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ue_fx import apply
 
-apply(actors)
+rain = (root / "rain.json").is_file()
+apply(actors, rain)
+if rain:
+    from ue_rain import apply_rain
+
+    apply_rain(actors)
 if not u.EditorLoadingAndSavingUtils.save_map(world, "/Game/Route"):
     raise RuntimeError("新关卡创建失败")
 u.EditorAssetLibrary.save_directory("/Game/Weather")
@@ -123,7 +128,12 @@ density = fog_component.add_track(u.MovieSceneFloatTrack)
 density.set_property_name_and_path("FogDensity", "FogDensity")
 section = density.add_section()
 section.set_range(0, 840)
-for frame, value in [(0, 0.014), (320, 0.018), (700, 0.052), (840, 0.045)]:
+weather_keys = (
+    [(0, 0.035), (320, 0.05), (700, 0.08), (840, 0.055)]
+    if rain
+    else [(0, 0.014), (320, 0.018), (700, 0.052), (840, 0.045)]
+)
+for frame, value in weather_keys:
     section.get_all_channels()[0].add_key(u.FrameNumber(frame), value)
 u.log("YF animated " + str(len(slider)))
 assets.save_loaded_asset(seq)
