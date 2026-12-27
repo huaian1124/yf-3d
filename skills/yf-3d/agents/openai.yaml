@@ -1,4 +1,4 @@
 interface:
   display_name: "YF 3D"
-  short_description: "用 Bob 从需求或参考图制作可编辑模型、场景、交互页和高帧率视频"
+  short_description: "用 Bob 从需求或参考图建模，组合可编辑场景并交付交互页和高帧率视频"
   default_prompt: "使用 $yf-3d 根据我的需求制作 3D 作品，保留可编辑源稿，检查尺寸、材质与装配，按用途交付并验证成品。"

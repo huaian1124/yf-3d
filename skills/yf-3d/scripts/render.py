@@ -305,6 +305,7 @@ def main():
     parser.add_argument("--terrace",action="store_true",help="湖岸花园、玻璃移门、栈桥与风雾")
     parser.add_argument("--room-kit",type=Path,help="使用已校验的山居材质目录，开启双房间漫游")
     parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
+    parser.add_argument("--project",action="store_true",help="组合可编辑模型，按支撑关系定位和检查")
     parser.add_argument("--assets",action="store_true",help="按 JSON 导入本地 OBJ/STL 并标定高度和落点")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
     parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
@@ -437,6 +438,10 @@ def main():
             parser.error("--height-mm 和 --depth-mm 需配合 --profile，范围 1–100000 毫米")
     if not photo and args.width_mm is not None:
         parser.error("--width-mm 仅用于图片")
+    if args.project:
+        if suffix!=".json" or args.room or args.scene or args.assets or args.reuse or args.design:
+            parser.error("--project 使用独立组合清单，不与其他建模入口或 --reuse 混用")
+        args.assembly=args.assembly or "strict"
     if args.assets and (suffix!=".json" or args.room or args.scene or args.reuse or args.edit or args.design):
         parser.error("--assets 需要独立的 JSON 清单，修改清单后重建")
     if args.edit and (suffix==".pipe" or photo):
@@ -476,6 +481,12 @@ def main():
     if args.room:
         from room import build_room
         source,room=build_room(args.source,enhanced=bool(kit_hdr),terrace=args.terrace)
+    elif args.project:
+        from project import compose
+        source,project,instances,specs=compose(args.source,args.edit,args.size[0]/args.size[1],bob)
+        args.studio=args.studio or project.get("studio","industrial")
+        project["studio"]=args.studio
+        args.proof=args.rtx
     elif args.assets or args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
@@ -571,13 +582,20 @@ def main():
         if layout is not None and layout is not plan:
             report["layout"]={"definitions":len(layout["parts"]),"instances":len(plan["parts"])}
             (work/"layout.json").write_text(json.dumps(layout,ensure_ascii=False,indent=2),encoding="utf8")
-        specs=records if args.assets else plan["parts"] if plan else {}
+        report.pop("project",None)
+        if args.project:
+            if report["parts"].keys()!=specs.keys():
+                raise SystemExit("组合工程的零件名与模型不符")
+            report["project"]=instances
+            (work/"project.json").write_text(json.dumps(project,ensure_ascii=False,indent=2),encoding="utf8")
+        else:
+            specs=records if args.assets else plan["parts"] if plan else {}
         contacts={k:p["contacts"] for k,p in specs.items() if p.get("contacts")}
         if contacts and not args.assembly:
             raise SystemExit("检查指定接头请加 --assembly strict 或 --assembly report")
         if args.assembly:
             from assembly import solids, inspect
-            parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
+            parents={k:p.get("parent") for k,p in specs.items()}
             bodies=solids(glb)
             report["assembly"]=inspect(bodies,parents,args.tolerance,contacts)
             if contacts:
@@ -635,6 +653,8 @@ def main():
             files.extend([work/"mesh.obj",work/"colored.glb"])
         if args.scene or args.assets:
             files.extend(assets)
+        if args.project:
+            files.append(work/"project.json")
         if plan:
             files.append(work/"plan.json")
             if "layout" in report:

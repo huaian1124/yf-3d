@@ -1,0 +1,236 @@
+{
+  "studio": "industrial",
+  "models": {
+    "desk": {
+      "parts": {
+        "leg": {
+          "shape": "box",
+          "size": [
+            48,
+            50,
+            338
+          ],
+          "material": "#263a38",
+          "bevel": 6,
+          "repeat": {
+            "grid": [
+              2,
+              2
+            ],
+            "pitch": [
+              944,
+              420
+            ]
+          },
+          "parent": "top",
+          "face": "bottom"
+        },
+        "top": {
+          "shape": "box",
+          "size": [
+            1060,
+            520,
+            36
+          ],
+          "material": "wood",
+          "bevel": 8
+        },
+        "ferrule": {
+          "shape": "box",
+          "size": [
+            48,
+            50,
+            26
+          ],
+          "material": "gold",
+          "bevel": 3,
+          "parent": "leg",
+          "face": "bottom"
+        },
+        "lip": {
+          "shape": "box",
+          "size": [
+            981,
+            24,
+            50
+          ],
+          "material": "#243c38",
+          "bevel": 3,
+          "parent": "top",
+          "face": "bottom",
+          "offset": [
+            0,
+            -154
+          ]
+        }
+      }
+    },
+    "beat": {
+      "file": "rhythm.json"
+    },
+    "stand": {
+      "parts": {
+        "bottom": {
+          "shape": "box",
+          "size": [
+            206,
+            132,
+            9
+          ],
+          "material": "matte",
+          "bevel": 3
+        },
+        "post": {
+          "shape": "box",
+          "size": [
+            90,
+            58,
+            82
+          ],
+          "material": "wood",
+          "bevel": 6,
+          "parent": "bottom"
+        },
+        "plate": {
+          "shape": "box",
+          "size": [
+            206,
+            122,
+            12
+          ],
+          "material": "#182b29",
+          "bevel": 2,
+          "parent": "post"
+        }
+      }
+    },
+    "monitor": {
+      "brief": "墨绿双单元音箱 宽190毫米"
+    },
+    "lamp": {
+      "brief": "米白台灯 宽145毫米"
+    },
+    "book": {
+      "parts": {
+        "cover": {
+          "shape": "box",
+          "size": [
+            124,
+            172,
+            4
+          ],
+          "material": "#c95331",
+          "bevel": 1.7
+        },
+        "pages": {
+          "shape": "box",
+          "size": [
+            120,
+            166,
+            18
+          ],
+          "material": "#e7d2ad",
+          "bevel": 1,
+          "parent": "cover"
+        },
+        "lid": {
+          "shape": "box",
+          "size": [
+            124,
+            172,
+            4
+          ],
+          "material": "#c95331",
+          "bevel": 1.7,
+          "parent": "pages"
+        },
+        "stripe": {
+          "shape": "box",
+          "size": [
+            9,
+            171,
+            0.4
+          ],
+          "material": "#efae47",
+          "bevel": 0.15,
+          "parent": "lid",
+          "offset": [
+            -48,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "objects": {
+    "console": {
+      "model": "desk"
+    },
+    "left": {
+      "model": "stand",
+      "xy_mm": [
+        -355,
+        126
+      ],
+      "on": "console.top",
+      "yaw": -12
+    },
+    "right": {
+      "model": "stand",
+      "xy_mm": [
+        355,
+        126
+      ],
+      "on": "console.top",
+      "yaw": 12
+    },
+    "west": {
+      "model": "monitor",
+      "on": "left.plate"
+    },
+    "east": {
+      "model": "monitor",
+      "on": "right.plate"
+    },
+    "keys": {
+      "model": "beat",
+      "xy_mm": [
+        0,
+        -76
+      ],
+      "on": "console.top",
+      "scale": 1.36
+    },
+    "light": {
+      "model": "lamp",
+      "xy_mm": [
+        -15,
+        142
+      ],
+      "on": "console.top"
+    },
+    "notes": {
+      "model": "book",
+      "xy_mm": [
+        345,
+        -104
+      ],
+      "on": "console.top",
+      "yaw": 9
+    },
+    "notesb": {
+      "model": "book",
+      "xy_mm": [
+        -337,
+        -111
+      ],
+      "on": "console.top",
+      "yaw": -8,
+      "scale": 1.1,
+      "edits": [
+        "cover.material=#405c6b",
+        "lid.material=#405c6b"
+      ]
+    }
+  }
+}

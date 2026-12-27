@@ -179,6 +179,10 @@ def plan_input(path, edits):
         plan = brief(text) if path.suffix.lower() == ".txt" else json.loads(text)
     except json.JSONDecodeError as exc:
         raise SystemExit(f"零件清单 JSON 错误 {exc}")
+    return edit_plan(plan, edits)
+
+
+def edit_plan(plan, edits):
     require(isinstance(plan, dict) and set(plan) <= {"studio", "parts"}, "计划仅接受 studio 和 parts")
     parts = plan.get("parts")
     require(isinstance(parts, dict) and 1 <= len(parts) <= 256, "需要 1 至 256 组零件")
@@ -426,10 +430,10 @@ def sweep(part):
     return expr, (center, extent), sum(math.dist(a, b) for a, b in zip(line, line[1:]))
 
 
-def compile_plan(plan, aspect):
+def compile_plan(plan, aspect, *, parts_only=False):
     parts = plan["parts"]
     bounds = {}
-    lines = ["# 尺寸源自 plan.json，Bob 脚本使用米", "smooth(36)"]
+    expressions = {}
     repairs = []
     pending = dict(parts)
     for name in parts:
@@ -450,7 +454,7 @@ def compile_plan(plan, aspect):
                     name + " 需要不同的目标接触件名称",
                 )
                 expr, bounds[name], _ = sweep(p)
-                lines.append(f"{name} = {expr} | mat({paint(p.get('material'))})")
+                expressions[name] = f"{expr} | mat({paint(p.get('material'))})"
                 del pending[name]
                 continue
             require(
@@ -614,9 +618,13 @@ def compile_plan(plan, aspect):
                 pos[k] += delta / 1000
             bounds[name] = (pos, extent)
             move = ",".join(f"{x:.10f}" for x in pos)
-            lines.append(f"{name} = {expr} | move({move}) | mat({paint(p.get('material'))})")
+            expressions[name] = f"{expr} | move({move}) | mat({paint(p.get('material'))})"
             del pending[name]
         require(start != len(pending), "零件依赖存在环路 " + str(list(pending)))
+    if parts_only:
+        return expressions, bounds, repairs
+    lines = ["# 尺寸源自 plan.json，Bob 脚本使用米", "smooth(36)"]
+    lines.extend(f"{k} = {v}" for k, v in expressions.items())
     lo = [min(c[i] - s[i] / 2 for c, s in bounds.values()) for i in range(3)]
     hi = [max(c[i] + s[i] / 2 for c, s in bounds.values()) for i in range(3)]
     lines.extend(camera_lines(lo, hi, aspect))

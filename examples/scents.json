@@ -1,0 +1,88 @@
+{
+  "studio": "soft",
+  "models": {
+    "plinth": {
+      "parts": {
+        "base": {
+          "shape": "box",
+          "size": [
+            144,
+            117,
+            24
+          ],
+          "material": "#ceb891",
+          "bevel": 5
+        },
+        "golden": {
+          "shape": "box",
+          "size": [
+            140,
+            113,
+            3
+          ],
+          "material": "gold",
+          "bevel": 1,
+          "parent": "base"
+        },
+        "top": {
+          "shape": "box",
+          "size": [
+            144,
+            117,
+            6
+          ],
+          "material": "#ede0ce",
+          "bevel": 2,
+          "parent": "golden"
+        }
+      }
+    },
+    "scent": {
+      "brief": "墨绿香水瓶 宽84毫米"
+    }
+  },
+  "objects": {
+    "center": {
+      "model": "plinth",
+      "xy_mm": [
+        0,
+        48
+      ],
+      "scale": 1.3
+    },
+    "left": {
+      "model": "plinth",
+      "xy_mm": [
+        -188,
+        -26
+      ],
+      "yaw": -15
+    },
+    "right": {
+      "model": "plinth",
+      "xy_mm": [
+        188,
+        -26
+      ],
+      "yaw": 15
+    },
+    "forest": {
+      "model": "scent",
+      "on": "center.top"
+    },
+    "amber": {
+      "model": "scent",
+      "on": "left.top",
+      "edits": [
+        "bottle.material=#b34b27"
+      ]
+    },
+    "sea": {
+      "model": "scent",
+      "on": "right.top",
+      "edits": [
+        "bottle.material=#487884"
+      ]
+    }
+  }
+}
