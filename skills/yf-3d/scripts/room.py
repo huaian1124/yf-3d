@@ -310,7 +310,7 @@ def build_room(path, enhanced=False, terrace=False):
                         )
                     )
                 loops.append(ring)
-            turn = f" | rot(-13,{sign * 16},{sign * 13})"
+            turn = f" | rot({-16 + sign * 4},{sign * 12 + 5},{sign * 12 + 6})"
             pos = (x + sign * 0.973, y - 0.21, 0.741)
             part(
                 "pillow",
@@ -329,31 +329,43 @@ def build_room(path, enhanced=False, terrace=False):
     box("sofa", (x, y + 0.35, 0.6), (2.98, 0.30, 0.84), "bf603b", 0.095)
     for i in (-1, 0, 1):
         if enhanced:
-            for side in (-1, 1):
-                path = [
-                    (
-                        round(
-                            0.405
-                            * math.copysign(abs(math.cos(t * 0.15708)) ** 0.24, math.cos(t * 0.15708)),
-                            5,
-                        ),
-                        round(
-                            0.422
-                            * math.copysign(abs(math.sin(t * 0.15708)) ** 0.24, math.sin(t * 0.15708)),
-                            5,
-                        ),
-                        0,
+            # 同一组截面决定坐垫表面和包边，受力区下陷、边角轻微起皱。
+            rings = []
+            for k in range(25):
+                angle = math.pi * (k + 0.05) / 24.1
+                radius = math.sin(angle) ** 0.32
+                z = 0.125 * math.copysign(abs(math.cos(angle)) ** 0.48, math.cos(angle))
+                ring = []
+                for j in range(80):
+                    a = math.tau * j / 80
+                    u, v = [math.copysign(abs(d) ** 0.245, d) * radius for d in (math.cos(a), math.sin(a))]
+                    sag = (0.015 if i == 0 else 0.008) * math.exp(
+                        -3 * ((u + 0.13 * i) ** 2 + (v + 0.21) ** 2)
                     )
-                    for t in range(40)
-                ]
-                part(
-                    "piping",
-                    f"tube({path + [path[0]]},r=.004,segs=6)",
-                    (x + i * 0.83, y - 0.11, 0.365 + side * 0.085),
-                    "92442c",
-                )
-        box("sofa", (x + i * 0.83, y - 0.11, 0.365), (0.824, 0.86, 0.25), "d5784b", 0.07)
-        box("sofa", (x + i * 0.83, y + 0.145, 0.735), (0.824, 0.225, 0.60), "ce6b41", 0.08, (-10, 0, 0))
+                    fold = 0.003 * math.sin(21 * a + angle * 3 + i) * radius**5
+                    ring.append(
+                        (
+                            round(0.411 * u, 5),
+                            round(0.43 * v, 5),
+                            round(z + fold - sag * max(0, z / 0.125), 5),
+                        )
+                    )
+                rings.append(ring)
+            seat = (x + i * 0.83, y - 0.11, 0.365)
+            part("sofa", f"loft({rings}) | smooth(angle=75)", seat, "b46d4d")
+            for ring in (rings[8], rings[16]):
+                part("piping", f"tube({ring + [ring[0]]},r=.003,segs=6) | smooth()", seat, "84432f")
+        else:
+            box("sofa", (x + i * 0.83, y - 0.11, 0.365), (0.824, 0.86, 0.25), "d5784b", 0.07)
+        tilt = (-12 + i * 2, i * 1.2, 0) if enhanced else (-10, 0, 0)
+        box(
+            "sofa",
+            (x + i * 0.83, y + 0.145, 0.735),
+            (0.824, 0.225, 0.60),
+            "bc714e" if enhanced else "ce6b41",
+            0.08,
+            tilt,
+        )
     for sign in (-1, 1):
         for j in (-1, 1):
             cyl("sofa", (x + sign * 1.32, y + j * 0.37, 0.03), 0.045, 0.06, black)
@@ -372,7 +384,7 @@ def build_room(path, enhanced=False, terrace=False):
     if enhanced:
         # 毛毯沿座面、圆角和前沿连续垂下，横截面的褶深随重力变化。
         rings = []
-        path = [(2.43 - i * 0.047, 0.49, 0) for i in range(11)]
+        path = [(2.43 - i * 0.047, 0.483 - 0.008 * math.sin(math.pi * i / 10), 0) for i in range(11)]
         for i in range(1, 11):
             a = i * math.pi / 20
             path.append((1.96 - 0.075 * math.sin(a), 0.415 + 0.075 * math.cos(a), a))
@@ -440,12 +452,31 @@ def build_room(path, enhanced=False, terrace=False):
     for i in range(28):
         for side in (-1, 1):
             box("fringe", (x + side * 1.94, y - 1.02 + i * 0.075, 0.004), (0.06, 0.023, 0.008), "d8c8a6")
-    box("table", (x, y, 0.428), (1.54, 0.84, 0.064), oak, 0.03)
+    box("worktop" if enhanced else "table", (x, y, 0.428), (1.54, 0.84, 0.064), oak, 0.03)
     for i, c in enumerate([black, cream, clay]):
-        box("table", (x - 0.32, y, 0.479 + i * 0.038), (0.38, 0.28, 0.037), c, 0.006, (0, 0, i * 6))
+        z = 0.479 + i * 0.038
+        turn = (0, 0, i * 6)
+        if enhanced:
+            # 纸芯相对封面内缩，书脊随书本旋转。
+            a = math.radians(i * 6)
+            for side in (-1, 1):
+                box("binding", (x - 0.32, y, z + side * 0.017), (0.38, 0.28, 0.004), c, 0.0016, turn)
+            box("pages", (x - 0.32, y, z), (0.367, 0.267, 0.03), "d5bf97", 0.001, turn)
+            box(
+                "binding",
+                (x - 0.32 - 0.185 * math.cos(a), y - 0.185 * math.sin(a), z),
+                (0.011, 0.28, 0.037),
+                c,
+                0.004,
+                turn,
+            )
+        else:
+            box("table", (x - 0.32, y, z), (0.38, 0.28, 0.037), c, 0.006, turn)
     part(
         "table",
-        "revolve([(0,0),(.095,0),(.15,.074),(.134,.074),(.086,.014),(0,.014)],segs=64) | smooth()",
+        "revolve(spline([(0,.003),(.071,.003),(.084,0),(.088,.003),(.091,.01),(.118,.024),(.146,.058),(.149,.073),(.143,.074),(.137,.061),(.108,.027),(.081,.014),(0,.014)],5),segs=80) | smooth()"
+        if enhanced
+        else "revolve([(0,0),(.095,0),(.15,.074),(.134,.074),(.086,.014),(0,.014)],segs=64) | smooth()",
         (x + 0.31, y, 0.46),
         jade,
     )
@@ -476,14 +507,6 @@ def build_room(path, enhanced=False, terrace=False):
             "ece0c4",
         )
         part("infusion", "cyl(.051,.003,segs=80)", (x + 0.013, y - 0.215, 0.545), "432312")
-        for i in range(3):
-            box(
-                "table",
-                (x - 0.32, y - 0.14, 0.48 + i * 0.038),
-                (0.21, 0.003, 0.006),
-                gold,
-                rot=(0, 0, i * 6),
-            )
         # 茶壶为独立壶身、壶盖、铜钮、提梁和弯嘴，杯柄朝向座位。
         tx, ty = x + 0.035, y + 0.155
         cyl("table", (tx, ty, 0.468), 0.146, 0.016, wood)
@@ -519,18 +542,8 @@ def build_room(path, enhanced=False, terrace=False):
             "ece0c4",
         )
         part("table", "pipe(.0565,.055,.0025,segs=48)", (x + 0.013, y - 0.215, 0.558), gold)
-        # 手工装订书页、书签与细框眼镜。
-        for i in range(3):
-            a = math.radians(i * 6)
-            for j in range(3):
-                box(
-                    "table",
-                    (x - 0.32 + 0.14 * math.sin(a), y - 0.14 * math.cos(a), 0.47 + i * 0.038 + j * 0.009),
-                    (0.32, 0.0025, 0.0075),
-                    "dcc6a5",
-                    rot=(0, 0, 6 * i),
-                )
-        box("table", (x - 0.425, y - 0.173, 0.542), (0.023, 0.096, 0.002), "743c28", rot=(0, 0, 12))
+        # 书签从上册纸芯探出，书页上放置细框眼镜。
+        box("table", (x - 0.386, y - 0.154, 0.553), (0.019, 0.103, 0.001), "743c28", rot=(0, 0, 12))
         for sign in (-1, 1):
             part("table", "pipe(.034,.032,.003,segs=36)", (x - 0.32 + sign * 0.042, y, 0.576), gold)
             box("table", (x - 0.32 + sign * 0.075, y + 0.047, 0.578), (0.003, 0.094, 0.003), "bronze")
@@ -550,31 +563,41 @@ def build_room(path, enhanced=False, terrace=False):
             if (i + j) % 4 == 1:
                 part(
                     "shelf",
-                    "revolve([(0,0),(.07,0),(.104,.12),(.044,.198),(.042,.26),(0,.26)],segs=32) | smooth()",
+                    f"revolve(spline([(0,0),(.067,0),(.074,.01),(.105,.093),(.091,.15),(.042,.21),(.038,.25),(.044,.258),(.034,.258),(.029,.224),(.09,.115),(.058,.024),(0,.02)],5),segs=64) | scale({0.85 + 0.1 * j},{0.85 + 0.1 * j},{0.86 + 0.06 * i}) | smooth()"
+                    if enhanced
+                    else "revolve([(0,0),(.07,0),(.104,.12),(.044,.198),(.042,.26),(0,.26)],segs=32) | smooth()",
                     (x, v, z + 0.02),
                     [jade, clay, cream][j],
                 )
             else:
+                cursor = v - 0.4
                 for k in range(rng.randint(5, 10)):
                     ht = rng.uniform(0.20, 0.315)
+                    color = rng.choice([cream, clay, jade, "d3a157", black, "758071"])
                     if enhanced:
-                        for line in (0.036, ht - 0.031, ht - 0.023):
+                        width = 0.039 + 0.035 * (0.5 + 0.5 * math.sin(2.4 * k + i + j))
+                        depth = 0.243 + 0.036 * math.cos(i + 2 * k)
+                        cy = cursor + width / 2
+                        cursor += width + 0.001
+                        for line in (0.034, ht - 0.028, ht - 0.02):
                             box(
                                 "foil",
-                                (x - 0.153, v - 0.35 + k * 0.069, z + 0.02 + line),
-                                (0.002, 0.055, 0.003),
+                                (x - 0.025 - depth / 2, cy, z + 0.02 + line),
+                                (0.002, width - 0.014, 0.002),
                                 gold,
                             )
-                    box(
-                        "shelf",
-                        (x - 0.025, v - 0.35 + k * 0.069, z + 0.02 + ht / 2),
-                        (0.255, 0.061, ht),
-                        rng.choice([cream, clay, jade, "d3a157", black, "758071"]),
-                    )
+                        box("shelf", (x - 0.025, cy, z + 0.02 + ht / 2), (depth, width, ht), color, 0.003)
+                    else:
+                        box(
+                            "shelf",
+                            (x - 0.025, v - 0.35 + k * 0.069, z + 0.02 + ht / 2),
+                            (0.255, 0.061, ht),
+                            color,
+                        )
     x, y = center("lamp")
     cyl("lamp", (x, y, 0.025), 0.22, 0.05, black)
     cyl("lamp", (x, y, 0.77), 0.018, 1.47, gold)
-    part("lamp", "sphere(.233,segs=48,rings=24) | smooth()", (x, y, 1.68), "light")
+    part("shade" if enhanced else "lamp", "sphere(.233,segs=48,rings=24) | smooth()", (x, y, 1.68), "light")
     if enhanced:
         cyl("lamp", (x, y, 1.46), 0.08, 0.03, gold)
         for n in range(8):
@@ -583,10 +606,18 @@ def build_room(path, enhanced=False, terrace=False):
             part("lamp", f"pipe({r + 0.003},{r - 0.002},.006,segs=64)", (x, y, 1.68 + z), gold)
     room["lamp"] = [x, y, 1.68]
     x, y = center("tree")
-    part("tree", "cone(.17,.235,.44,segs=48,z0=0) | smooth()", (x, y, 0), "bb7555")
+    if enhanced:
+        part(
+            "planter",
+            "revolve(spline([(0,.009),(.155,.009),(.17,.002),(.177,.012),(.18,.042),(.229,.407),(.237,.43),(.233,.447),(.215,.448),(.206,.425),(.166,.076),(0,.06)],5),segs=80) | smooth()",
+            (x, y, 0),
+            "985837",
+        )
+    else:
+        part("tree", "cone(.17,.235,.44,segs=48,z0=0) | smooth()", (x, y, 0), "bb7555")
     cyl("tree", (x, y, 0.44), 0.215, 0.015, black)
     for i in range(14):
-        a = i * 2.4
+        a = i * 2.4 + (0.23 * math.sin(i * 5) if enhanced else 0)
         u, v = math.cos(a), math.sin(a)
         r = 0.44 - 0.017 * i
         z = 1.13 + i * 0.081
@@ -597,16 +628,16 @@ def build_room(path, enhanced=False, terrace=False):
             (x, y, 0),
             wood,
         )
-        for j in (-1, 0, 1):
+        for j in range(-2, 3) if enhanced else (-1, 0, 1):
             if enhanced:
                 # 叶柄贴着枝条，沿叶脉弯曲，叶尖下垂。
-                length = 0.163 + 0.022 * math.sin(7 * i + 2 * j)
+                length = 0.175 + 0.031 * math.sin(7 * i + 2 * j)
                 angle = math.degrees(a) + j * 56 + 9 * math.cos(i)
-                frac = 1 - 0.24 * abs(j)
+                frac = 1 - 0.165 * abs(j) + 0.032 * math.sin(i + j) if j else 1
                 leaf = []
                 for k in range(13):
                     f = k / 12
-                    width = 0.003 + 0.052 * math.sin(math.pi * f) ** 0.85
+                    width = 0.003 + 0.065 * math.sin(math.pi * f) ** 0.85
                     rise = 0.052 * math.sin(3.5 * f) + 0.04 * f * math.cos(i + j)
                     leaf.append(
                         [
@@ -661,7 +692,20 @@ def verify_room(room, report):
     """按实际网格复核导航障碍，不让生成物越出预留范围。"""
     require(not report.get("warnings"), "房间存在 Bob 建模警告，请检查 source.pipe")
     parts = report["parts"]
-    extras = {"tree": ("leaf_",), "table": ("citrus_", "celadon_", "porcelain_", "infusion_", "stem_")}
+    extras = {
+        "tree": ("leaf_", "planter_"),
+        "lamp": ("shade_",),
+        "table": (
+            "binding_",
+            "pages_",
+            "worktop_",
+            "citrus_",
+            "celadon_",
+            "porcelain_",
+            "infusion_",
+            "stem_",
+        ),
+    }
     for key, (l, f, r, t) in room["bounds"].items():
         group = [p for n, p in parts.items() if n.startswith((key + "_", *extras.get(key, ())))]
         require(group, key + " 未生成")

@@ -60,6 +60,10 @@ if args.project:
         extra.update("SM_Batch_" + k for k in ("foil", "bolt", "cage", "fringe"))
         if "YF_Celadon" in weather:
             extra.update("YF_" + n for n in ("Celadon", "Porcelain", "Infusion", "Citrus"))
+        if "YF_Leaf" in weather:
+            extra.add("YF_Leaf")
+        if "YF_Worktop" in weather:
+            extra.update("YF_" + n for n in ("Shade", "Pages", "Planter", "Worktop", "Binding", "Leaf"))
         assert extra <= weather
         weather -= extra
     assert len(weather) == 5

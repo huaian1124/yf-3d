@@ -40,7 +40,50 @@ def material(name, source=None):
             raise RuntimeError("天气材质输出错误 " + key)
 
     inputs = {"Pos": node("WorldPosition"), "Clock": node("Time")}
-    if name in ("Celadon", "Porcelain", "Infusion", "Citrus"):
+    if name in ("Pages", "Shade", "Planter", "Binding", "Leaf"):
+        # 纸张、灯罩和陶胎共享毫米级斑点，纹路沿各自加工方向分布。
+        pos = {"Pos": inputs["Pos"]}
+        code = """
+float fine=frac(sin(dot(floor(Pos*9.),float3(16.43,5.87,7.73)))*27153.);
+float band=sin(Pos.z*17.+.6*sin(Pos.x*.49)+.39*sin(Pos.y*.57));
+"""
+        if name == "Pages":
+            color = "float3(.60,.46,.294)*(.89+.09*fine+.055*band+.04*sin(Pos.z*52.))"
+        elif name == "Planter":
+            color = "float3(.254,.094,.047)*(.75+.17*fine+.078*band+.1*sin(Pos.y*.53+Pos.z*.4))*(.66+.34*smoothstep(0.,14.,Pos.z))"
+        elif name == "Shade":
+            color = "float3(.36,.19,.085)*(.73+.21*fine+.06*band)"
+            out(
+                field(
+                    mat,
+                    code
+                    + """
+float glow=1.-.82*smoothstep(4.,23.,abs(Pos.z-168.));
+return float3(1.,.55,.22)*(.13+.63*glow)*(.86+.2*fine+.06*band);
+""",
+                    pos,
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "EMISSIVE_COLOR",
+            )
+        elif name == "Leaf":
+            color = "lerp(float3(.018,.051,.013),float3(.095,.171,.024),saturate(.39+.002*(Pos.z-112.)+.29*sin(.42*Pos.x+.33*Pos.y)+.08*fine))"
+        else:
+            code += """
+float book=floor((Pos.z-46.)/3.8);
+float a=.10472*book;
+float2 p=Pos.xy-float2(-32.,-74.);
+float2 localUV=float2(p.x*cos(a)-p.y*sin(a),p.y*cos(a)+p.x*sin(a));
+float wear=smoothstep(.915,1.,max(abs(localUV.x)/19.,abs(localUV.y)/14.));
+float weave=sin(localUV.x*29.)*cos(localUV.y*28.);
+"""
+            color = "lerp(book < 1.0 ? float3(.027,.043,.05):(book < 2.0 ? float3(.35,.241,.125):float3(.172,.044,.023)),float3(.43,.27,.12),wear*(.15+.43*fine))*(.88+.12*fine+.065*weave)"
+        out(
+            field(mat, code + "return " + color + ";", pos, u.CustomMaterialOutputType.CMOT_FLOAT3),
+            "BASE_COLOR",
+        )
+        out(node("Constant", r=0.48 if name == "Leaf" else 0.74), "ROUGHNESS")
+    elif name in ("Celadon", "Porcelain", "Infusion", "Citrus"):
         # 世界坐标以厘米计。釉层用拉坯细纹，果皮用分散的凹点和色差。
         base, rough = {
             "Celadon": ("float3(.026,.113,.095)", 0.21),
@@ -93,7 +136,7 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             "BASE_COLOR",
         )
         out(node("Constant", r=0.67), "ROUGHNESS")
-    elif name == "WetOak":
+    elif name in ("WetOak", "Worktop"):
         textures = {
             str(t.parameter_info.name): t.parameter_value
             for t in source.get_editor_property("texture_parameter_values")
@@ -104,31 +147,58 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             texture=textures["NormalTexture"],
             sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL,
         )
-        # 板缝和斑驳吸水区保留木纹，高处的干区反射更粗糙。
-        wet = field(
-            mat,
-            """
+        if name == "Worktop":
+            # 主要磨损落在常接触的桌边，杯底留下不完整的浅色水圈。
+            patina = field(
+                mat,
+                """
+float2 p=Pos.xy-float2(0.,-74.);
+float fiber=sin(p.y*4.6+2.*sin(p.x*.15))+sin(p.x*.63+p.y*.9);
+float edge=smoothstep(.91,1.,max(abs(p.x)/77.,abs(p.y)/42.));
+float ring=abs(length(p-float2(-12.,22.))-4.5);
+float stain=(1.-smoothstep(.12,.34,ring))*saturate(.53+.38*fiber);
+float mark=exp(-19.*abs(p.y-9.+p.x*.23))*smoothstep(0.,1.,1.-abs(p.x-37.)/9.);
+return saturate(.12+.05*fiber+edge*(.61+.14*fiber)+.59*stain+mark*.31);
+""",
+                {"Pos": inputs["Pos"]},
+            )
+            out(
+                field(
+                    mat,
+                    "return Albedo.rgb*lerp(float3(.46,.22,.105),float3(.84,.55,.33),Wear);",
+                    {"Albedo": color, "Wear": patina},
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "BASE_COLOR",
+            )
+            out(field(mat, "return .41+.29*Wear;", {"Wear": patina}), "ROUGHNESS")
+            out(normal, "NORMAL")
+        else:
+            # 板缝和斑驳吸水区保留木纹，高处的干区反射更粗糙。
+            wet = field(
+                mat,
+                """
 float2 p=Pos.xy;
 float grain=sin(p.x*.17+sin(p.y*.035))*sin(p.y*.048)+.55*sin(p.x*.29+p.y*.022);
 float seam=smoothstep(.0,.075,abs(frac((p.x+330.)/20.+.5)-.5));
 return saturate(.64+.26*grain+.18*sin(.08*p.x-.041*p.y))*seam*smoothstep(370.,475.,-Pos.x);
 """,
-            {"Pos": inputs["Pos"]},
-        )
-        out(
-            field(
-                mat,
-                "return Albedo.rgb*lerp(float3(.63,.71,.78),float3(.22,.32,.39),Wet);",
-                {"Albedo": color, "Wet": wet},
-                u.CustomMaterialOutputType.CMOT_FLOAT3,
-            ),
-            "BASE_COLOR",
-        )
-        out(field(mat, "return lerp(.59,.09,Wet);", {"Wet": wet}), "ROUGHNESS")
-        out(
-            field(
-                mat,
-                """
+                {"Pos": inputs["Pos"]},
+            )
+            out(
+                field(
+                    mat,
+                    "return Albedo.rgb*lerp(float3(.63,.71,.78),float3(.22,.32,.39),Wet);",
+                    {"Albedo": color, "Wet": wet},
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "BASE_COLOR",
+            )
+            out(field(mat, "return lerp(.59,.09,Wet);", {"Wet": wet}), "ROUGHNESS")
+            out(
+                field(
+                    mat,
+                    """
 float2 tile=Pos.xy*.043;
 float seed=frac(sin(dot(floor(tile),float2(45.59,18.33)))*13741.);
 float age=frac(Clock*1.55+seed*9.);
@@ -137,11 +207,11 @@ float r=length(delta);
 float ripple=sin(80.*(r-age*.27))*exp(-28.*abs(r-age*.27))*(1.-age);
 return normalize(float3(Nrm.xy*(.75-.52*Wet)+delta/(r+.0001)*ripple*.18*Wet,1.));
 """,
-                {**inputs, "Wet": wet, "Nrm": normal},
-                u.CustomMaterialOutputType.CMOT_FLOAT3,
-            ),
-            "NORMAL",
-        )
+                    {**inputs, "Wet": wet, "Nrm": normal},
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "NORMAL",
+            )
     else:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_UNLIT)
@@ -192,9 +262,12 @@ def apply_rain(actors):
     oak = None
     loam = material("Loam")
     wood = None
+    blanket = None
     pottery = {}
+    details = {}
     beds = []
     sprouts = []
+    herbs = []
     groups = {k: [] for k in ("foil", "bolt", "cage", "fringe")}
     count = 0
     for a in actors.get_all_level_actors():
@@ -209,10 +282,16 @@ def apply_rain(actors):
         c = a.static_mesh_component
         label = a.get_actor_label()
         kind = label.split("_")[0]
+        if kind == "throw":
+            blanket = a
         if kind in ("celadon", "porcelain", "infusion", "citrus"):
             if kind not in pottery:
                 pottery[kind] = material(kind.title())
             c.set_material(0, pottery[kind])
+        if kind in ("worktop", "shade", "planter", "pages", "leaf", "binding"):
+            if kind not in details:
+                details[kind] = material(kind.title(), c.get_material(0))
+            c.set_material(0, details[kind])
         if label.startswith("deck_"):
             if oak is None:
                 oak = material("WetOak", c.get_material(0))
@@ -227,7 +306,9 @@ def apply_rain(actors):
             wood = c.get_material(0)
         if label.startswith("shore_grass_medium_02_"):
             sprouts.append(a)
-        group = groups.get(label.split("_")[0])
+        if label.startswith(("shore_periwinkle_plant_", "shore_fern_02_")):
+            herbs.append(a)
+        group = groups.get(kind)
         if group is not None:
             group.append(a)
         if label.startswith(("foil_", "bolt_", "rivet_", "fringe_", "cord_", "cage_")):
@@ -250,6 +331,7 @@ def apply_rain(actors):
         raise RuntimeError("缺少标准湖岸的种植槽或草丛")
     # 使用现有的木材和草丛网格，在两个种植槽的边缘形成错落的小簇。
     cube = u.load_asset("/Engine/BasicShapes/Cube")
+    herbs.sort(key=lambda a: a.get_actor_label())
     for center, extent in beds:
         for sign in (-1, 1):
             for axis in (0, 1):
@@ -263,11 +345,19 @@ def apply_rain(actors):
                 rim.set_actor_scale3d(u.Vector(sx / 100, sy / 100, (2 * extent.z + 4) / 100))
                 c.set_material(0, wood)
                 rim.set_actor_label("RainPlanter")
-        for i in range(12):
-            sample = sprouts[i].static_mesh_component
+        # 按同类成簇布置，错开花坛两侧的位置与高度。
+        for i in range(18 if herbs else 12):
+            sample = (sprouts[i] if i < 12 else herbs[(i - 12) * 7 % len(herbs)]).static_mesh_component
+            side = 1 if center.y > 0 else -1
+            px = (
+                (-1 if i % 2 else 1) * (0.38 + 0.13 * ((i * 7) % 4))
+                if i < 12
+                else (0.56, -0.39, 0.27, -0.54, 0.52, -0.28)[i - 12]
+            )
+            v = (i - 5.5) / 6 if i < 12 else (-0.76, -0.65, -0.49, 0.21, 0.32, 0.68)[i - 12]
             pos = u.Vector(
-                center.x + (-1 if i % 2 else 1) * (0.38 + 0.13 * ((i * 7) % 4)) * extent.x,
-                center.y + extent.y * (i - 5.5) / 6,
+                center.x + side * px * extent.x,
+                center.y + side * v * extent.y,
                 center.z + extent.z - 2,
             )
             grass = actors.spawn_actor_from_class(
@@ -278,8 +368,17 @@ def apply_rain(actors):
             c.set_static_mesh(sample.static_mesh)
             c.set_material(0, sample.get_material(0))
             c.set_cast_shadow(False)
-            grass.set_actor_scale3d(u.Vector(1.24, 1.16, 1.0 + 0.23 * (i % 5)))
+            grass.set_actor_scale3d(
+                u.Vector(1.24, 1.16, 1.0 + 0.23 * (i % 5)) if i < 12 else u.Vector(0.77, 0.77, 0.88)
+            )
             grass.set_actor_label("RainGrass")
+    if details.keys() - {"leaf"} and len(details) != 6:
+        raise RuntimeError("缺少书房细节材质")
+    if "worktop" in details and blanket:
+        # 新坐垫边角比中心高，留出一厘米避免绒面穿出毯子。
+        blanket.static_mesh_component.set_mobility(u.ComponentMobility.MOVABLE)
+        blanket.set_actor_location(blanket.get_actor_location() + u.Vector(0, 0.4, 1.0), False, True)
+        u.log("YF blanket adjusted")
     if pottery and len(pottery) != 4:
         raise RuntimeError("茶具或果盘不完整")
     if count != 52:
@@ -318,7 +417,7 @@ def apply_rain(actors):
     a.set_actor_enable_collision(False)
     a.set_actor_label("YF_Steam")
     # 不投动态阴影的小范围暖光，保留雨天冷暖层次。
-    for x, y, z, intensity, radius in [(196, -215, 168, 0.45, 210), (0, 460, 215, 1.2, 225)]:
+    for x, y, z, intensity, radius in [(196, -215, 168, 1.35, 235), (0, 460, 215, 1.2, 225)]:
         a = actors.spawn_actor_from_class(u.PointLight, u.Vector(x, y, z))
         c = a.light_component
         c.set_mobility(u.ComponentMobility.MOVABLE)
@@ -326,4 +425,5 @@ def apply_rain(actors):
         c.set_light_color(u.LinearColor(1, 0.58, 0.25, 1))
         c.set_intensity(intensity)
         c.set_attenuation_radius(radius)
+    u.log("YF interior " + str(sorted(details)) + " herbs " + str(len(herbs)))
     u.log(f"YF rain: 52 deck boards, 12 rain layers, 2 glass sheets, {len(pottery)} still life materials")

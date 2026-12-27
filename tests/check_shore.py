@@ -23,7 +23,9 @@ with tempfile.TemporaryDirectory() as tmp:
     for size in ([6000, 5600, 3000], [9000, 9000, 4200]):
         config.write_text(json.dumps({"size_mm": size}))
         script, room = build_room(config, True, True)
-        assert script.count(b"leaf_") == 42 and script.count(b"citrus_") == 3
+        assert script.count(b"pages_") == 3 and script.count(b"binding_") == 9
+        assert all(script.count(tag) == 1 for tag in (b"shade_", b"worktop_", b"planter_"))
+        assert script.count(b"leaf_") == 70 and script.count(b"citrus_") == 3
         assert b"throw_" in script and script.count(b"celadon_") == 3
         assert room["shore"]["opening"] > 1 and b"slider_" in script
     config.write_text(json.dumps({"size_mm": [6600, 6400, 3300], "positions_mm": {"lamp": [-2400, 0]}}))
