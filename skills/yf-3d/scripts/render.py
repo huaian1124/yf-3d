@@ -315,6 +315,8 @@ def main():
     parser.add_argument("--side",type=Path,help="配合 --profile 的右侧正交视图")
     parser.add_argument("--design",action="store_true",help="根据图片或中文短句生成三份可编辑方案并择优")
     parser.add_argument("--reference",type=Path,help="本地 PNG/JPEG 参考图，对照审查或配合 --design")
+    parser.add_argument("--height-mm",type=float,help="放样主体的实际高度，毫米")
+    parser.add_argument("--depth-mm",type=float,help="放样主体的最大前后深度，毫米")
     parser.add_argument("--width-mm",type=float,help="输入轮廓的目标总宽，毫米，不含另加的把手")
     parser.add_argument("--edit",action="append",default=[],help="修改计划属性，例如 body.material=gold")
     parser.add_argument("output",type=Path,help="新建交付目录")
@@ -429,6 +431,9 @@ def main():
         parser.error("请输入 .pipe、.txt、.json 或单物体 PNG/JPEG 文件")
     if photo and (not args.width_mm or not 1<=args.width_mm<=100000 or args.reuse):
         parser.error("图片需要 --width-mm 1–100000，不能使用 --reuse")
+    for value in (args.height_mm,args.depth_mm):
+        if value is not None and (not args.profile or not 1<=value<=100000):
+            parser.error("--height-mm 和 --depth-mm 需配合 --profile，范围 1–100000 毫米")
     if not photo and args.width_mm is not None:
         parser.error("--width-mm 仅用于图片")
     if args.edit and (suffix==".pipe" or photo):
@@ -518,7 +523,8 @@ def main():
             from profiles import build_profile,validate_profile
             bake=not args.pbr and not args.handle
             source,meta,views=build_profile(args.source,args.side,args.width_mm,args.size[0]/args.size[1],work,bake,
-                asymmetric=args.asymmetric,wall=args.wall_mm,handle=args.handle,flatten=args.delight)
+                asymmetric=args.asymmetric,wall=args.wall_mm,handle=args.handle,flatten=args.delight,
+                height_mm=args.height_mm,depth_mm=args.depth_mm)
             if bake:
                 args.pbr=work/"surface.json"
         elif extrude:

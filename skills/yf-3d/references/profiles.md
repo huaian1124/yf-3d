@@ -6,7 +6,14 @@
 
 1. 使用同一物体完整正视图和可选的右侧视图，两者保持竖直且视线水平，优先正交拍摄或长焦远拍。允许不同分辨率，按主体总高度配准。程序无法证明两张图属于同一物体。
 2. 优先透明背景 PNG。非透明 PNG 或 JPEG 使用本地 U²-Net，需要先按 [视觉安装](design.md) 运行 setup_vision.py。每张图限 2400 万像素，分析时最长边缩至最多 2048 像素，主体每边至少 48 像素。默认遇到明显的断层、偏心或孔洞会停止。遇到透明玻璃、强阴影和遮挡，先核查分割。
-3. 给出实物正视最大宽度（毫米），包含最宽处的装饰。无侧视时假设各层为圆形，前后中心不随高度移动。偏口时整体宽度可能超过厚度，必须向用户说明。
+3. 给出实物正视最大宽度（毫米），包含最宽处的装饰。无侧视且未指定深度时假设各层为圆形，前后中心不随高度移动。偏口时整体宽度可能超过厚度，必须向用户说明。
+
+## 多视图尺寸标定
+
+- 已知高度、前后最大深度时输入 `--height-mm` 与 `--depth-mm`，也可仅给其中之一。范围均为 1–100000 毫米，尺寸不含新增把手。保持正侧图上下端点完整，先核对视角和主体再指定尺寸。
+- 未给高度时按正面高宽比推算。侧图按主体高度配准，未给深度时按侧面宽高比推算。缺侧图时，即使给了深度，也只能按正面半径比例推测每层深度。
+- 查看 report.json 的 profile。calibration 记录尺寸来源、比例推算值和缩放系数。height_factor 或 depth_factor 明显偏离 1 时，复核输入比例和摄影视角。glb_size_mm 为导出模型的宽、深、高，包含新增把手。silhouette_iou 为标定后投影重合度。edge_p95_mm 是按行计算的左右边界绝对偏差第 95 百分位。无侧图无侧面评分。
+- 这些量用于核查模型是否按输入重建。透视畸变、不可见凹陷、底厚和真实表面形状仍需实物测量或更多视图。
 
 ## 运行
 
@@ -15,7 +22,7 @@
 ~~~powershell
 py -3 -m pip install numpy Pillow
 py -3 -X utf8 scripts/render.py front.png single --profile --width-mm 140 --web
-py -3 -X utf8 scripts/render.py front.png pair --profile --side right.png --width-mm 140 --rtx --web --mp4 --seconds 4
+py -3 -X utf8 scripts/render.py front.png pair --profile --side right.png --width-mm 140 --height-mm 245 --depth-mm 65 --rtx --web --mp4 --seconds 4
 ~~~
 
 - 每个高度用正面宽度和侧面厚度构造一圈 96 个点，以最多 128 层自适应截面在 Bob 中放样。修改 source.pipe 中的 ring(高度, 左右半径, 前后半径, 左右中心, 前后中心)，单位毫米，保持半径为正、高度从小到大。用原来的 surface.json 重新附着纹理。

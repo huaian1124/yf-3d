@@ -95,6 +95,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(outline(folder / "edge.png")[1]) == 98
     single = run("single", "--profile")
     both = run("both", "--profile", "--side", side)
+    calibrated = run("measured", "--profile", "--side", side, "--height-mm", "245", "--depth-mm", "65")
+    assert np.allclose(calibrated["glb_size_mm"], [140, 65, 245], atol=0.001)
+    assert min(calibrated["silhouette_iou"].values()) > 0.98 and max(calibrated["edge_p95_mm"].values()) < 1
+    c = calibrated["calibration"]
+    assert c["side_shape"] == "right_view" and c["height_factor"] > 1.2 and c["depth_factor"] < 0.7
+    partial = run("partial", "--profile", "--depth-mm", "75")
+    assert partial["calibration"]["side_shape"] == "scaled_front" and not partial["depth_assumed"]
+    assert partial["size_mm"][1] == 75 and "side" not in partial["silhouette_iou"]
+    for i, flags in enumerate((("--depth-mm", "50"), ("--profile", "--depth-mm", "nan"),
+                               ("--profile", "--height-mm", "-5"))):
+        run(f"invalid{i}", *flags, error="--depth-mm")
     if args.rtx:
         assert run("rtx", "--profile", "--side", side, "--rtx") == both
         assert (folder / "both/model.glb").read_bytes() == (folder / "rtx/model.glb").read_bytes()

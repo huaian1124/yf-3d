@@ -76,13 +76,27 @@ def sections(z, edges):
 
 
 def build_profile(
-    front, side, width, aspect, work, texture, *, asymmetric=False, wall=None, handle=None, flatten=False
+    front, side, width, aspect, work, texture, *, asymmetric=False, wall=None, handle=None, flatten=False,
+    height_mm=None, depth_mm=None,
 ):
     views = [outline(front, asymmetric)]
     if side:
         views.append(outline(side, asymmetric))
     rgb = views[0][0]
-    height = width * rgb.shape[0] / rgb.shape[1]
+    estimated_height = width * rgb.shape[0] / rgb.shape[1]
+    height = estimated_height if height_mm is None else height_mm
+    calibration = dict(
+        width="provided",
+        height="front_ratio" if height_mm is None else "provided",
+        depth="provided" if depth_mm is not None else ("side_ratio" if side else "assumed"),
+        side_shape="right_view" if side else "scaled_front",
+        front_height_mm=round(estimated_height, 5),
+        height_factor=round(height / estimated_height, 6),
+    )
+    if side:
+        side_rgb = views[1][0]
+        estimated_depth = height * side_rgb.shape[1] / side_rgb.shape[0]
+        calibration["side_depth_mm"] = round(estimated_depth, 5)
     count = max(len(v[1]) for v in views)
     z = np.linspace(0, height, count)
     curves = []
@@ -95,7 +109,7 @@ def build_profile(
         avg = np.convolve(np.pad(spans, n, mode="edge"), kernel / kernel.sum(), mode="valid")
         smoothed = np.where(abs(avg - spans) < 2.5, avg, spans)
         radii = np.interp(z, np.linspace(0, height, len(left)), smoothed[::-1]) * height / (2 * len(left))
-        target = width if not curves else height * image.shape[1] / len(left)
+        target = width if not curves else (depth_mm if depth_mm is not None else estimated_depth)
         center = np.zeros_like(z)
         if asymmetric:
             mid = (left + right + 1 - image.shape[1]) / 2
@@ -107,7 +121,11 @@ def build_profile(
         offsets.append((center - (lo + hi) / 2) * scale)
     rx, ry = curves[0], curves[-1]
     cx, cy = offsets[0], offsets[1] if side else np.zeros_like(z)
+    if not side and depth_mm is not None:
+        ry = rx * (depth_mm / (2 * rx.max()))
     depth = (cy + ry).max() - (cy - ry).min()
+    if side:
+        calibration["depth_factor"] = round(float(depth / estimated_depth), 6)
     edges = [cx - rx, cx + rx, cy - ry, cy + ry]
     keep = sections(z, [-edges[0], edges[1], -edges[2], edges[3]])
     swatch = np.median(sample(views[0], np.array([0]), count)[:, 0], axis=0).astype(int)
@@ -176,7 +194,8 @@ def build_profile(
         delighted=flatten,
         center_travel_mm=[round(float(np.ptp(c[keep])), 4) for c in (cx, cy)],
         foreground=[v[3] for v in views],
-        depth_assumed=not side,
+        depth_assumed=not side and depth_mm is None,
+        calibration=calibration,
         mirrored_color=texture,
     )
     return ("\n".join(lines) + "\n").encode(), meta, views
@@ -210,6 +229,8 @@ def validate_profile(model, meta, views, report):
             xyz = xyz[~inner]
     levels, row = np.unique(xyz[:, 1], return_inverse=True)
     meta["silhouette_iou"] = {}
+    meta["edge_p95_mm"] = {}
+    meta["glb_size_mm"] = size.round(5).tolist()
     for axis, name, view in zip((0, 2), ("front", "side"), views):
         rgb, left, right, _ = view
         h, w = rgb.shape[:2]
@@ -222,7 +243,11 @@ def validate_profile(model, meta, views, report):
         if axis == 2:
             lo, hi = -hi, -lo
         rows = np.linspace(levels[-1], levels[0], h)
-        lpx, rpx = [w / 2 + np.interp(rows, levels, bound) * h / np.ptp(levels) for bound in (lo, hi)]
+        # 标定后水平、竖直方向的每像素毫米数可能不同。
+        mm_per_px = meta["size_mm"][0 if axis == 0 else 1] / w
+        lpx, rpx = [w / 2 + np.interp(rows, levels, bound) * 1000 / mm_per_px for bound in (lo, hi)]
+        errors = np.concatenate((abs(lpx - left), abs(rpx - right - 1)))
+        meta["edge_p95_mm"][name] = round(float(np.percentile(errors, 95) * mm_per_px), 5)
         overlap = np.maximum(0, np.minimum(rpx, right + 1) - np.maximum(lpx, left)).sum()
         iou = overlap / ((right - left + 1).sum() + (rpx - lpx).sum() - overlap)
         require(iou >= 0.9, f"{name} 轮廓重合度仅 {iou:.3f}，请核实视角与主体形状")
