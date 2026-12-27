@@ -1,0 +1,103 @@
+{
+  "frontposts": {
+    "tile_mm": [
+      860,
+      490
+    ],
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "u_axis": "z",
+    "tint": true
+  },
+  "rearposts": {
+    "tile_mm": [
+      860,
+      490
+    ],
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "u_axis": "z",
+    "tint": true
+  },
+  "arms": {
+    "tile_mm": [
+      860,
+      490
+    ],
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "u_axis": "y",
+    "tint": true
+  },
+  "base": {
+    "tile_mm": [
+      860,
+      490
+    ],
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "u_axis": "x",
+    "tint": true
+  },
+  "braces": {
+    "tile_mm": [
+      860,
+      490
+    ],
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "u_axis": "y",
+    "tint": true
+  },
+  "seat": {
+    "tile_mm": [
+      260,
+      230
+    ],
+    "rotation_deg": 15,
+    "base": "rough_linen_diff_1k.jpg",
+    "normal": "rough_linen_nor_gl_1k.jpg",
+    "arm": "rough_linen_arm_1k.jpg",
+    "u_axis": "x",
+    "tint": true
+  },
+  "back": {
+    "tile_mm": [
+      260,
+      230
+    ],
+    "rotation_deg": 0,
+    "base": "rough_linen_diff_1k.jpg",
+    "normal": "rough_linen_nor_gl_1k.jpg",
+    "arm": "rough_linen_arm_1k.jpg",
+    "u_axis": "x",
+    "tint": true
+  },
+  "feet": {
+    "tile_mm": [
+      190,
+      130
+    ],
+    "rotation_deg": 20,
+    "base": "metal_plate_diff_2k.jpg",
+    "normal": "metal_plate_nor_gl_2k.jpg",
+    "arm": "metal_plate_arm_2k.jpg"
+  },
+  "pillow": {
+    "tile_mm": [
+      260,
+      230
+    ],
+    "rotation_deg": -30,
+    "base": "rough_linen_diff_1k.jpg",
+    "normal": "rough_linen_nor_gl_1k.jpg",
+    "arm": "rough_linen_arm_1k.jpg",
+    "u_axis": "x",
+    "tint": true
+  }
+}

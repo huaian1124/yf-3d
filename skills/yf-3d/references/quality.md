@@ -16,7 +16,11 @@
 {"body":{"base":"albedo.jpg","normal":"normal_gl.jpg","arm":"arm.jpg","tile_mm":460}}
 ~~~
 
-base 为 sRGB 颜色，normal 为 OpenGL 切线法线。也可改用灰度 height 生成法线，不能与 normal 同时提供。高度不改变网格。arm 为红通道环境遮蔽、绿通道粗糙度、蓝通道金属度。可改用独立的 ao、roughness、metallic。tile_mm 为纹理重复间距。投影按主法向分轴，强曲率表面可能有接缝。
+base 为 sRGB 颜色，normal 为 OpenGL 切线法线。也可改用灰度 height 生成法线，不能与 normal 同时提供。高度不改变网格。arm 为红通道环境遮蔽、绿通道粗糙度、蓝通道金属度。可改用独立的 ao、roughness、metallic。tile_mm 为纹理重复间距，支持单值或 [U,V] 两个毫米数。投影按主法向分轴，强曲率表面可能有接缝。
+
+- 例如 `{"post":{"base":"wood.jpg","normal":"wood_gl.jpg","u_axis":"z","tile_mm":[860,490],"tint":true}}`。u_axis 选 Bob 世界坐标的 x、y、z，让纹理横向沿对应轴排列，端面保留默认投影。木料按实际顺纹方向选择。回转包裹不指定 u_axis。
+- rotation_deg 可在 -360 到 360 度内旋转，经纬沿毫米空间旋转后再按间距归一化。90 度让 U 指向原 V，切线同步调整。tint 默认 false，设为 true 时用 Bob 原色调制 base 贴图，适合一张布纹多种染色。相同的编码图像只嵌入一次。
+- 从正面和侧面观察，确认纹理跨面走向。查看 report.json 的 pbr、uv_precision 和 GLB 实际切线。方向约束不消除分轴交界处的所有缝隙。
 
 贴图随 GLB、RTX 和 Three.js 交付。Bob 自身的 GIF 和原生时间轴只读取源脚本材质。改贴图应从无贴图源重建。重做时另存贴图清单及授权素材。
 

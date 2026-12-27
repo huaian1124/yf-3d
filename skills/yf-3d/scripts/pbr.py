@@ -50,13 +50,19 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         write_glb(path,scene,buf)
         return report
 
+    images_by_content = {}
+
     def texture(image):
         stream = io.BytesIO()
         image.info.clear()
         image.save(stream, format="PNG")
+        raw = stream.getvalue()
+        if raw in images_by_content:
+            return {"index": images_by_content[raw]}
         images = scene.setdefault("images", [])
         textures = scene.setdefault("textures", [])
-        images.append(dict(bufferView=append(stream.getvalue()), mimeType="image/png"))
+        images_by_content[raw] = len(textures)
+        images.append(dict(bufferView=append(raw), mimeType="image/png"))
         textures.append(dict(source=len(images) - 1))
         return {"index": len(textures) - 1}
 
@@ -67,19 +73,30 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
             if set(spec) != {"projection", "base"}:
                 raise SystemExit("轮廓投影只接受一张外观图")
             spec = {"base": spec["base"]}
-        allowed = {"base", "normal", "height", "arm", "roughness", "metallic", "ao", "tile_mm"}
-        if not isinstance(spec, dict) or not set(spec) <= allowed or not set(spec) - {"tile_mm"}:
+        controls = {"tile_mm", "rotation_deg", "u_axis", "tint"}
+        allowed = {"base", "normal", "height", "arm", "roughness", "metallic", "ao"} | controls
+        if not isinstance(spec, dict) or not set(spec) <= allowed or not set(spec) - controls:
             raise SystemExit("无效 PBR 字段 " + name)
         if ("height" in spec and "normal" in spec) or (
             "arm" in spec and set(spec) & {"ao", "roughness", "metallic"}
         ):
             raise SystemExit("请勿提供重复的法线或 ARM 数据")
         tile = spec.get("tile_mm", 100)
-        if type(tile) not in (int, float) or not 0.01 <= tile <= 100000:
-            raise SystemExit("纹理尺寸超出范围")
+        sizes = tile if isinstance(tile, list) else [tile, tile]
+        if len(sizes) != 2 or not all(type(x) in (int, float) and 0.01 <= x <= 100000 for x in sizes):
+            raise SystemExit("纹理尺寸需要毫米数或两个方向的毫米数，范围 0.01–100000")
+        tint = spec.get("tint", False)
+        if type(tint) is not bool or (tint and "base" not in spec):
+            raise SystemExit("tint 必须为布尔值，启用时需要 base 贴图")
+        grain = spec.get("u_axis")
+        if "u_axis" in spec and (grain not in ("x", "y", "z") or wrap):
+            raise SystemExit("u_axis 仅用于分轴投影，请选 Bob 的 x、y、z")
+        rotation = spec.get("rotation_deg", 0)
+        if type(rotation) not in (int, float) or not -360 <= rotation <= 360:
+            raise SystemExit("纹理转角范围为 -360 至 360 度")
         loaded = {}
         for key, file in spec.items():
-            if key == "tile_mm":
+            if key in controls:
                 continue
             if not isinstance(file, str) or Path(file).anchor or ":" in file or ".." in Path(file).parts:
                 raise SystemExit("仅允许材质目录下的相对路径")
@@ -100,7 +117,13 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         axis = np.abs(normals).argmax(axis=1)
         u = np.eye(3)[(axis + 1) % 3]
         v = np.eye(3)[(axis + 2) % 3]
-        uv = np.column_stack(((xyz * u).sum(1), (xyz * v).sum(1))) * 1000 / tile
+        if grain:
+            # Bob 的 +Y 对应 GLB 的 -Z。端面保留原有分轴投影。
+            direction = np.array({"x":[1,0,0], "y":[0,0,-1], "z":[0,1,0]}[grain])
+            sides = axis != abs(direction).argmax()
+            u[sides] = direction
+            v[sides] = np.cross(np.eye(3)[axis[sides]], direction)
+        uv = np.column_stack(((xyz * u).sum(1), (xyz * v).sum(1))) * 1000
         if profile or wrap:
             # Bob 导出为 Y 向上。同一高度的椭圆环以 X 极值求半径，背面镜像以避免接缝。
             y = xyz[:, 1]
@@ -123,12 +146,19 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
                 # 在最宽截面估算半周长。端盖保留平面投影，侧面切线沿水平环。
                 wall = np.abs(normals[:, 1]) < 0.99999
                 arc = np.pi * (np.ptp(xyz[:, 0]) + np.ptp(xyz[:, 2])) / 4
-                uv[~wall] = xyz[~wall][:, [0, 2]] * 1000 / tile
-                uv[wall] *= np.array([arc, np.ptp(y)]) * 1000 / tile
+                uv[~wall] = xyz[~wall][:, [0, 2]] * 1000
+                uv[wall] *= np.array([arc, np.ptp(y)]) * 1000
                 u[~wall], v[~wall] = (1, 0, 0), (0, 0, 1)
                 v[wall] = (0, -1, 0)
                 u[wall] = np.cross(normals[wall], v[wall]) * np.where(normals[wall, 2:] < 0, -1, 1)
         if not profile:
+            # 在毫米空间旋转，再按各轴间距归一化，避免矩形贴图斜向拉伸。
+            if rotation:
+                angle = np.deg2rad(rotation)
+                c, s = np.cos(angle), np.sin(angle)
+                uv = uv @ np.array([[c, -s], [s, c]])
+                u, v = c*u + s*v, -s*u + c*v
+            uv /= sizes
             center_tiles(uv)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
         if (
@@ -139,19 +169,21 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         mat = scene["materials"][prim["material"]]
         pbr = mat["pbrMetallicRoughness"]
         if "base" in loaded:
-            pbr.update(
-                baseColorTexture=texture(loaded["base"]),
-                baseColorFactor=[1, 1, 1, pbr.get("baseColorFactor", [1] * 4)[3]],
-            )
+            pbr["baseColorTexture"] = texture(loaded["base"])
+            if not tint:
+                pbr["baseColorFactor"] = [1, 1, 1, pbr.get("baseColorFactor", [1] * 4)[3]]
         if "height" in loaded:
             gy, gx = np.gradient(np.asarray(loaded["height"], dtype=float) / 255)
             n = np.dstack((-gx * 6, -gy * 6, np.ones_like(gx)))
             n /= np.linalg.norm(n, axis=2, keepdims=True)
             loaded["normal"] = Image.fromarray(np.rint((n + 1) * 127.5).astype("uint8"))
         if "normal" in loaded:
-            tangent = u - normals * (normals * u).sum(1)[:, None]
-            tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-            sign = np.sign((np.cross(normals, tangent) * v).sum(1))
+            tangent = np.cross(v, normals)
+            length = np.linalg.norm(tangent, axis=1, keepdims=True)
+            if length.min() < 1e-8:
+                raise SystemExit("纹理切线退化 " + name)
+            sign = np.where((tangent*u).sum(1) < 0, -1, 1)
+            tangent *= sign[:, None] / length
             attrs["TANGENT"] = attr(np.column_stack((tangent, sign)), "VEC4")
             mat["normalTexture"] = texture(loaded["normal"])
         if "arm" in loaded:
@@ -174,8 +206,14 @@ def apply_maps(path, config, wrap=False, *, room_kit=False, terrace=None):
         report[name] = (
             {"projection": "profile", "maps": ["base"]}
             if profile
-            else {"tile_mm": tile, "maps": sorted(set(spec) - {"tile_mm"})}
+            else {"tile_mm": tile, "maps": sorted(set(spec) - controls)}
         )
+        if tint:
+            report[name]["tint"] = True
+        if grain:
+            report[name]["u_axis"] = grain
+        if rotation:
+            report[name]["rotation_deg"] = rotation
         if wrap and not profile:
             report[name]["projection"] = "mirrored_wrap"
     scene["buffers"][0]["byteLength"] = len(buf)

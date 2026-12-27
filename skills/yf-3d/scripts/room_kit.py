@@ -232,6 +232,14 @@ def furnish(root, scene, binary, append, attr):
                 name == "frame" and np.ptp(pos[:, 1]) > 1.0
             ):
                 u, v = v, u
+        if name in ("rail", "post"):
+            # 胡桃木顺长轴。横梁、立柱和短边构件分别选择最长方向。
+            axis = int(np.ptp(pos, axis=0).argmax())
+            u = np.roll([1, 0.07, 0.05], axis)
+            v = np.roll([-0.06, 1, 0.95], axis)
+        if name in ("rug", "sofa"):
+            # 大面织物按实际经纬铺设，保留侧边的纹理密度。
+            u, v = [1, 0.31, 0], [0, 0.83, 1]
         if name == "bank":
             u, v = [1, 0.35, 0.08], [0.07, -0.14, 1]
         if name == "shelf":
