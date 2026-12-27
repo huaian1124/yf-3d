@@ -107,6 +107,15 @@ if args.project:
         print(phase, record["engine"], record["instances"], record["unique_meshes"])
 
     capture = args.project / "capture.json"
+    if original.get("studio"):
+        from PIL import Image, ImageStat
+        status = json.loads(capture.read_bytes())
+        assert status["success"] and set(status["images"]) == {"front.png","angle.png","back.png","top.png"}
+        assert all(n>0 for n in status["size_cm"])
+        for name in status["images"]:
+            with Image.open(args.project / "Renders" / name) as im:
+                assert im.size==(1920,1080) and ImageStat.Stat(im.convert("L")).stddev[0]>10
+        print("已复核 UE 棚拍四机位与实际边界",status["size_cm"])
     if (args.project / "SourceArt/Environment.hdr").exists():
         from PIL import Image, ImageStat
 

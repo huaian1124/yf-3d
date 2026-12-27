@@ -18,11 +18,12 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def stage(source, dest, hdr=None):
+def stage(source, dest, hdr=None, studio=False):
     source = source.resolve(strict=True)
     dest = dest.resolve()
     require(not dest.exists(), "UE 交付目录必须是新目录")
     report = json.loads((source / "report.json").read_bytes())
+    require(not studio or (hdr is None and not report.get("room")), "产品棚拍不能与房间或湖岸 HDR 混用")
     glb = source / "model.glb"
     require(digest(glb) == report["model_sha256"], "模型与报告不一致")
     scene, _ = read_glb(glb)
@@ -53,6 +54,7 @@ def stage(source, dest, hdr=None):
             )
             project["Plugins"].append({"Name": "HDRIBackdrop", "Enabled": True})
             shutil.copyfile(hdr, data / "Environment.hdr")
+        if hdr is not None or studio:
             shutil.copyfile(Path(__file__).with_name("ue_capture.py"), root / "ue_capture.py")
         (root / "YFShore.uproject").write_text(json.dumps(project, indent=2), encoding="utf8")
         (root / "Config/DefaultEngine.ini").write_text(
@@ -62,6 +64,7 @@ def stage(source, dest, hdr=None):
         )
         manifest = {
             "files": {p.name: digest(p) for p in (scale, data / "Shore.glb")},
+            "studio": studio,
             "meshes": len(scene["meshes"]),
             "full_precision_uv": report.get("uv_precision", {}).get("risk", []),
             "instances": sum("mesh" in n for n in scene["nodes"]),
@@ -96,6 +99,7 @@ def run(dest, editor):
             digest(dest / "SourceArt/Environment.hdr") == manifest["files"]["Environment.hdr"],
             "环境文件已改变",
         )
+    if manifest.get("studio") or "Environment.hdr" in manifest["files"]:
         modes.append("capture")
     for mode in modes:
         if mode == "capture":
@@ -138,9 +142,10 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("project", type=Path)
     parser.add_argument("--editor", type=Path)
+    parser.add_argument("--studio",action="store_true",help="按实际静态网格范围拍摄产品和沙盘")
     parser.add_argument("--hdr", type=Path, help="湖岸工程可选的环境光和 UE 静帧拍摄")
     args = parser.parse_args()
-    stage(args.source, args.project, args.hdr)
+    stage(args.source, args.project, args.hdr, args.studio)
     print("已准备 UE 项目", args.project)
     if args.editor:
         run(args.project.resolve(), args.editor.resolve())

@@ -27,20 +27,54 @@ world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
 folder = root / ("WalkViews" if walk else "Renders")
 folder.mkdir()
 status = dict(engine=u.SystemLibrary.get_engine_version(), success=False, images=[])
-room = json.loads((root / "SourceArt/manifest.json").read_bytes())["room"]
-width, depth, _ = room["size"]
-tx, ty, bx, by = room["bounds"]["table"]
-px = -width * 50
-shots = [
-    ("room", (65, depth * 50 - 42, 155), (-5, -98), 84),
-    ("inside", (px + 110, 0, 155), (-7, 180), 80),
-    ("threshold", (px - 22, 0, 155), (-7, 180), 80),
-    ("dock", (px - 165, 51, 152), (-9, -174), 84),
-    ("edge", (px - 125, 230, 150), (-12, 136), 78),
-    ("reverse", (px - 460, 0, 155), (-5, 0), 80),
-    ("tea", ((tx + bx) * 50 + 51, -(ty + by) * 50 + 105, 110), (-26, -115), 55),
-    ("mooring", (px - 461, -16, 103), (-16, -139), 65),
-]
+manifest = json.loads((root / "SourceArt/manifest.json").read_bytes())
+room = manifest["room"]
+if manifest.get("studio"):
+    import math
+    # 读取导入后的实际厘米边界，包括节点变换，不使用照片估计的尺寸。
+    boxes = [a.get_actor_bounds(False) for a in actors.get_all_level_actors()
+             if isinstance(a,u.StaticMeshActor) and a.static_mesh_component.static_mesh
+             and a.static_mesh_component.static_mesh.get_path_name().startswith("/Game/Assets_Shore/")]
+    if not boxes:
+        raise RuntimeError("未找到棚拍对象")
+    lo = [min(getattr(p,k)-getattr(r,k) for p,r in boxes) for k in "xyz"]
+    hi = [max(getattr(p,k)+getattr(r,k) for p,r in boxes) for k in "xyz"]
+    x,y,z = [(a+b)/2 for a,b in zip(lo,hi)]
+    span = math.dist(lo,hi)
+    status["size_cm"] = [round(b-a,4) for a,b in zip(lo,hi)]
+    floor = actors.spawn_actor_from_class(u.StaticMeshActor, u.Vector(x,y,lo[2]-5))
+    floor.static_mesh_component.set_static_mesh(u.load_asset("/Engine/BasicShapes/Cube"))
+    floor.static_mesh_component.set_material(0,u.load_asset("/Engine/BasicShapes/BasicShapeMaterial"))
+    floor.set_actor_scale3d(u.Vector(span/2,span/2,0.1))
+    for light in actors.get_all_level_actors():
+        if isinstance(light,u.DirectionalLight):
+            light.light_component.set_mobility(u.ComponentMobility.MOVABLE)
+            light.set_actor_rotation(u.Rotator(pitch=-46,yaw=-130,roll=0),False)
+    fill = actors.spawn_actor_from_class(u.DirectionalLight,u.Vector(0,0,500),u.Rotator(pitch=-34,yaw=48,roll=0))
+    fill.light_component.set_mobility(u.ComponentMobility.MOVABLE)
+    fill.light_component.set_intensity(1.9)
+    fill.light_component.set_cast_shadows(False)
+    floor.set_actor_label("YF_Platform")
+    shots=[]
+    for label,az,el in (("front",90,25),("angle",58,30),("back",-110,26),("top",90,72)):
+        distance=span*1.56
+        h=distance*math.cos(math.radians(el))
+        pos=(x+h*math.cos(math.radians(az)),y+h*math.sin(math.radians(az)),z+distance*math.sin(math.radians(el)))
+        shots.append((label,pos,(-el,az-180),57))
+else:
+    width, depth, _ = room["size"]
+    tx, ty, bx, by = room["bounds"]["table"]
+    px = -width * 50
+    shots = [
+        ("room", (65, depth * 50 - 42, 155), (-5, -98), 84),
+        ("inside", (px + 110, 0, 155), (-7, 180), 80),
+        ("threshold", (px - 22, 0, 155), (-7, 180), 80),
+        ("dock", (px - 165, 51, 152), (-9, -174), 84),
+        ("edge", (px - 125, 230, 150), (-12, 136), 78),
+        ("reverse", (px - 460, 0, 155), (-5, 0), 80),
+        ("tea", ((tx + bx) * 50 + 51, -(ty + by) * 50 + 105, 110), (-26, -115), 55),
+        ("mooring", (px - 461, -16, 103), (-16, -139), 65),
+    ]
 
 
 def light_scene():
@@ -171,10 +205,10 @@ def tick(dt):
         finish()
 
 
-if not walk:
+if not walk and not manifest.get("studio"):
     light_scene()
 cameras = setup_cameras()
-u.SystemLibrary.execute_console_command(world, "r.ExposureOffset -0.75")
+u.SystemLibrary.execute_console_command(world, "r.ExposureOffset 1.15" if manifest.get("studio") else "r.ExposureOffset -0.75")
 start_view()
 u.EditorPythonScripting.set_keep_python_script_alive(True)
 handle = u.register_slate_post_tick_callback(tick)
