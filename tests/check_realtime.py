@@ -86,6 +86,8 @@ if args.project:
         extra.update(decoration)
         if "YF_Celadon" in weather:
             extra.update("YF_" + n for n in ("Celadon", "Porcelain", "Infusion", "Citrus"))
+        if "YF_Bank" in weather:
+            extra.add("YF_Bank")
         if "YF_Bark" in weather:
             extra.add("YF_Bark")
         if "YF_Leaf" in weather:

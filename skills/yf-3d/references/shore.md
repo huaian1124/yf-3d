@@ -21,6 +21,12 @@ room.json 可用 `{"size_mm":[6600,6400,3300]}`。位置微调见 [基础阅读�
 4. report.room.shore.instances 按对象计数，松树的树皮和针叶使用两个网格节点。triangles 记录湖岸模型按实例展开后的三角形数，Bob 部分另计。使用渲染时间和 GPU 同步测试核对实际帧率，视频编码帧率独立验收。
 5. 导航碰撞覆盖墙面、门洞、家具矩形、花坛、主通道与栈桥边界。不会逐片检测枝叶或模拟缆绳与水体的真实受力。近景查叶缘闪烁、门窗穿插、水面远端接缝和木板重复。实际交付须说明设备和引擎限制。
 
+## 4.8 的岸线衔接
+
+湖面扩大到 164 米见方，延伸到岸坡下方。坡面和种植点使用相同的剖面函数，标准水线为 -0.82 米。室内范围留出地板净空。UE 侧视角用相机到水面的距离控制远处过渡。横移、转身和俯视都要检查。背景仍采用固定机位的全景，岸坡用于衔接房屋与水面，未开放上岸行走。
+
+立柱、挂板等木材使用重复 UV 时，先对整个零件消去整数周期偏移。不要逐顶点取模，否则跨周期三角形会产生新的折线。用半精度回读检查横向坐标数量和最大误差。
+
 ## 4.7 的岩礁与视差
 
 两组中景岩礁复用现有苔石、灌木和松树。树干和针叶分为两个网格，共用位姿。水面标高为 -0.82 米，植被根部按指定苔石中心的实测高度定位。换用其他扫描资产需重测。岩礁能呈现视差，不开放上岛。山脊和天空仍来自固定全景。
@@ -31,7 +37,7 @@ room.json 可用 `{"size_mm":[6600,6400,3300]}`。位置微调见 [基础阅读�
 py -3 -X utf8 scripts/room_kit.py D:/Tools/yf-3d/lodge --terrace --detail
 ~~~
 
-首次执行会额外下载 8K 全景和两套 2K 材质。采用 [属都湖](https://polyhaven.com/a/shudu_lake)、[粗木材](https://polyhaven.com/a/rough_wood) 和 [叠石墙](https://polyhaven.com/a/stacked_stone_wall)，适用 [CC0](https://polyhaven.com/license)。文件与 SHA-256 见 assets/lake-detail.json。使用同一个素材目录按上文生成模型。已有基础包仍支持 4K 流程。网页和传统预览继续使用 4K，UE 导入时传入 shudu_lake_8k.hdr。
+首次执行会额外下载 8K 全景和三套 2K 材质。新增 [林地土壤](https://polyhaven.com/a/forest_ground_04) 的文件与 SHA-256 见 assets/bank.json。采用 [属都湖](https://polyhaven.com/a/shudu_lake)、[粗木材](https://polyhaven.com/a/rough_wood) 和 [叠石墙](https://polyhaven.com/a/stacked_stone_wall)，适用 [CC0](https://polyhaven.com/license)。文件与 SHA-256 见 assets/lake-detail.json。使用同一个素材目录按上文生成模型。已有基础包仍支持 4K 流程。网页和传统预览继续使用 4K，UE 导入时传入 shudu_lake_8k.hdr。
 
 新版屋檐、木挂板、灯座、石基与书架都在 Bob 几何中生成。打印或导出原始 .pipe 不会携带 GLB 阶段加入的木石贴图和书脊图集。
 

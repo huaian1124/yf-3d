@@ -54,7 +54,9 @@ def animated_material(source, water, rain=False):
             mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
             mat.set_editor_property("dither_opacity_mask", True)
             fade = node("Saturate")
-            link(op("Divide", op("Subtract", scalar(5900), node("PixelDepth")), scalar(3250)), fade, "")
+            # 视深会随转头改变，改用相机至水面点的实际距离。
+            distance = op("Distance", node("CameraPositionWS"), node("WorldPosition"))
+            link(op("Divide", op("Subtract", scalar(5900), distance), scalar(3250)), fade, "")
             output(fade, "OPACITY_MASK")
         uv = node("TextureCoordinate")
         waves = []

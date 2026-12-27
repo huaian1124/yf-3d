@@ -16,6 +16,7 @@ args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from room import build_room
 from room_kit import prepare
+from shore import bank_profile
 from studio import read_glb
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -29,6 +30,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b"throw_" in script and script.count(b"celadon_") == 3
         assert b"foil_" not in script and script.count(b"spine_") == 102
         assert script.count(b"porch_") == 2 and script.count(b"rafter_") == 15
+        assert script.count(b"bank_") == 1
+        w, d, h = room["size"]
+        for i in range(-124, 125):
+            y = 0.25 * i
+            profile = bank_profile(-w / 2, d, y)
+            assert all(a[0] < b[0] for a, b in zip(profile, profile[1:]))
+            assert profile[0][1] < profile[1][1] == -0.82 < profile[2][1]
+            if -d / 2 - 2.95 <= y <= d / 2:
+                assert profile[6][0] > w / 2 and max(z for _, z in profile[:7]) < -0.11
         assert room["shore"]["opening"] > 1 and b"slider_" in script
     config.write_text(json.dumps({"size_mm": [6600, 6400, 3300], "positions_mm": {"lamp": [-2400, 0]}}))
     try:

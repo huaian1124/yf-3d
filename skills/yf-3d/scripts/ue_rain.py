@@ -144,7 +144,7 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             "BASE_COLOR",
         )
         out(node("Constant", r=0.67), "ROUGHNESS")
-    elif name in ("WetOak", "Worktop", "Bark"):
+    elif name in ("WetOak", "Worktop", "Bark", "Bank"):
         textures = {
             str(t.parameter_info.name): t.parameter_value
             for t in source.get_editor_property("texture_parameter_values")
@@ -155,7 +155,28 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             texture=textures["NormalTexture"],
             sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL,
         )
-        if name == "Bark":
+        if name == "Bank":
+            # 水线标高为 -82 厘米。按真实高程沿坡面形成不等宽的潮湿带。
+            wet = field(
+                mat,
+                """
+float trail=3.*sin(Pos.y*.066+sin(.05*Pos.x))+2.*cos(Pos.x*.23);
+return 1.-smoothstep(-80.,-45.,Pos.z+trail);
+""",
+                {"Pos": inputs["Pos"]},
+            )
+            out(
+                field(
+                    mat,
+                    "return Albedo.rgb*lerp(float3(.53,.60,.38),float3(.20,.23,.18),Wet);",
+                    {"Albedo": color, "Wet": wet},
+                    u.CustomMaterialOutputType.CMOT_FLOAT3,
+                ),
+                "BASE_COLOR",
+            )
+            out(field(mat, "return .81-.45*Wet;", {"Wet": wet}), "ROUGHNESS")
+            out(normal, "NORMAL")
+        elif name == "Bark":
             # 保留扫描法线，靠近岸边的树根较湿，树皮反射随高度变化。
             damp = field(
                 mat,
@@ -391,16 +412,18 @@ def apply_rain(actors):
             if bark is None:
                 bark = material("Bark", c.get_material(0))
             c.set_material(0, bark)
+        if kind == "bank":
+            c.set_material(0, material("Bank", c.get_material(0)))
         if kind == "porch":
             porch.append(a.get_actor_bounds(False)[0])
         if kind == "foil":
             # 将 2 毫米的金线完整放到书脊表面，避免与书皮共面。
             c.set_mobility(u.ComponentMobility.MOVABLE)
             a.set_actor_location(a.get_actor_location() + u.Vector(-0.10, 0, 0), False, True)
-        # 远礁不在步行范围内。省去两株密集针叶的逐片投影，保留树干和岩石投影。
+        # 远礁及远岸省去针叶逐片投影，保留树干和岩石投影。
         if (
             label.startswith("shore_pine_sapling_small_")
-            and a.get_actor_location().x < -2000
+            and (a.get_actor_location().x < -2000 or abs(a.get_actor_location().y) > 1100)
             and c.get_material(0).get_name() == "pine_sapling_small_twig"
         ):
             c.set_cast_shadow(False)

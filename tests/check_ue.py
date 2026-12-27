@@ -18,7 +18,27 @@ from ue_stage import stage, digest
 # 4.6 的独立金线应完全消失，所有书脊都使用同一张可过滤图集。
 from studio import read_glb
 
-scene, _ = read_glb(args.source / "model.glb")
+scene, data = read_glb(args.source / "model.glb")
+if any(m["name"].startswith("bank_") for m in scene["meshes"]):
+    import struct
+
+    for mesh in scene["meshes"]:
+        kind = mesh["name"].split("_")[0]
+        attrs = mesh["primitives"][0]["attributes"]
+        if kind == "lake":
+            pos = scene["accessors"][attrs["POSITION"]]
+            # 所有可行走机位与水面边缘之间都要容得下 59 米渐隐距离。
+            assert all(pos["min"][i] < -74 and pos["max"][i] > 64 for i in (0, 2))
+        if kind in ("column", "frame", "rafter", "siding"):
+            a = scene["accessors"][attrs["TEXCOORD_0"]]
+            view = scene["bufferViews"][a["bufferView"]]
+            start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+            uv = list(struct.iter_unpack("<ff", data[start : start + a["count"] * 8]))
+            half = [struct.unpack("<ee", struct.pack("<ee", u, v)) for u, v in uv]
+            assert max(abs(i - j) for old, new in zip(uv, half) for i, j in zip(old, new)) < 0.001
+            if kind == "column":
+                assert len({u for u, v in half}) > 16
+
 spines = [m for m in scene["meshes"] if m["name"].startswith("spine_")]
 if spines:
     assert len(spines) == 102 and not any(m["name"].startswith("foil_") for m in scene["meshes"])
@@ -96,6 +116,11 @@ if args.project:
             "mooring.png",
         }
         assert status["pine_triangles"] > 100000
+        if "bank_after" in status:
+            bank = next(m for m in scene["meshes"] if m["name"].startswith("bank_"))
+            count = scene["accessors"][bank["primitives"][0]["indices"]]["count"] // 3
+            assert status["bank_after"] == count
+
         for name in status["images"]:
             with Image.open(args.project / "Renders" / name) as image:
                 assert image.size == (1920, 1080)

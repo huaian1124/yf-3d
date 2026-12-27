@@ -22,6 +22,8 @@ def prepare(directory, download=False, terrace=False, detail=False):
         manifest += json.loads((ASSETS / "shore.json").read_bytes())
     if detail or (terrace and (directory / "shudu_lake_8k.hdr").exists()):
         manifest += json.loads((ASSETS / "lake-detail.json").read_bytes())
+    if detail or (terrace and (directory / "forest_ground_04_diff_2k.jpg").exists()):
+        manifest += json.loads((ASSETS / "bank.json").read_bytes())
     for url, digest in manifest:
         path = directory / url.split("/")[-1]
         if not path.exists() and download:
@@ -67,9 +69,14 @@ def furnish(root, scene, binary, append, attr):
     def texture(key, layer):
         if (key, layer) in textures:
             return textures[key, layer]
-        res = "2k" if key in ("rough_wood", "stacked_stone_wall") else "1k"
+        res = "2k" if key in ("rough_wood", "stacked_stone_wall", "forest_ground_04") else "1k"
         data = (root / f"{key}_{layer}_{res}.jpg").read_bytes()
-        if layer == "diff" and key not in ("oak_wood_planks", "stacked_stone_wall", "rough_wood"):
+        if layer == "diff" and key not in (
+            "oak_wood_planks",
+            "stacked_stone_wall",
+            "rough_wood",
+            "forest_ground_04",
+        ):
             # 保留扫描纹理的细节，由材质颜色控制布料染色和木材色调。
             with Image.open(io.BytesIO(data)) as src:
                 mono = src.convert("L")
@@ -191,7 +198,9 @@ def furnish(root, scene, binary, append, attr):
             )
         elif name == "deck":
             key, meters, tint = "oak_wood_planks", 1.95, [0.59, 0.69, 0.79]
-        elif name == "earth":
+        elif name == "bank" and (root / "forest_ground_04_diff_2k.jpg").exists():
+            key, meters, tint = "forest_ground_04", 3.1, [0.62, 0.7, 0.47]
+        elif name in ("earth", "bank"):
             key, meters, tint = "white_plaster_02", 0.51, [0.19, 0.13, 0.066]
         elif name == "floor":
             key, meters, tint = "oak_wood_planks", 2.5, [0.85, 0.86, 0.88]
@@ -223,6 +232,8 @@ def furnish(root, scene, binary, append, attr):
                 name == "frame" and np.ptp(pos[:, 1]) > 1.0
             ):
                 u, v = v, u
+        if name == "bank":
+            u, v = [1, 0.35, 0.08], [0.07, -0.14, 1]
         if name == "shelf":
             # 让立板顺纹，正面与侧面均保留足够贴图密度。
             u, v = [0.84, 0.04, 1.0], [-0.15, 0.96, 0.06]
@@ -231,7 +242,9 @@ def furnish(root, scene, binary, append, attr):
             tint = [0.28, 0.135, 0.059] if np.ptp(pos[:, 1]) < 0.1 else [0.24, 0.12, 0.058]
         uv = np.column_stack((pos @ u, pos @ v)) / meters
         if name in ("siding", "column", "rafter", "frame"):
-            uv[:, 0] += int(mesh["name"].split("_")[-1]) * 0.618034
+            # 整个零件平移整数周期，避免半精度 UV 截断木纹。不能对单个顶点取模。
+            uv[:, 0] += (int(mesh["name"].split("_")[-1]) * 0.618034) % 1
+            uv -= np.round(uv.mean(axis=0))
         if name == "deck":
             # 倒角处局部褪色，板面受光仍由法线与粗糙度控制。
             edge = np.abs(pos[:, 0] - pos[:, 0].mean())

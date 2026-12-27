@@ -38,7 +38,7 @@ shots = [
 
 
 def light_scene():
-    # 只对本场景的针叶恢复原始细三角形，保留其余静态网格的导入设置。
+    # 针叶和岸坡需要精确保留几何形状，防止回退网格抹平叶片、穿过室内地板。
     for actor in actors.get_all_level_actors():
         if isinstance(actor, u.Light):
             actor.light_component.set_mobility(u.ComponentMobility.MOVABLE)
@@ -49,17 +49,25 @@ def light_scene():
             sun.set_light_color(u.LinearColor(1, 0.8, 0.62, 1))
         if isinstance(actor, u.SkyLight):
             actors.destroy_actor(actor)
-        if not isinstance(actor, u.StaticMeshActor) or "pine_triangles" in status:
+        if not isinstance(actor, u.StaticMeshActor):
             continue
         c = actor.static_mesh_component
         m = c.get_material(0)
-        if not m or m.get_name() != "pine_sapling_small_twig":
+        bank = actor.get_actor_label().startswith("bank_")
+        if not bank and ("pine_triangles" in status or not m or m.get_name() != "pine_sapling_small_twig"):
             continue
         mesh = c.static_mesh
         ms = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
         opt = ms.get_nanite_settings(mesh)
+        if bank:
+            status["bank_before"] = mesh.get_num_triangles(0)
+            status["bank_nanite"] = opt.get_editor_property("enabled")
         opt.set_editor_property("enabled", False)
         ms.set_nanite_settings(mesh, opt, True)
+        if bank:
+            status["bank_after"] = mesh.get_num_triangles(0)
+            u.log("YF bank " + str(status))
+            continue
         status["pine_triangles"] = mesh.get_num_triangles(0)
         for param in m.get_editor_property("texture_parameter_values"):
             if (

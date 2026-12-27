@@ -6,6 +6,31 @@ import math
 import random
 
 
+def bank_profile(x, depth, y):
+    """返回同一条起伏的水岸剖面，供放样和植被落点共用。"""
+    beyond = max(0, abs(y) - depth / 2 - (2.95 if y < 0 else 0))
+    inland = min(1, max(0, beyond - 0.32) / 4)
+    edge = (
+        x
+        - 1.65
+        + inland * (0.30 + 2.25 * math.sin(0.47 * beyond - 0.29) + 0.57 * math.cos(y * 0.89))
+        - 0.23 * math.sin(y * 1.87)
+    )
+    crest = inland * (1.55 + 0.34 * math.cos(0.55 * y) + 0.18 * math.sin(y * 1.4))
+    return [
+        (edge - 0.9, -1.56),
+        (edge, -0.82),
+        (edge + 0.63, -0.47),
+        (edge + 1.5, -0.23 + 0.22 * crest),
+        (edge + 3.0, -0.19 + 0.48 * crest),
+        (edge + 6, -0.18 + 0.87 * crest),
+        (edge + 12, -0.18 + 1.43 * crest),
+        (edge + 16, 1.8 + 0.68 * crest),
+        (edge + 23, 3.1 + crest),
+        (38, 2.85 + inland),
+    ]
+
+
 def boardwalk(room, box, cyl, part):
     w, d, h = room["size"]
     x = -w / 2
@@ -31,7 +56,17 @@ def boardwalk(room, box, cyl, part):
         box("pane", (x - 0.05, y, h / 2), (0.009, (d - gap) / 2, h - 0.64), "glass")
     box("slider", (x - 0.145, 0, (h - 0.32) / 2), (0.01, gap - 0.04, h - 0.36), "glass")
     box("threshold", (x - 0.08, 0, -0.015), (0.18, gap, 0.03), brass)
-    box("lake", (x - 35, 0, -0.87), (82, 124, 0.10), "lake")
+    # 可行走区域四周都要留出完整的远水渐隐区，陆侧水面延伸到岸坡下方。
+    box("lake", (x - 5, 0, -0.87), (164, 164, 0.10), "lake")
+    rings = []
+    for k in [-292, -207, -161, *range(-124, 125), 161, 207, 292]:
+        y = k * 0.25
+        profile = bank_profile(x, d, y)
+        ring = [(round(u, 5), y, round(z, 5)) for u, z in profile]
+        rings.append(ring + [(38, y, -2.0), (round(profile[0][0], 5), y, -2.0)])
+    part("bank", f"loft({rings}) | smooth(angle=55)", (0, 0, 0), "605343")
+    # 潮湿的石基延伸到水下，封闭露台侧面。
+    box("pierstone", (0, -1.44, -0.64), (w + 0.18, d + 2.88, 1.04), "695f50", 0.014)
     # 两侧种植槽之间留出两米宽通行区。板缝下另设承托梁。
     for i in range(52):
         u = x - (i + 0.5) * 0.2
@@ -364,6 +399,65 @@ def scatter(root, scene, append, attr, room):
                     [px, -0.94 + height * 0.503 - 0.085, py],
                     [size] * 3,
                     (yaw + 0.32) / 2,
+                )
+    # 样点沿实际剖面的折线插值，避免草丛悬在水面上。
+    for side in (-1, 1):
+        limit = d / 2 + (2.95 if side < 0 else 0.0)
+        for i in range(29):
+            y = side * (limit + 0.5 + 0.5 * i)
+            profile = bank_profile(x, d, y)
+            for key, segment, size in (
+                ("rock_moss_set_01", 1, rng.uniform(0.34, 0.74)),
+                ("grass_medium_02", 2, rng.uniform(1.1, 2.45)),
+                ("shrub_03", 3, rng.uniform(1.3, 3.65)),
+                ("fern_02", 4, rng.uniform(0.84, 1.86)),
+            ):
+                if i > 8 and i % 2 and segment != 3:
+                    continue
+                a, z = profile[segment]
+                b, h = profile[segment + 1]
+                t = rng.uniform(0.08, 0.9)
+                scale = [size] * 3
+                if segment == 1:
+                    scale[1] *= 0.72
+                instance(
+                    key,
+                    originals[key],
+                    [a + (b - a) * t, z + (h - z) * t - (0.12 if segment == 1 else 0.045), -y],
+                    scale,
+                    rng.random() * math.pi,
+                )
+            # 按坡面剖面成簇布置，不在坡上重复铺满同一种植物。
+            if i < 23 and i % 3 != 1:
+                for j, (key, size) in enumerate(
+                    (
+                        ("grass_medium_02", 2.7),
+                        ("fern_02", 1.2),
+                        ("rock_moss_set_01", 0.46),
+                        ("shrub_03", 3.9),
+                    )
+                ):
+                    segment = 2 + (i + j) % 4
+                    a, z = profile[segment]
+                    b, h = profile[segment + 1]
+                    t = rng.uniform(0.1, 0.91)
+                    size *= rng.uniform(0.58, 1.35)
+                    sink = 0.19 if j == 2 else 0.08
+                    instance(
+                        key,
+                        originals[key],
+                        [a + (b - a) * t, z + (h - z) * t - sink, -y],
+                        [size] * 3,
+                        rng.random() * math.pi,
+                    )
+            if i in (6, 19):
+                px, pz = profile[5]
+                instance(
+                    "pine_sapling_small",
+                    originals["pine_sapling_small"],
+                    [px, pz - 0.14, -y],
+                    [4.7 + 0.4 * side + i * 0.08] * 3,
+                    rng.random() * math.pi,
                 )
     room["shore"].update(instances=counts, triangles=triangles)
 
