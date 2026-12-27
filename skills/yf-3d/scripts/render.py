@@ -305,6 +305,7 @@ def main():
     parser.add_argument("--terrace",action="store_true",help="湖岸花园、玻璃移门、栈桥与风雾")
     parser.add_argument("--room-kit",type=Path,help="使用已校验的山居材质目录，开启双房间漫游")
     parser.add_argument("--room",action="store_true",help="按 JSON 搭建可漫游阅读室并生成离线网页")
+    parser.add_argument("--assets",action="store_true",help="按 JSON 导入本地 OBJ/STL 并标定高度和落点")
     parser.add_argument("--scene",action="store_true",help="按 JSON 静物计划建模并检查支撑和重心")
     parser.add_argument("--extrude-mm",type=float,help="从平面轮廓和通孔挤出指定厚度，毫米")
     parser.add_argument("--asymmetric",action="store_true",help="跟随每层椭圆中心偏移")
@@ -436,6 +437,8 @@ def main():
             parser.error("--height-mm 和 --depth-mm 需配合 --profile，范围 1–100000 毫米")
     if not photo and args.width_mm is not None:
         parser.error("--width-mm 仅用于图片")
+    if args.assets and (suffix!=".json" or args.room or args.scene or args.reuse or args.edit or args.design):
+        parser.error("--assets 需要独立的 JSON 清单，修改清单后重建")
     if args.edit and (suffix==".pipe" or photo):
         parser.error("--edit 用于中文需求或零件计划")
     if args.side and (not args.profile or not args.side.is_file()):
@@ -473,7 +476,7 @@ def main():
     if args.room:
         from room import build_room
         source,room=build_room(args.source,enhanced=bool(kit_hdr),terrace=args.terrace)
-    elif args.design or args.profile or extrude:
+    elif args.assets or args.design or args.profile or extrude:
         args.proof=args.rtx
     elif photo:
         from setup_tripo import CONFIG as TRIPO
@@ -501,6 +504,10 @@ def main():
         # Windows 的 bob.cmd 会再次解释批处理元字符。
         if os.name=="nt" and re.search(r'[&|<>^%!"()]',str(work)):
             parser.error("请换用不含批处理元字符的输出路径")
+        if args.assets:
+            from assets import place_assets,check_assets
+            source,records,assets=place_assets(args.source,work,args.size[0]/args.size[1],bob)
+            args.source=work/"assets.json"
         if args.scene:
             from still_life import prepare_scene,support_check
             layout,changes=plan_input(args.source,args.edit)
@@ -537,6 +544,8 @@ def main():
             source=b'proxy = load("mesh.obj") | smooth() | mat("plastic",color=(0.57,0.62,0.66))\n'
         glb=work/"model.glb"
         report=build(args,work,source,plan)
+        if args.assets:
+            check_assets(records,report)
         if room:
             from room import verify_room
             verify_room(room,report)
@@ -562,13 +571,14 @@ def main():
         if layout is not None and layout is not plan:
             report["layout"]={"definitions":len(layout["parts"]),"instances":len(plan["parts"])}
             (work/"layout.json").write_text(json.dumps(layout,ensure_ascii=False,indent=2),encoding="utf8")
-        if plan and not args.assembly and any(p.get("contacts") for p in plan["parts"].values()):
+        specs=records if args.assets else plan["parts"] if plan else {}
+        contacts={k:p["contacts"] for k,p in specs.items() if p.get("contacts")}
+        if contacts and not args.assembly:
             raise SystemExit("检查指定接头请加 --assembly strict 或 --assembly report")
         if args.assembly:
             from assembly import solids, inspect
             parents={k:p.get("parent") for k,p in plan["parts"].items()} if plan else {}
             bodies=solids(glb)
-            contacts={k:p["contacts"] for k,p in plan["parts"].items() if p.get("contacts")} if plan else {}
             report["assembly"]=inspect(bodies,parents,args.tolerance,contacts)
             if contacts:
                 report["assembly"]["contacts"]=contacts
@@ -623,7 +633,7 @@ def main():
         elif photo and not args.design and not extrude:
             report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
             files.extend([work/"mesh.obj",work/"colored.glb"])
-        if args.scene:
+        if args.scene or args.assets:
             files.extend(assets)
         if plan:
             files.append(work/"plan.json")

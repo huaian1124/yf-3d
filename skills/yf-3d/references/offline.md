@@ -28,3 +28,20 @@ py -3 -X utf8 scripts/render.py bracket.txt result --rtx --pbr D:\Tools\yf-3d\te
 ~~~
 
 首次下载所选 2K 材质的颜色、OpenGL 法线和 ARM 贴图，核对 SHA-256，再次使用复查缓存。纹理保留在本地，不覆盖冲突文件。GLB、RTX 和 WebGL 使用嵌入的材质，Bob 原生路径不读取 GLB 贴图。来源为 [金属板](https://polyhaven.com/a/metal_plate)、[粗木](https://polyhaven.com/a/rough_wood)、[锈蚀金属](https://polyhaven.com/a/rusty_metal_02)，遵循 [CC0 许可](https://polyhaven.com/license)。
+
+## 交换网格
+
+只导入可信的本地封闭正体积 OBJ 或 STL。适合扫描道具、静态人物、植物实体和 TripoSR 粗模。每份网格使用一组材质，可外接 --rtx --pbr。未导入骨骼、动画、OBJ 原始贴图和 MTL。薄片树叶、通孔破面和多材质人物需另行处理。
+
+在模型相邻目录创建 scene.json，键名使用 Bob 可用的简短英文标识符。
+
+~~~json
+{
+  "figure":{"file":"walker.obj","height_mm":1740,"at_mm":[0,0,0],"up":"y","material":"ceramic"},
+  "pine":{"file":"pine.stl","height_mm":2300,"at_mm":[1600,400,0],"yaw":20,"material":"#286347"}
+}
+~~~
+
+执行 `py -3 -X utf8 scripts/render.py scene.json first --assets --assembly strict --web`。file 必须为清单目录内的相对路径。up 取 y 或 z，默认 z。按 Z 轴旋转 yaw 度后等比缩放至 height_mm，at_mm 为包围盒底面的中心坐标，并非骨骼原点。每件可列出 contacts 名称，需开启 --assembly strict 或 report。接触检测不代表动态平衡。
+
+使用 source 和 license 两个文本字段记录来源与授权，工具不会验证授权。交付的 assets.json 和原网格可用于重建。替换任一 file 后复查支撑关系和 report.json 的 assets。导出前检查模型注释、授权范围和清单中的个人信息。原始 OBJ/STL 会随包保留。
