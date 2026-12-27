@@ -178,10 +178,17 @@ def release_copies(base, apply=False, unreal=None):
                 if p.suffix not in (".csv", ".log") or not p.is_file() or not plain(p):
                     continue
                 with p.open("rb") as src:
-                    header = src.read(4096)
+                    # 不同引擎版本会带 BOM，性能计数器也可能排到数千列之后。
+                    header = (
+                        src.readline(1024 * 1024) if p.suffix == ".csv" else src.read(4096)
+                    ).removeprefix(b"\xef\xbb\xbf")
                 if (
                     p.suffix == ".log" and header.startswith(b"Log file open,") and b"LogWindows:" in header
-                ) or (p.suffix == ".csv" and b"RHI/DrawCalls" in header and b"EVENTS" in header):
+                ) or (
+                    p.suffix == ".csv"
+                    and header.startswith(b"EVENTS,")
+                    and b"RHI/DrawCalls" in header.rstrip().split(b",")
+                ):
                     total += discard([p], apply)
             if apply:
                 empty(test)

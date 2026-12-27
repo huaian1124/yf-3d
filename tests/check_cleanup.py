@@ -52,7 +52,9 @@ with tempfile.TemporaryDirectory() as temp:
         (d / "verified/movie.mp4").write_bytes(b"modified")
         (d / "unpacked/yf-3d/SKILL.md").write_bytes(b"test")
         (d / "unpacked/yf-3d/custom.py").write_bytes(b"keep")
-        (d / "test/profile.csv").write_bytes(b"EVENTS,RHI/DrawCalls")
+        (d / "test/profile.csv").write_bytes(b"EVENTS," + b"Counter," * 1200 + b"RHI/DrawCalls")
+        (d / "test/game.log").write_text("Log file open, test\nLogWindows: test", encoding="utf-8-sig")
+        (d / "test/custom.csv").write_bytes(b"notes\nEVENTS,RHI/DrawCalls")
         project = ue / tag
         (project / "Intermediate").mkdir(parents=True)
         (project / ".yf-test-version").write_text(tag)
@@ -75,6 +77,8 @@ with tempfile.TemporaryDirectory() as temp:
         keep = d.name in result["kept"]
         assert (d / "unpacked/yf-3d/SKILL.md").exists() == keep
         assert (d / "test/profile.csv").exists() == keep
+        assert (d / "test/game.log").exists() == keep
+        assert (d / "test/custom.csv").exists()
         assert (ue / d.name / "Intermediate/CachedAssetRegistryDiscovery.bin").exists() == keep
         assert (d / "unpacked/yf-3d/custom.py").exists() and (d / "verified/movie.mp4").exists()
         assert not list((d / "verified").glob("*.zip"))
