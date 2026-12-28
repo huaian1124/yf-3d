@@ -205,12 +205,13 @@ def build_room(path, enhanced=False, terrace=False):
         box("entry", (0.19, -Y - track - 0.054, 1.14), (0.043, 0.048, 0.51), gold, 0.009)
         box("rail", (0.65, -Y - track, 2.39), (3.9, 0.1, 0.08), black)
         for sign in (-1, 1):
-            box(
-                "sash",
-                (-X - 0.145, sign * (d - 0.1) / 8, h / 2),
-                (0.045, 0.042, h if terrace else h - 0.64),
-                wood,
-            )
+            jamb = f"box(.045,.042,{h if terrace else h - 0.64:.6f})"
+            if terrace:
+                # 搭接边随门移动。距固定立框 0.5 毫米，避让上下槛、横档和偏置把手。
+                bar = max(2.33, h - 0.79) - h / 2
+                jamb += f" | add(box(.033,.012,{h - .642:.6f},at=(.038,0,0)))"
+                jamb += f" | cut(box(.014,.020,.052,at=(.051,0,{bar:.6f})))"
+            part("sash", jamb, (-X - .145, sign * (d - .1) / 8, h / 2), wood)
             box(
                 "sash",
                 (-X - 0.145, 0, 0.034 if terrace and sign < 0 else h / 2 + sign * (h / 2 - 0.35)),
