@@ -56,10 +56,15 @@ def summarize(path, hz=60, preroll=False):
     )
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
+    if turns:
+        require(mode in ("tour", "benchmark") and not preroll, "急转需单独用于导览或复测")
+        scene = "Turn"
+        require((root / "Content/TurnTour.uasset").is_file() and (root / "turn.json").is_file()
+                and json.loads((root / "turn.json").read_bytes()).get("success") is True, "请先生成并验收急转路线")
     if preroll:
         require((root / "Content/ReadyTour.uasset").is_file(), "请重建含预热序列的 UE 工程")
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
@@ -79,6 +84,9 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         )
     else:
         commands.append(LEGACY if legacy else RAIN41 if previous else OPTIONS)
+    if near:
+        # 只对中心距离小于 6.5 米的包围球跳过遮挡查询，保留远处剔除。
+        commands.append("r.NeverOcclusionTestDistance 650")
     if buffered:
         commands.extend(f"{k} {v}" for k,v in BUFFERED.items())
     cmd = [
@@ -116,7 +124,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         require(len(files) == 1, "需要本次唯一的 CSV")
         print(
             json.dumps(
-                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, hz=rate, **summarize(files[0], rate, preroll))
+                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll))
             )
         )
 
@@ -135,6 +143,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--buffered",action="store_true",help="多缓冲一帧遮挡查询，转身时需检查迟显")
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
+    parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
+    parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
     args = parser.parse_args()
     play(
         args.project.resolve(),
@@ -146,4 +156,6 @@ if __name__ == "__main__":
         args.hz,
         args.buffered,
         args.preroll,
+        args.turns,
+        args.near,
     )

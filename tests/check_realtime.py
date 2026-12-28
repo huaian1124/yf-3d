@@ -68,7 +68,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 play(source,exe,"walk",False,hz=90,buffered=flag)
                 command=launch.call_args.args[0]
                 assert ("r.NumBufferedOcclusionQueries 2" in command)==flag
+                assert "r.NeverOcclusionTestDistance" not in command
                 assert "r.ScreenPercentage 100" in command and "t.MaxFPS 90" in command
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source, exe, "walk", False, buffered=True, near=True)
+            command = launch.call_args.args[0]
+            assert "/Game/Walk " in command and "r.NumBufferedOcclusionQueries 2" in command
+            assert "r.NeverOcclusionTestDistance 650" in command
         for mode in ("tour", "walk"):
             with patch("ue_play.subprocess.Popen") as launch:
                 try:
@@ -83,6 +89,21 @@ with tempfile.TemporaryDirectory() as tmp:
         with patch("ue_play.subprocess.Popen") as launch:
             play(source, exe, "tour", False, hz=120, preroll=True)
             assert "/Game/Ready " in launch.call_args.args[0]
+        (source / "Content/Turn.umap").touch()
+        (source / "Content/TurnTour.uasset").touch()
+        for mode, ready, warm in (("tour", False, False), ("walk", True, False), ("tour", True, True)):
+            (source / "turn.json").write_text(json.dumps({"success": ready}))
+            with patch("ue_play.subprocess.Popen") as launch:
+                try:
+                    play(source, exe, mode, False, turns=True, preroll=warm)
+                except SystemExit:
+                    pass
+                else:
+                    raise AssertionError("未拦截急转路线误用")
+                launch.assert_not_called()
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source, exe, "tour", False, hz=120, turns=True)
+            assert "/Game/Turn " in launch.call_args.args[0]
     assert BUFFERED=={"r.NumBufferedOcclusionQueries":2}
     assert MOTION["r.ScreenPercentage"]==100
     for key,v in MOTION.items():
@@ -203,6 +224,16 @@ if args.project:
         and len(walk["checks"]) == 6
         and all(walk["checks"].values())
     )
+    if (root / "turn.json").exists():
+        turns = json.loads((root / "turn.json").read_bytes())
+        assert turns["success"] and turns["clearance_cm"] == 35 and turns["fps"] == 60
+        keys = turns["keys"]
+        assert keys[0][0] == 0 and keys[-1][0] == 840
+        assert [(a[0], b[0]) for a, b in zip(keys, keys[1:]) if a[2] != b[2]] == [(210, 240), (666, 696), (732, 762)]
+        for a, b in zip(keys, keys[1:]):
+            assert b[0] > a[0] and 1.5 * 60 * abs(b[1] - a[1]) / (b[0] - a[0]) <= walk["speed"]
+        for name in ("Turn.umap", "TurnTour.uasset"):
+            assert (root / "Content" / name).stat().st_size > 1000
     if "preroll_frames" in route:
         assert route["preroll_frames"] == 30
         for name in ("Ready.umap", "ReadyTour.uasset"):

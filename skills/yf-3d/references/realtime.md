@@ -93,6 +93,25 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 90 --buffere
 
 基准结果 first_second_peak_ms 对应首个仿真秒的最长帧，route_peak_ms 统计其余 13 秒。worst_frame 从 1 开始计数，p99_ms 是整段第 99 百分位，over_33ms 统计耗时超过 1/30 秒的帧数。默认各项都保留启动样本。进程启动到出现画面的加载时间不在此统计内。核对卡顿时同时看峰值、连续慢帧及正常窗口结果。
 
+## 快速转身与迟显
+
+若门框、玻璃或书架隔板只在快速转身时缺失一两帧，先在同一地图、同一角速度下复现。固定视角仍有缝隙时先检查几何搭接。用已经验收的 Walk 工程作为 $new，另选不存在的目录。--turns 与 --preroll 不能同时使用。
+
+~~~powershell
+$turn = "D:/Projects/Turn514"
+py -3 -X utf8 scripts/ue_realtime.py $new $turn --editor $ed --turns
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode tour --turns --hz 120 --buffered --near
+# 关闭导览窗口后复测
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --hz 120
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --hz 120 --buffered
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --hz 120 --buffered --near
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 120 --buffered --near
+~~~
+
+--near 只改变本次启动的 r.NeverOcclusionTestDistance。包围球中心距视点小于 650 厘米时跳过硬件遮挡查询。数值按标准湖屋室内跨度选择，适用于 walk、tour 和 benchmark。原 Walk 也可以直接使用，无需重建。较大的物体可能只有表面靠近视点，中心仍在范围外。受保护的对象增加时绘制调用可能上升，检查 P99、连续超预算帧数和画面后再选档。去掉 --near 即恢复原入口。该设置不修改电影队列。
+
+--turns 从 Walk 另存 Turn 关卡并构建 TurnTour。路线固定为 14 秒，使用半径 35 厘米的碰撞球复核通道，镜头沿走廊往返。3.5、11.1、12.2 秒分别起转，每次 0.5 秒转过 180 度。检查门外转身、书架前回看和转回书架时画面边缘的物体。原地旋转期间画面变化很大，单纯的帧间亮度差不能证明迟显。以相同频率的固定步长重放，在同一帧对照，另跑不写截图的性能测试。测试镜头不会模拟真实鼠标输入。
+
 ## 静止预热
 
 若慢帧集中在自动导览开始的几帧，先在原地让引擎绘制同一个起始视角，再沿原路线运动。在新的目录用 ue_realtime.py 从原始 Shore 生成一次工程。旧版工程仍可使用原入口。新工程多出 Ready 关卡和 ReadyTour 序列，预热只在显式指定 --preroll 时播放。自由漫游、原始 Route 和电影队列都不切换到该序列。

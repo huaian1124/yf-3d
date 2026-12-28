@@ -45,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.13.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.14.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -69,6 +69,7 @@ def environment(root):
 def execute(root, editor, phase, fps=60):
     script, report = {
         "walk": ("ue_free", "walk"),
+        "turn": ("ue_turn", "turn"),
         "route": ("ue_walk", "route"),
         "views": ("ue_capture", "views"),
         "movie": ("ue_movie", "movie"),
@@ -189,6 +190,7 @@ if __name__ == "__main__":
     parser.add_argument("--film",choices=("native","high"),help="直接从已验收 Route 的独立副本输出全程视频")
     parser.add_argument("--buffered",action="store_true",help="拍摄时复现双帧遮挡查询")
     parser.add_argument("--engine-aa",action="store_true",help="保留旧版 MRQ 引擎默认抗锯齿、运动模糊和景深，供对照")
+    parser.add_argument("--turns", action="store_true", help="从已验收 Walk 生成急转测试副本")
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
@@ -207,7 +209,9 @@ if __name__ == "__main__":
             (root/"engine-aa.json").write_text("true",encoding="ascii")
         execute(root, editor, "movie", fps)
         encode(root)
-    if args.inspect or args.film:
+    if args.inspect or args.film or args.turns:
+        if args.turns and (args.inspect or args.film or args.movie_fps or args.movie or args.views or args.rain or args.batch_details):
+            parser.error("--turns 需单独使用")
         if args.movie or args.views or args.rain or args.batch_details or (args.inspect and (args.movie_fps or args.film)):
             parser.error("--inspect 单独使用，--film 可加 --movie-fps。两者沿用源工程设置")
         source = args.source.resolve(strict=True)
@@ -220,16 +224,19 @@ if __name__ == "__main__":
         if args.inspect:
             from importlib.util import find_spec
             require(find_spec("cv2") is not None and find_spec("numpy") is not None,"近景检查需要 OpenCV 和 numpy")
-        else:
+        elif args.film:
             require((source/"Content/Route.umap").is_file() and (source/"Content/LakesideTour.uasset").is_file()
                     and (source/"route.json").is_file() and json.loads((source/"route.json").read_bytes())["success"],
                     "请先完成 Route 验收")
         prepare(source, root)
-        mode="inspection.json" if args.inspect else "film.json"
-        (root/mode).write_text(json.dumps(args.inspect or args.film))
         for record in ("walk.json","route.json","rain.json"):
             if (source/record).is_file():
                 shutil.copyfile(source/record,root/record)
+        if args.turns:
+            execute(root, editor, "turn")
+            raise SystemExit(0)
+        mode="inspection.json" if args.inspect else "film.json"
+        (root/mode).write_text(json.dumps(args.inspect or args.film))
         render_movie(120 if args.inspect else (args.movie_fps or 60))
         raise SystemExit(0)
     prepare(args.source.resolve(strict=True), root, args.rain, args.batch_details)
