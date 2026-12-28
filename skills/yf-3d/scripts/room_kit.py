@@ -116,6 +116,50 @@ def panorama(hdr):
     return jpg.tobytes()
 
 
+def board_uv(scene, binary, prim, append, attr, pos, normals, key, index):
+    """按三角面主方向展开建筑板件。沿构件长轴排木纹，不改顶点位置和三角形顺序。"""
+    import numpy as np
+
+    attrs = prim["attributes"]
+    if set(attrs) != {"POSITION", "NORMAL"} or prim.get("mode", 4) != 4:
+        raise SystemExit("板件展开只支持 Bob 的原始三角网格")
+    ids = np.array(list(values(scene, binary, prim["indices"]))).reshape(-1, 3)
+    a, b, c = pos[ids].transpose(1, 0, 2)
+    planes = np.abs(np.cross(b - a, c - a)).argmax(axis=1)
+    # 倒角与大面可能共用顶点。只在投影方向变化处拆分，保留原平滑法线。
+    corners = np.column_stack((ids.ravel(), planes.repeat(3)))
+    pairs, remap = np.unique(corners, axis=0, return_inverse=True)
+    vertex, face = pairs.T
+    if not np.array_equal(vertex, np.arange(len(pos))):
+        pos, normals = pos[vertex], normals[vertex]
+        attrs["POSITION"] = attr(pos, "VEC3")
+        scene["accessors"][attrs["POSITION"]].update(min=pos.min(0).tolist(), max=pos.max(0).tolist())
+        attrs["NORMAL"] = attr(normals, "VEC3")
+        view = append(remap.astype("<u4").tobytes())
+        scene["bufferViews"][view]["target"] = 34963
+        prim["indices"] = len(scene["accessors"])
+        scene["accessors"].append(dict(bufferView=view, componentType=5125, count=ids.size, type="SCALAR"))
+
+    # 扫描木纹的长轴不同。端面选次长轴，石材和灰泥的竖面保持水平分层。
+    order = np.argsort(-np.ptp(pos, axis=0))
+    if key in ("stacked_stone_wall", "white_plaster_02"):
+        order = (1, 0, 2)
+    along = np.where(face == order[0], order[1], order[0])
+    across = 3 - face - along
+    u, v = np.eye(3)[across], np.eye(3)[along]
+    if key in ("american_walnut_veneer", "oak_wood_planks"):
+        u, v = v, u
+    # 各板取不同的扫描区段，角度只在一度内变化。三张 PBR 贴图共用坐标。
+    wood = key in ("rough_wood", "american_walnut_veneer", "oak_wood_planks")
+    if wood:
+        angle = 0.017 * math.sin(index * 2.4)
+        u, v = u * math.cos(angle) + v * math.sin(angle), v * math.cos(angle) - u * math.sin(angle)
+    centered = pos - (pos.min(0) + pos.max(0)) / 2
+    uv = np.column_stack(((centered * u).sum(1), (centered * v).sum(1)))
+    offset = [(index * 0.618034) % 1, (index * 0.414214) % 1] if wood else [0, 0]
+    return pos, normals, u, v, uv, offset
+
+
 def furnish(root, scene, binary, append, attr):
     import numpy as np
     from PIL import Image
@@ -233,7 +277,10 @@ def furnish(root, scene, binary, append, attr):
                 [0.48, 0.36, 0.25] if name != "rope" else [0.92, 0.79, 0.55],
             )
         elif name == "deck":
-            key, meters, tint = "oak_wood_planks", 1.95, [0.59, 0.69, 0.79]
+            if (root / "shudu_lake_8k.hdr").exists():
+                key, meters, tint = "rough_wood", 1.85, [0.87, 0.68, 0.49]
+            else:
+                key, meters, tint = "oak_wood_planks", 1.95, [0.59, 0.69, 0.79]
         elif name == "bank" and (root / "forest_ground_04_diff_2k.jpg").exists():
             key, meters, tint = "forest_ground_04", 3.1, [0.62, 0.7, 0.47]
         elif name in ("earth", "bank"):
@@ -261,13 +308,6 @@ def furnish(root, scene, binary, append, attr):
         u, v = (
             ([1, 0, 0.48], [0, 1, 0.62]) if name not in ("floor", "deck") else ([1, 0.25, 0], [0, 0.2, 1])
         )
-        if name in ("siding", "column", "frame", "rafter", "pierstone", "ledger", "eave", "fascia"):
-            u, v = [1, 0.06, 0.93], [0.04, 1, -0.09]
-            # rough_wood 的长纹沿 V 方向，胡桃木窗框的长纹沿 U 方向。
-            if name in ("rafter", "ledger", "eave", "fascia") or (
-                name == "frame" and np.ptp(pos[:, 1]) > 1.0
-            ):
-                u, v = v, u
         if name in ("rail", "post"):
             # 胡桃木顺长轴。横梁、立柱和短边构件分别选择最长方向。
             axis = int(np.ptp(pos, axis=0).argmax())
@@ -284,14 +324,18 @@ def furnish(root, scene, binary, append, attr):
             if np.ptp(pos[:, 1]) > 1.0:
                 u, v = v, u
             tint = [0.28, 0.135, 0.059] if np.ptp(pos[:, 1]) < 0.1 else [0.24, 0.12, 0.058]
-        uv = np.column_stack((pos @ u, pos @ v)) / meters
-        if name in ("siding", "column", "rafter", "frame"):
-            # 整个零件平移整数周期，避免半精度 UV 截断木纹。不能对单个顶点取模。
-            uv[:, 0] += (int(mesh["name"].split("_")[-1]) * 0.618034) % 1
+        if name in ("column", "siding", "rafter", "ledger", "eave", "fascia", "frame", "sash",
+                    "deck", "beam", "batten", "trim", "wall", "pierstone"):
+            pos, normals, u, v, uv, offset = board_uv(
+                scene, binary, prim, append, attr, pos, normals, key, int(mesh["name"].split("_")[-1])
+            )
+            uv = uv / meters + offset
+        else:
+            uv = np.column_stack((pos @ u, pos @ v)) / meters
         center_tiles(uv)
         if name == "deck":
             # 倒角处局部褪色，板面受光仍由法线与粗糙度控制。
-            edge = np.abs(pos[:, 0] - pos[:, 0].mean())
+            edge = np.abs(pos[:, 0] - (pos[:, 0].min() + pos[:, 0].max()) / 2)
             worn = np.clip((edge - 0.093) / 0.004, 0, 1)
             attrs["COLOR_0"] = attr(
                 np.column_stack((0.84 + 0.16 * worn, 0.82 + 0.18 * worn, 0.78 + 0.22 * worn)), "VEC3"
@@ -301,7 +345,7 @@ def furnish(root, scene, binary, append, attr):
         if length.min() < 1e-7:
             raise SystemExit("纹理投影退化 " + mesh["name"])
         tangent /= length
-        sign = np.where(tangent @ u < 0, -1, 1)
+        sign = np.where((tangent * u).sum(axis=1) < 0, -1, 1)
         attrs["TEXCOORD_0"] = attr(uv, "VEC2")
         attrs["TANGENT"] = attr(np.column_stack((tangent * sign[:, None], sign)), "VEC4")
         pbr.update(

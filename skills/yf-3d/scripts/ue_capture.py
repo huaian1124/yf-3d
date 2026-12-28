@@ -8,7 +8,8 @@ import traceback
 import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
-walk = os.environ.get("YF_UE_PHASE") == "views"
+phase = os.environ.get("YF_UE_PHASE")
+walk = phase in ("views", "surfaces")
 record = root / ("views.json" if walk else "capture.json")
 if (
     (walk and (str(root) != os.environ.get("YF_WALK_ROOT") or
@@ -77,6 +78,19 @@ else:
         ("tea", ((tx + bx) * 50 + 51, -(ty + by) * 50 + 105, 110), (-26, -115), 55),
         ("mooring", (px - 461, -16, 103), (-16, -139), 65),
     ]
+
+    if phase == "surfaces":
+        # 标准湖屋使用固定厘米机位，供不同材质版本重复拍摄。
+        shots = [
+            ("boards", (-492, -19, 79), (-52, 166), 68),
+            ("house", (-644, 525, 205), (-5, -32), 74),
+            ("post", (-421, 254, 149), (-9, 44), 59),
+            ("joint", (-402, 249, 75), (-16, 51), 65),
+            ("front", (-420, 59, 149), (-7, 13), 68),
+            ("cladding", (-332, 465, 152), (-9, -57), 68),
+            ("entry", (63, 223, 152), (-6, 89), 70),
+            ("corner", (-531, 330, 143), (-6, -11), 82),
+        ]
 
 
 def light_scene():
@@ -209,6 +223,12 @@ def tick(dt):
 
 if not walk and not manifest.get("studio"):
     light_scene()
+# 默认漫游角色的球体会遮住靠近出生点的编辑器镜头，只在本次拍摄中隐藏。
+if walk:
+    for actor in actors.get_all_level_actors():
+        if isinstance(actor, u.DefaultPawn) and actor.get_actor_label() == "YF_Walker":
+            actor.set_is_temporarily_hidden_in_editor(True)
+            actor.set_actor_hidden_in_game(True)
 cameras = setup_cameras()
 u.SystemLibrary.execute_console_command(world, "r.ExposureOffset 1.15" if manifest.get("studio") else "r.ExposureOffset -0.75")
 start_view()

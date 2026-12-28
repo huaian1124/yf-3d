@@ -233,7 +233,9 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         "-NoVsync",
     ]
     if walk_test:
-        cmd.append("-DefaultViewportMouseCaptureMode=NoCapture")
+        # 视口捕获模式和启动时自动捕获是独立设置，仅覆盖本次模拟输入进程。
+        cmd.extend(["-DefaultViewportMouseCaptureMode=NoCapture",
+                    "-ini:Input:[/Script/Engine.InputSettings]:bCaptureMouseOnLaunch=False"])
     if benchmark:
         cmd.extend(
             [

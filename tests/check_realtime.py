@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 play(source,exe,"walk",False,hz=90,buffered=flag)
                 command=launch.call_args.args[0]
                 assert ("r.NumBufferedOcclusionQueries 2" in command)==flag
+                assert "bCaptureMouseOnLaunch" not in command
                 assert "r.NeverOcclusionTestDistance" not in command
                 assert "r.ScreenPercentage 100" in command and "t.MaxFPS 90" in command
         with patch("ue_play.subprocess.Popen") as launch:
@@ -150,6 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
             def drive(command, **kwargs):
                 assert "/Game/Walk " in command and "csvprofile frames=1800" in command
                 assert "-DefaultViewportMouseCaptureMode=NoCapture" in command
+                assert "-ini:Input:[/Script/Engine.InputSettings]:bCaptureMouseOnLaunch=False" in command
                 expected = {"room": "W,Input.+key Gamepad_RightX -0.55", "passage": "W,Input.+key A", "shelf": "D"}
                 assert "Input.+key " + expected[preset] + ",csv." in command
                 raise StopIteration
@@ -341,7 +343,8 @@ if args.project:
         from PIL import Image, ImageStat
         views = json.loads((root / "views.json").read_bytes())
         base={"room.png","inside.png","threshold.png","dock.png","edge.png","reverse.png","tea.png","mooring.png"}
-        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"})
+        surfaces = {f"{key}.png" for key in ("boards", "house", "post", "joint", "front", "cladding", "entry", "corner")}
+        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces)
         for file in views["images"]:
             with Image.open(root / "WalkViews" / file) as im:
                 assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10
