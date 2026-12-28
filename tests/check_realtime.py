@@ -16,7 +16,7 @@ parser.add_argument("--video", type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from ue_play import summarize
-from ue_realtime import LEGACY, MOTION, OPTIONS, prepare
+from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, prepare
 from video import tool
 from temporal import audit
 
@@ -45,15 +45,31 @@ with tempfile.TemporaryDirectory() as tmp:
     from ue_realtime import execute
     for flag in (True,False):
         target=folder/str(flag)
+        if not flag:
+            (target/"buffered.json").write_text("true")
         if flag:
             (target/"engine-aa.json").write_text("true")
         record=target/"movie.json"
         def complete(*args,**kw):
             assert kw["env"]["YF_ENGINE_AA"]==str(int(flag))
+            assert kw["env"]["YF_BUFFERED"]==str(int(not flag))
             record.write_text('{"success":true}')
             return subprocess.CompletedProcess(args,0)
         with patch("ue_realtime.subprocess.run",side_effect=complete):
             execute(target,folder/"UnrealEditor.exe","movie",120)
+    if sys.platform=="win32":
+        from ue_play import play
+        game=source/"Content/Walk.umap"
+        game.touch()
+        exe=folder/"UnrealEditor.exe"
+        exe.touch()
+        for flag in (False,True):
+            with patch("ue_play.subprocess.Popen") as launch:
+                play(source,exe,"walk",False,hz=90,buffered=flag)
+                command=launch.call_args.args[0]
+                assert ("r.NumBufferedOcclusionQueries 2" in command)==flag
+                assert "r.ScreenPercentage 100" in command and "t.MaxFPS 90" in command
+    assert BUFFERED=={"r.NumBufferedOcclusionQueries":2}
     assert MOTION["r.ScreenPercentage"]==100
     for key,v in MOTION.items():
         if key!="r.ScreenPercentage":
@@ -66,6 +82,8 @@ with tempfile.TemporaryDirectory() as tmp:
     csv.write_text("FrameTime\n" + "10\n" * 798 + "20\n" * 42 + "100\n" * 60)
     assert summarize(csv) == dict(
         frames=840,
+        longest_over_budget=42,
+        route_over_33ms=0,
         fps=95.24,
         p95_ms=10.0,
         p99_ms=20.0,
@@ -78,11 +96,17 @@ with tempfile.TemporaryDirectory() as tmp:
     csv.write_text("FrameTime\n10\n10\n105\n" + "10\n" * 837)
     hitch = summarize(csv)
     assert hitch["worst_frame"] == 3 and hitch["first_second_peak_ms"] == 105
+    assert hitch["route_over_33ms"]==0 and hitch["longest_over_budget"]==1
     assert hitch["over_33ms"] == 1 and hitch["route_peak_ms"] == 10
+    csv.write_text("FrameTime\n"+"10\n"*60+"45\n"*3+"10\n"*777)
+    stalled=summarize(csv)
+    assert stalled["longest_over_budget"]==3 and stalled["route_over_33ms"]==3
     for hz in (90, 120):
         csv.write_text("FrameTime\n" + "10\n" * (14 * hz))
         assert summarize(csv, hz) == dict(
             frames=14 * hz,
+            longest_over_budget=0 if hz == 90 else 1680,
+            route_over_33ms=0,
             fps=100.0,
             p95_ms=10.0,
             p99_ms=10.0,

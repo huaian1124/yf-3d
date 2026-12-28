@@ -92,8 +92,8 @@ motion = {}
 if os.environ.get("YF_ENGINE_AA") != "1":
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from ue_realtime import MOTION
-    motion = MOTION
+    from ue_realtime import BUFFERED,MOTION
+    motion = {**BUFFERED,**MOTION} if os.environ.get("YF_BUFFERED")=="1" else MOTION
     custom = config.find_or_add_setting_by_class(u.MoviePipelineConsoleVariableSetting)
     for name,value in motion.items():
         if not custom.add_or_update_console_variable(name,float(value)):

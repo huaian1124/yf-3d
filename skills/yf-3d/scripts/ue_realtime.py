@@ -23,6 +23,9 @@ MOTION = {"r.AntiAliasingMethod":2,"r.TemporalAA.Quality":2,"r.MotionBlurQuality
           "r.DepthOfFieldQuality":0,"r.ScreenPercentage":100}
 
 
+BUFFERED = {"r.NumBufferedOcclusionQueries": 2}
+
+
 def prepare(source, root, rain=False, batch_details=False):
     require(not root.exists() and not root.is_relative_to(source), "请使用原工程之外的新目录")
     require(
@@ -42,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.10.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.11.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -85,6 +88,7 @@ def execute(root, editor, phase, fps=60):
     ]
     print("UE", phase, flush=True)
     env = dict(environment(root), YF_MOVIE_FPS=str(fps))
+    env["YF_BUFFERED"]="1" if (root/"buffered.json").is_file() else "0"
     env["YF_ENGINE_AA"]="1" if (root/"engine-aa.json").is_file() else "0"
     env.pop("YF_APPROACH", None)
     env.pop("YF_FILM",None)
@@ -183,6 +187,7 @@ if __name__ == "__main__":
         "--inspect", choices=("native", "high"), help="以已验证 Walk 为源，在独立副本拍摄 4 段近景"
     )
     parser.add_argument("--film",choices=("native","high"),help="直接从已验收 Route 的独立副本输出全程视频")
+    parser.add_argument("--buffered",action="store_true",help="拍摄时复现双帧遮挡查询")
     parser.add_argument("--engine-aa",action="store_true",help="保留旧版 MRQ 引擎默认抗锯齿、运动模糊和景深，供对照")
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
@@ -191,9 +196,13 @@ if __name__ == "__main__":
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
-    if args.engine_aa and not (args.movie or args.movie_fps or args.inspect or args.film):
-        parser.error("--engine-aa 仅适用于拍摄")
+    if (args.engine_aa or args.buffered) and not (args.movie or args.movie_fps or args.inspect or args.film):
+        parser.error("--engine-aa 和 --buffered 仅适用于拍摄")
+    if args.buffered and args.engine_aa:
+        parser.error("双帧查询不能与引擎原设置混用")
     def render_movie(fps):
+        if args.buffered:
+            (root/"buffered.json").write_text("true",encoding="ascii")
         if args.engine_aa:
             (root/"engine-aa.json").write_text("true",encoding="ascii")
         execute(root, editor, "movie", fps)

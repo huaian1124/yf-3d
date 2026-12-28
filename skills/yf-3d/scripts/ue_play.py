@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from planner import require
-from ue_realtime import LEGACY, MOTION, OPTIONS, RAIN41, environment
+from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, RAIN41, environment
 
 
 def summarize(path, hz=60):
@@ -24,7 +24,13 @@ def summarize(path, hz=60):
     )
     # 保留所有帧，同时拆分第一秒与后续路线，避免均值掩盖启动停顿。
     ordered = sorted(values)
+    run=longest=0
+    for elapsed in values:
+        run=run+1 if elapsed>1000/hz else 0
+        longest=max(longest,run)
     return dict(
+        longest_over_budget=longest,
+        route_over_33ms=sum(v > 1000/30 for v in values[hz:]),
         frames=count,
         fps=round(count * 1000 / sum(values), 2),
         p95_ms=round(ordered[math.ceil(count * 0.95) - 1], 3),
@@ -37,7 +43,7 @@ def summarize(path, hz=60):
     )
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     scene = "Walk" if mode == "walk" else "Route"
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
@@ -57,6 +63,8 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None):
         )
     else:
         commands.append(LEGACY if legacy else RAIN41 if previous else OPTIONS)
+    if buffered:
+        commands.extend(f"{k} {v}" for k,v in BUFFERED.items())
     cmd = [
         editor,
         project,
@@ -92,7 +100,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None):
         require(len(files) == 1, "需要本次唯一的 CSV")
         print(
             json.dumps(
-                dict(stock=stock, legacy=legacy, previous=previous, hz=rate, **summarize(files[0], rate))
+                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, hz=rate, **summarize(files[0], rate))
             )
         )
 
@@ -109,6 +117,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--hz", type=int, choices=(60, 90, 120), help="漫游或导览帧率上限，基准模式为仿真频率且不限帧"
     )
+    parser.add_argument("--buffered",action="store_true",help="多缓冲一帧遮挡查询，转身时需检查迟显")
     args = parser.parse_args()
     play(
         args.project.resolve(),
@@ -118,4 +127,5 @@ if __name__ == "__main__":
         args.legacy,
         args.previous,
         args.hz,
+        args.buffered,
     )

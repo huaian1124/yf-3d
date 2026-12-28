@@ -81,6 +81,16 @@ py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/High --edi
 
 ## 帧耗时
 
+可选 --buffered 仅将遮挡查询的缓冲帧数从引擎默认值 1 增至 2，保持渲染比例、灯光和抗锯齿设置。该参数适用于 ue_play.py 的 walk、tour、benchmark，或 ue_realtime.py 的近景复拍与路线成片。拍摄时不能与 --engine-aa 同用。关闭应用后重启不加该参数即可恢复。脚本不会修改电源计划或全局调度策略。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120 --buffered
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 90 --buffered
+~~~
+
+相同场景交替运行两次以上。longest_over_budget 表示全段最久连续超过目标帧耗时的帧数，route_over_33ms 表示去掉第一秒后超过 33.33 毫秒的帧数。原有平均值和 P99 仍含首秒。缓冲越深，快速转头或离开遮挡时越有可能让物体迟显。先检查门框、栈桥和近景转角，不能靠平均 FPS 决定默认设置。参考 [Epic 遮挡查询说明](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference) 的 r.NumBufferedOcclusionQueries。
+
 基准结果 first_second_peak_ms 对应首个仿真秒的最长帧，route_peak_ms 统计其余 13 秒。worst_frame 从 1 开始计数，p99_ms 是整段第 99 百分位，over_33ms 统计耗时超过 1/30 秒的帧数。各项都保留启动样本。进程启动到出现画面的加载时间不在此统计内。核对卡顿时同时看峰值、连续慢帧及正常窗口结果。
 
 ## 验收
