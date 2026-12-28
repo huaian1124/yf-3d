@@ -13,7 +13,34 @@ from planner import require
 from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, RAIN41, environment
 
 
-def summarize(path, hz=60, preroll=False, realtime=False):
+# 仅在 UE 本次运行中保持输入，退出后不会改变玩家按键绑定。
+WALK_TESTS = {
+    "passage": ("W", "A"),
+    "room": ("W", "Gamepad_RightX -0.55"),
+    "shelf": ("D",),
+}
+
+
+def walk_metrics(points, values):
+    """在 UE 平面坐标（厘米）中统计移动与水平转向，跨越正负 180 度取短弧。"""
+    distance = rotation = 0.0
+    moving = []
+    for i, (a, b) in enumerate(zip(points, points[1:]), 1):
+        step = math.hypot(b[0] - a[0], b[1] - a[1])
+        turn = abs(math.remainder(b[2] - a[2], 360))
+        distance += step
+        rotation += turn
+        if step >= 0.05 or turn >= 0.05:
+            moving.append(values[i])
+    return dict(
+        distance_m=round(distance / 100, 3),
+        yaw_deg=round(rotation, 2),
+        motion_frames=len(moving),
+        motion_peak_ms=round(max(moving), 3) if moving else None,
+    )
+
+
+def summarize(path, hz=60, preroll=False, realtime=False, walk=False):
     lead = hz // 2 if preroll else 0
     count = 14 * hz + lead
     with path.open(encoding="utf-8-sig") as stream:
@@ -22,6 +49,8 @@ def summarize(path, hz=60, preroll=False, realtime=False):
             # 按帧开始时刻划段，完整保留穿过边界的长帧。
             values = []
             starts = []
+            columns = ("View/PosX", "View/PosY", "View/ForwardX", "View/ForwardY")
+            points = [] if walk and set(columns).issubset(rows.fieldnames or ()) else None
             elapsed = 0.0
             offset = 500 if preroll else 0
             for row in rows:
@@ -30,6 +59,15 @@ def summarize(path, hz=60, preroll=False, realtime=False):
                 except (ValueError, KeyError, TypeError):
                     raise SystemExit("窗口采样中断或帧耗时无效")
                 require(math.isfinite(dt) and dt > 0, "窗口帧耗时无效")
+                if points is not None:
+                    try:
+                        x, y, fx, fy = (float(row[k]) for k in columns)
+                        if not all(math.isfinite(v) for v in (x, y, fx, fy)) or math.hypot(fx, fy) < 1e-5:
+                            raise ValueError
+                        points.append((x, y, math.degrees(math.atan2(fy, fx))))
+                    except (ValueError, TypeError):
+                        # 旧工程或缺失的视点列仍可复核帧耗时，不把缺失数据当作静止。
+                        points = None
                 starts.append(elapsed - offset)
                 values.append(dt)
                 elapsed += dt
@@ -65,6 +103,9 @@ def summarize(path, hz=60, preroll=False, realtime=False):
             elapsed_ms=round(sum(values), 3),
             worst_at_ms=round(starts[lead + values.index(max(values))], 3),
         )
+        if points is not None:
+            points = points[lead:]
+            extra.update(walk_metrics(points, values), track=points)
     ordered = sorted(values)
     run=longest=0
     for elapsed in values:
@@ -86,7 +127,61 @@ def summarize(path, hz=60, preroll=False, realtime=False):
     )
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False):
+def walk_layout(root):
+    """只导出与漫游阻挡体对应的平面尺寸，不把整个工程清单写入报告。"""
+    path = root / "SourceArt/manifest.json"
+    if not path.is_file():
+        return None
+    try:
+        room = json.loads(path.read_bytes())["room"]
+        x, y, _ = room["size"]
+        gap = room["shore"]["opening"]
+        boxes = {name: room["bounds"][name] for name in ("table", "shelf", "sofa", "lamp", "tree")}
+        if not all(len(box) == 4 for box in boxes.values()):
+            return None
+        if not all(isinstance(v, (float, int)) and math.isfinite(v) and abs(v) < 100
+                   for v in (x, y, gap, *(v for box in boxes.values() for v in box))):
+            return None
+        return dict(width=x, depth=y, gap=gap, boxes=boxes)
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return None
+
+
+def walk_check(name, points, layout, report):
+    """只验收标准湖屋的模拟输入。保留偏离路线的记录供复查。"""
+    if not layout or not points:
+        return "缺少视点或布局数据"
+    # 标准 Walk 的坐标为厘米，终点允许 10 厘米偏差。输入被打断时不能把原地计时算成通行。
+    end_x, end_y, length, yaw = {
+        "room": (246, 18, 16.14, 630),
+        "passage": (-565, -275, 8.68, 0),
+        "shelf": (295, 155, 3.23, 0),
+    }[name]
+    if (math.dist(points[0][:2], (65, 278)) > 10 or math.dist(points[-1][:2], (end_x, end_y)) > 10
+            or abs(report["distance_m"] - length) > 0.5 or abs(report["yaw_deg"] - yaw) > 10):
+        return "起终点、路程或转向偏离标准路线"
+    if name == "passage" and not any(abs(x + 330) < 5 and abs(y) <= layout["gap"] * 50 - 35 for x, y, _ in points):
+        return "未经过玻璃门净开口"
+    for left, front, right, back in layout["boxes"].values():
+        for x, y, _ in points:
+            dx = max(left * 100 - x, 0, x - right * 100)
+            dy = max(-back * 100 - y, 0, y + front * 100)
+            if math.hypot(dx, dy) < 34:
+                return "采样点侵入家具阻挡范围"
+    return "通过"
+
+
+def save_profile(path, report, values, points, layout):
+    template = (Path(__file__).resolve().parents[1] / "assets/profile.html").read_text("utf8")
+    payload = dict(report=report, values=values, track=points, layout=layout)
+    data = json.dumps(payload, allow_nan=False).replace("<", r"\u003c")
+    with path.with_suffix(".html").open("x", encoding="utf8") as out:
+        out.write(template.replace("__DATA__", data))
+    with path.with_suffix(".json").open("x", encoding="utf8") as out:
+        json.dump(report, out, indent=2)
+
+
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -100,6 +195,9 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
     project = root / "YFShore.uproject"
     require(project.is_file(), "缺少湖岸工程")
+    if walk_test is not None:
+        require(mode == "walk" and walk_test in WALK_TESTS, "模拟输入只能用于指定的 Walk 测试")
+        profile = True
     benchmark = mode == "benchmark"
     require(not windowed or benchmark, "--windowed 仅用于固定步长基准")
     require(not (benchmark and profile), "窗口记录仅适用于 walk 和 tour")
@@ -121,6 +219,8 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         commands.append("r.NeverOcclusionTestDistance 650")
     if buffered:
         commands.extend(f"{k} {v}" for k,v in BUFFERED.items())
+    if walk_test:
+        commands.extend("Input.+key " + key for key in WALK_TESTS[walk_test])
     cmd = [
         editor,
         project,
@@ -132,6 +232,8 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         "-ResY=1080",
         "-NoVsync",
     ]
+    if walk_test:
+        cmd.append("-DefaultViewportMouseCaptureMode=NoCapture")
     if benchmark:
         cmd.extend(
             [
@@ -156,19 +258,20 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         files = [p for p in (root / "Saved/Profiling/CSV").glob("*.csv") if p.stat().st_mtime >= start]
         require(len(files) == 1, "需要本次唯一的 CSV")
         report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
-                      turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile))
+                      turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk"))
         if benchmark:
             report["windowed"] = windowed
         if profile:
             values = report.pop("frame_ms")
             report.update(mode=mode, scene=scene, realtime=True)
-            template = (Path(__file__).resolve().parents[1] / "assets/profile.html").read_text("utf8")
-            data = json.dumps(dict(report=report, values=values), allow_nan=False).replace("<", r"\u003c")
-            with files[0].with_suffix(".html").open("x", encoding="utf8") as out:
-                out.write(template.replace("__DATA__", data))
-            with files[0].with_suffix(".json").open("x", encoding="utf8") as out:
-                json.dump(report, out, indent=2)
+            points = report.pop("track", None)
+            layout = walk_layout(root) if points else None
+            if walk_test:
+                report.update(walk_test=walk_test, route_check=walk_check(walk_test, points, layout, report))
+            save_profile(files[0], report, values, points, layout)
         print(json.dumps(report))
+        if walk_test:
+            require(report["route_check"] == "通过", "模拟行走复测未通过，详见本次记录")
 
 
 if __name__ == "__main__":
@@ -189,6 +292,7 @@ if __name__ == "__main__":
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
     parser.add_argument("--profile", action="store_true", help="正常窗口计时，录满采样帧后退出，在 CSV 旁保存 HTML 和 JSON")
     parser.add_argument("--windowed", action="store_true", help="以正常窗口复测不限帧固定步长路线")
+    parser.add_argument("--walk-test", choices=WALK_TESTS, help="用 UE 内部模拟输入走动，自动计时并退出")
     args = parser.parse_args()
     play(
         args.project.resolve(),
@@ -204,4 +308,5 @@ if __name__ == "__main__":
         args.near,
         args.profile,
         args.windowed,
+        args.walk_test,
     )

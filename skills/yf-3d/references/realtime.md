@@ -111,6 +111,21 @@ py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --h
 
 后两条用于相同固定步长的对照，均不限帧、关闭声音。--windowed 仅在 benchmark 上使用，显示真实窗口，默认 benchmark 仍离屏运行。两种基准都不与 --profile 混用。固定步长的 --hz 决定仿真频率，游戏窗口的 --hz 决定上限。对比时保留帧数、P99、首秒及后续峰值，不能用两类测试的平均 FPS 直接计算提升比例。
 
+## 模拟行走
+
+需要复现移动时的卡顿，使用标准湖屋 Walk。三项 --walk-test 均运行带碰撞的漫游角色，自动开启 --profile，录满后退出。不要在测试过程中手动输入。不会向其他窗口模拟按键。UE 的游戏窗口会短时出现，系统焦点和实际输入也可能影响结果。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --walk-test room --hz 120 --near --buffered
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --walk-test passage --hz 120 --near --buffered
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --walk-test shelf --hz 120 --near --buffered
+~~~
+
+- room 用 W 和模拟右摇杆水平轴持续转弯，检查沿墙滑动及绕过家具。passage 用 W 和 A 斜向穿过玻璃门，走向露台边界。shelf 用 D 横移，沿墙到达书架侧面。
+- 在 Saved/Profiling/CSV 打开同名 HTML，移动滑块核对当前帧、平面位置和朝向。地图从导入清单还原五组家具的平面范围和房间开口。它不显示全部阻挡体。工程手动修改后需同步更新清单。普通 walk --profile 也可查看轨迹，缺少有效视点时仅保留时间统计。
+- 行走距离为相邻视点在水平面的距离之和，转向累计按相邻朝向的最短角度计算。相邻位移至少 0.05 厘米或转向至少 0.05 度的帧计入 motion_frames。motion_peak_ms 仅统计这些帧。到达边界后持续原地停留的样本仍计入全段统计。
+- 自动验收使用标准湖屋的起点、终点、里程和累计转角。允许起终点误差 10 厘米、里程误差 0.5 米、转向误差 10 度。穿门必须采到开口内的点。半径 35 厘米的角色与家具平面范围之间按中心距至少 34 厘米验收，预留 1 厘米数值容差。偏离时保留报告并以非零状态退出。只检查采样点，不能排除帧间穿透。换场景请用普通 walk --profile，不套用湖屋阈值。
+
 ## 快速转身与迟显
 
 若门框、玻璃或书架隔板只在快速转身时缺失一两帧，先在同一地图、同一角速度下复现。固定视角仍有缝隙时先检查几何搭接。用已经验收的 Walk 工程作为 $new，另选不存在的目录。--turns 与 --preroll 不能同时使用。

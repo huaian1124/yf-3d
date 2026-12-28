@@ -15,7 +15,7 @@ parser.add_argument("--project", type=Path)
 parser.add_argument("--video", type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
-from ue_play import summarize
+from ue_play import summarize, walk_metrics, walk_check, walk_layout
 from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, prepare
 from video import tool
 from temporal import audit
@@ -146,6 +146,28 @@ with tempfile.TemporaryDirectory() as tmp:
             with patch("ue_play.subprocess.Popen", side_effect=run_benchmark), patch("ue_play.time.time", return_value=0):
                 play(source, exe, "benchmark", False, hz=120, turns=True, windowed=windowed)
             sample.unlink()
+        for preset in ("passage", "room", "shelf"):
+            def drive(command, **kwargs):
+                assert "/Game/Walk " in command and "csvprofile frames=1800" in command
+                assert "-DefaultViewportMouseCaptureMode=NoCapture" in command
+                expected = {"room": "W,Input.+key Gamepad_RightX -0.55", "passage": "W,Input.+key A", "shelf": "D"}
+                assert "Input.+key " + expected[preset] + ",csv." in command
+                raise StopIteration
+            with patch("ue_play.subprocess.Popen", side_effect=drive) as launch:
+                try:
+                    play(source, exe, "walk", False, walk_test=preset)
+                except StopIteration:
+                    pass
+                launch.assert_called_once()
+        for mode, preset in (("walk", "W,quit"), ("tour", "room"), ("benchmark", "room")):
+            with patch("ue_play.subprocess.Popen") as launch:
+                try:
+                    play(source, exe, mode, False, walk_test=preset)
+                except SystemExit:
+                    pass
+                else:
+                    raise AssertionError("急转或未知输入方案未拦截")
+                launch.assert_not_called()
     assert BUFFERED=={"r.NumBufferedOcclusionQueries":2}
     assert MOTION["r.ScreenPercentage"]==100
     for key,v in MOTION.items():
@@ -156,6 +178,22 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "r.AntiAliasingMethod 2" in config
         assert "r.ScreenPercentage " not in config
     csv = folder / "frames.csv"
+    sample = walk_metrics([(3, 4, 179), (0, 0, -179), (0, 0, -179)], [9, 12, 70])
+    assert sample == dict(distance_m=0.05, yaw_deg=2.0, motion_frames=1, motion_peak_ms=12)
+    header = "FrameTime,View/PosX,View/PosY,View/ForwardX,View/ForwardY\n"
+    csv.write_text(header + "10,0,0,1,0\n" * 1400)
+    still = summarize(csv, 120, realtime=True, walk=True)
+    assert still["motion_frames"] == 0 and still["motion_peak_ms"] is None
+    csv.write_text(header + "10,0,0,1,0\n" * 1399 + "10,nan,0,1,0\n")
+    assert "track" not in summarize(csv, 120, realtime=True, walk=True)
+    layout = dict(gap=1.575, boxes={"table": [-0.78, 0.30, 0.78, 1.18]})
+    points = [(65, 278, 0), (-330, -18, 0), (-565, -275, 0)]
+    summary = dict(distance_m=8.68, yaw_deg=0)
+    assert walk_check("passage", points, layout, summary) == "通过"
+    assert walk_check("passage", points, layout, dict(summary, yaw_deg=45)) != "通过"
+    assert walk_check("passage", points[::2], layout, summary) != "通过"
+    points.insert(1, (0, -50, 0))
+    assert walk_check("passage", points, layout, summary) != "通过"
     csv.write_text("FrameTime\n" + "10\n" * 798 + "20\n" * 42 + "100\n" * 60)
     assert summarize(csv) == dict(
         frames=840,
@@ -293,6 +331,7 @@ if args.project:
             assert b[0] > a[0] and 1.5 * 60 * abs(b[1] - a[1]) / (b[0] - a[0]) <= walk["speed"]
         for name in ("Turn.umap", "TurnTour.uasset"):
             assert (root / "Content" / name).stat().st_size > 1000
+    assert walk_layout(root)["boxes"]["table"] == [-0.78, 0.3, 0.78, 1.18]
     if "preroll_frames" in route:
         assert route["preroll_frames"] == 30
         for name in ("Ready.umap", "ReadyTour.uasset"):

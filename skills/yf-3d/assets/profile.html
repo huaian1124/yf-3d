@@ -10,6 +10,9 @@ header,section{display:flex;flex-wrap:wrap;gap:14px 30px;align-items:center}head
 b{display:block;font:600 25px/1.35 Consolas,monospace;color:#09594e}canvas{width:100%;height:270px;display:block;margin-top:16px;cursor:crosshair}
 input{width:100%;accent-color:#09594e}button{background:#09594e;color:white;border:0;border-radius:8px;padding:7px 13px;font:inherit;cursor:pointer}
 output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}button:focus-visible,input:focus-visible{outline:3px solid #d98128}
+#walk:not([hidden]){display:grid;grid-template-columns:minmax(245px,1fr) 1.35fr;align-items:center;gap:16px;margin-top:18px;padding-top:14px;border-top:1px solid #d4dcd5}
+#map{width:100%;height:274px;background:#f4f8f6;cursor:default;margin:0;border-radius:8px}#position{font:14px Consolas,monospace}
+@media(max-width:680px){#walk:not([hidden]){grid-template-columns:1fr}}
 </style>
 <header><small>YF 3D　/　UE　/　正常窗口</small><small id="config"></small></header>
 <h1 id="title"></h1>
@@ -18,11 +21,15 @@ output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}b
 <canvas aria-label="横轴为采样时间，纵轴为每帧耗时，橙色表示超过目标帧耗时"></canvas>
 <input type="range" min="0" id="slider" aria-label="查看帧号">
 <header><output></output><button>定位最慢帧</button></header>
+<aside id="walk" hidden>
+<div><b id="distance"></b><span id="motion"></span><p id="position"></p><small>俯视轨迹 · 1 格 1 米<br>蓝绿为已走路线，箭头表示当前朝向。<br>UE 坐标 +X 向右，+Y 向下。<br>如有平面图，灰块为建模时的物件范围。</small></div>
+<canvas id="map" aria-label="自由漫游俯视轨迹和当前视线"></canvas>
+</aside>
 </main>
 <footer>点击图表或拖动滑块查看每一帧。虚线为目标帧耗时，橙色表示超出。时间从运动段首个采样间隔开始计算。结果受当前场景和系统负载影响，不能用来判断输入延迟。</footer>
 <script id="data" type="application/json">__DATA__</script>
 <script>
-const $=s=>document.querySelector(s),{report:r,values}=JSON.parse($("#data").textContent);
+const $=s=>document.querySelector(s),{report:r,values,track,layout}=JSON.parse($("#data").textContent);
 const slider=$("#slider"),canvas=$("canvas"),g=canvas.getContext("2d"),budget=1000/r.hz;
 const names={Walk:"自由漫游",Turn:"快速转身",Route:"自动导览",Ready:"预热导览"};
 $("#title").textContent=names[r.scene]+" · 帧耗时";
@@ -30,10 +37,56 @@ $("#config").textContent=[r.hz+" FPS 上限",r.buffered?"双帧缓冲":"标准�
 for(const [name,value] of [["平均 FPS",r.fps],["P99 毫秒",r.p99_ms],["首秒峰值",r.first_second_peak_ms],["后段峰值",r.route_peak_ms],["超过 33.33 毫秒",r.over_33ms+" 帧"]]){
  const box=document.createElement("div"),b=document.createElement("b");box.textContent=name;b.textContent=value;box.append(b);$("#stats").append(box);
 }
+if(r.scene==="Walk"&&!track)$("footer").prepend("未获得完整视点记录，只展示帧耗时。");
 if(r.preroll_frames)$("footer").prepend("另有 "+r.preroll_frames+" 帧预热，峰值 "+r.preroll_peak_ms+" 毫秒，图中只展示运动段。");
 let end=0;
 const times=values.map(v=>{const t=end;end+=v;return t}),topMs=Math.ceil(Math.max(budget,...values)/5)*5;
 slider.max=values.length-1;
+function drawWalk(i){
+ const c=$("#map"),ctx=c.getContext("2d"),w=c.clientWidth,h=274,d=devicePixelRatio;
+ c.width=w*d;c.height=h*d;ctx.scale(d,d);
+ const xs=track.map(p=>p[0]),ys=track.map(p=>p[1]);
+ if(layout){xs.push(-50*layout.width,50*layout.width);ys.push(-50*layout.depth,50*layout.depth)}
+ const left=Math.min(...xs),right=Math.max(...xs),north=Math.min(...ys),south=Math.max(...ys);
+ const scale=Math.min((w-52)/Math.max(200,right-left),(h-52)/Math.max(200,south-north));
+ function xy(x,y){return [w/2+(x-(left+right)/2)*scale,h/2+(y-(north+south)/2)*scale]}
+ ctx.strokeStyle="#dbe4df";ctx.beginPath();
+ for(let x=w/2% (100*scale);x<w;x+=100*scale){ctx.moveTo(x,0);ctx.lineTo(x,h)}
+ for(let y=h/2% (100*scale);y<h;y+=100*scale){ctx.moveTo(0,y);ctx.lineTo(w,y)}
+ ctx.stroke();
+ if(layout){
+  const x=layout.width*50,y=layout.depth*50,gap=layout.gap*50;
+  ctx.strokeStyle="#79908c";ctx.lineWidth=2;ctx.beginPath();
+  for(const p of [[-x,-gap],[-x,-y],[x,-y],[x,y],[128,y]])ctx.lineTo(...xy(...p));
+  ctx.moveTo(...xy(2,y));ctx.lineTo(...xy(-x,y));ctx.lineTo(...xy(-x,gap));ctx.stroke();
+  const labels={table:"桌",shelf:"书架",sofa:"沙发",lamp:"灯",tree:"树"};
+  ctx.font="11px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  for(const [name,[l,f,r,b]] of Object.entries(layout.boxes)){
+   const [x0,y0]=xy(l*100,-b*100),width=(r-l)*100*scale,height=(b-f)*100*scale;
+   ctx.fillStyle="#c1cfca";ctx.fillRect(x0,y0,width,height);
+   ctx.fillStyle="#354941";ctx.fillText(labels[name],x0+width/2,y0+height/2,Math.max(12,width));
+  }
+ }
+ function path(stop,color){
+  ctx.beginPath();ctx.lineWidth=3;ctx.strokeStyle=color;
+  for(let j=0;j<=stop;j++)ctx.lineTo(...xy(...track[j]));
+  ctx.stroke()
+ }
+ path(track.length-1,"#adbbb5");path(i,"#087c69");
+ const [x,y,a]=track[i];ctx.translate(...xy(x,y));
+ if(layout){ctx.fillStyle="#df6b2740";ctx.beginPath();ctx.arc(0,0,35*scale,0,2*Math.PI);ctx.fill()}
+ ctx.rotate(a*Math.PI/180);
+ ctx.fillStyle="#b74417";ctx.beginPath();ctx.moveTo(15,0);ctx.lineTo(-7,-8);ctx.lineTo(-3,0);ctx.lineTo(-7,8);ctx.fill();
+ $("#position").textContent="X "+(x/100).toFixed(2)+" m　Y "+(y/100).toFixed(2)+" m　朝向 "+Math.round(a)+"°";
+}
+if(r.walk_test){
+ $("#title").textContent="模拟输入 · "+({room:"室内转向",passage:"穿门",shelf:"书架横移"})[r.walk_test]+" · "+r.route_check;
+}
+if(track){
+ $("#walk").hidden=false;
+ $("#distance").textContent=r.distance_m.toFixed(2)+" m　"+Math.round(r.yaw_deg)+"°";
+ $("#motion").textContent=r.motion_frames?"移动或转向 "+r.motion_frames+" 帧，峰值 "+r.motion_peak_ms+" ms":"未检测到明显移动或转向";
+}
 function draw(){
  const w=canvas.clientWidth,d=devicePixelRatio,i=+slider.value;canvas.width=w*d;canvas.height=270*d;g.scale(d,d);
  const x=t=>40+t*(w-60)/end,y=v=>238-v*215/topMs;
@@ -44,6 +97,7 @@ function draw(){
  values.forEach((v,k)=>line(x(times[k]),238,x(times[k]),y(v),v>budget?"#c85c25":"#0a786a"));
  g.setLineDash([4,4]);line(40,y(budget),w-20,y(budget),"#344641");g.setLineDash([]);
  line(x(times[i]),18,x(times[i]),238,"#1c2926");
+ if(track)drawWalk(i);
  $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒";
 }
 canvas.onclick=e=>{const t=(e.offsetX-40)*end/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
