@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';media-src 'self' file:">
+<title>YF 3D · 近景复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ee;color:#222825;font:15px/1.55 "Microsoft YaHei",sans-serif;--ink:#09594e}
+main{max-width:1520px;padding:3vw 4vw;margin:auto}header,nav,.line,.keys{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.line{justify-content:space-between}h1{font-size:26px;margin:8px 0}b{color:var(--ink)}
+small{font:13px Consolas,monospace}button,select{font:inherit;background:white;border:1px solid #d6dad3;padding:8px 18px;border-radius:8px;cursor:pointer;color:inherit}
+button[aria-pressed=true],#play{background:var(--ink);border-color:var(--ink);color:white}button:hover{border-color:var(--ink)}
+section{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0 16px}article{min-width:0}
+figure{position:relative;overflow:hidden;margin:0;background:#101a1b;border-radius:12px}video{display:block;width:100%;aspect-ratio:16/9}
+strong{position:absolute;top:10px;left:12px;padding:3px 10px;border-radius:6px;background:#152725d9;color:#fff;font-size:13px}
+article p{font-size:14px;margin:12px 2px;display:flex;justify-content:space-between;align-items:center}article b{font-size:28px;font-family:Consolas,monospace}
+input{width:100%;accent-color:var(--ink);margin:14px 0 20px;cursor:pointer}footer{border-top:1px solid #d3d6d0;padding-top:16px;margin-top:24px;color:#535957;font-size:13px}
+:focus-visible{outline:3px solid #ea8325}#warning{color:#962600}
+@media(max-width:720px){section{grid-template-columns:1fr;gap:4px;margin:10px 0}article p{margin:2px;font-size:12px}article b{font-size:19px}button,select{padding:6px 10px}nav,.keys{gap:5px}h1{font-size:20px}}
+</style>
+<main>
+<header><h1><b>YF 3D</b>　近景复核</h1><small>1920 × 1080　/　120 FPS</small></header>
+<nav aria-label="机位"><button>玻璃</button><button>门框</button><button>书本</button><button>书架</button></nav>
+<section>
+<article><figure><video muted playsinline preload="auto"></video><strong>A　原方案</strong></figure><p><span></span><b></b></p></article>
+<article><figure><video muted playsinline preload="auto"></video><strong>B　对照方案</strong></figure><p><span></span><b></b></p></article>
+</section>
+<div class="line"><small id="frame"></small><span id="phase"></span></div>
+<input type="range" id="slider" min="0" max="599" value="0" aria-label="原片帧号">
+<div class="line"><div class="keys"><button id="play">同步播放</button><button id="prev">上一帧</button><button id="next">下一帧</button><button id="still">停下后</button></div>
+<label>速度 <select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option></select></label></div>
+<p id="warning" role="alert"></p>
+<footer>百分比表示当前检测窗口内，亮度反转达到 20 级的跟踪点占比。运动和停下后分别统计。数值包含遮挡、反射和压缩的影响。播放时可能受解码速度影响，暂停后可用左右键逐帧对照。</footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id), pair=JSON.parse($("data").textContent);
+const films=[...document.querySelectorAll("video")], tabs=[...document.querySelectorAll("nav button")];
+const keys=["glass","rail","books","shelf"];
+let frame=0,playing=false,tick=0;
+function display(n){
+ frame=Math.max(0,Math.min(599,n));$("slider").value=frame;
+ const index=Math.floor(frame/150),offset=frame%150,part=offset<136?"moving":"still";
+ tabs.forEach((b,i)=>b.setAttribute("aria-pressed",i===index));
+ $("frame").textContent="帧 "+String(frame).padStart(3,"0")+" / 599   ·   "+(frame/120).toFixed(3)+" s";
+ $("phase").textContent=offset<7?"镜头预热":part==="moving"?"靠近中":"停下后";
+ document.querySelectorAll("article").forEach((a,i)=>{
+  const r=pair[i].regions[keys[index]][part];
+  a.querySelector("span").textContent=(part==="moving"?"移动":"停下")+"窗口 · "+r.samples+" 个样本";
+  a.querySelector("b").textContent=r.over20_pct.toFixed(3)+"%";
+ });
+}
+function seek(n){
+ playing=false;cancelAnimationFrame(tick);display(n);$("play").textContent="同步播放";
+ films.forEach(v=>{v.pause();v.currentTime=(frame+.25)/120});
+}
+function loop(){
+ if(!playing)return;
+ const [a,b]=films;
+ if(a.ended||b.ended)return seek(599);
+ display(Math.floor(a.currentTime*120));
+ if(!b.seeking&&Math.abs(a.currentTime-b.currentTime)>.04)b.currentTime=a.currentTime;
+ tick=requestAnimationFrame(loop);
+}
+$("play").onclick=async()=>{
+ if(playing)return seek(frame);
+ if(frame===599)seek(0);
+ playing=true;$("play").textContent="暂停";
+ try{await Promise.all(films.map(v=>v.play()));loop()}catch{if(playing){seek(frame);$("warning").textContent="无法播放，请检查两份视频路径或浏览器解码支持。"}}
+};
+$("prev").onclick=()=>seek(frame-1);$("next").onclick=()=>seek(frame+1);
+$("still").onclick=()=>seek(Math.floor(frame/150)*150+142);
+$("slider").oninput=e=>seek(+e.target.value);
+$("speed").onchange=()=>films.forEach(v=>v.playbackRate=+$("speed").value);
+document.onkeydown=e=>{if(["INPUT","SELECT"].includes(e.target.tagName))return;if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();seek(frame+(e.key==="ArrowLeft"?-1:1))}};
+tabs.forEach((b,i)=>b.onclick=()=>seek(i*150+110));
+films.forEach((v,i)=>{v.onerror=()=>$("warning").textContent="视频无法打开，请保留原有目录结构并完整解压。";v.src=pair[i].src});
+$("speed").onchange();display(0);
+</script></html>
