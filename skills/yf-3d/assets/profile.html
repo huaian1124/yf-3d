@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>YF 3D · 窗口帧耗时</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f3ee;color:#20342f;font:16px/1.6 "Microsoft YaHei",sans-serif;max-width:1120px;padding:5vh 4vw;margin:auto}
+h1{font-size:clamp(24px,4vw,34px);margin:8px 0 16px}small,footer{color:#566962}main{border:1px solid #d4dcd5;background:white;border-radius:14px;padding:20px}
+header,section{display:flex;flex-wrap:wrap;gap:14px 30px;align-items:center}header{justify-content:space-between}
+b{display:block;font:600 25px/1.35 Consolas,monospace;color:#09594e}canvas{width:100%;height:270px;display:block;margin-top:16px;cursor:crosshair}
+input{width:100%;accent-color:#09594e}button{background:#09594e;color:white;border:0;border-radius:8px;padding:7px 13px;font:inherit;cursor:pointer}
+output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}button:focus-visible,input:focus-visible{outline:3px solid #d98128}
+</style>
+<header><small>YF 3D　/　UE　/　正常窗口</small><small id="config"></small></header>
+<h1 id="title"></h1>
+<main>
+<section id="stats"></section>
+<canvas aria-label="横轴为采样时间，纵轴为每帧耗时，橙色表示超过目标帧耗时"></canvas>
+<input type="range" min="0" id="slider" aria-label="查看帧号">
+<header><output></output><button>定位最慢帧</button></header>
+</main>
+<footer>点击图表或拖动滑块查看每一帧。虚线为目标帧耗时，橙色表示超出。时间从运动段首个采样间隔开始计算。结果受当前场景和系统负载影响，不能用来判断输入延迟。</footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const $=s=>document.querySelector(s),{report:r,values}=JSON.parse($("#data").textContent);
+const slider=$("#slider"),canvas=$("canvas"),g=canvas.getContext("2d"),budget=1000/r.hz;
+const names={Walk:"自由漫游",Turn:"快速转身",Route:"自动导览",Ready:"预热导览"};
+$("#title").textContent=names[r.scene]+" · 帧耗时";
+$("#config").textContent=[r.hz+" FPS 上限",r.buffered?"双帧缓冲":"标准查询",r.near?"近处保护":"原距离"].join("　/　");
+for(const [name,value] of [["平均 FPS",r.fps],["P99 毫秒",r.p99_ms],["首秒峰值",r.first_second_peak_ms],["后段峰值",r.route_peak_ms],["超过 33.33 毫秒",r.over_33ms+" 帧"]]){
+ const box=document.createElement("div"),b=document.createElement("b");box.textContent=name;b.textContent=value;box.append(b);$("#stats").append(box);
+}
+if(r.preroll_frames)$("footer").prepend("另有 "+r.preroll_frames+" 帧预热，峰值 "+r.preroll_peak_ms+" 毫秒，图中只展示运动段。");
+let end=0;
+const times=values.map(v=>{const t=end;end+=v;return t}),topMs=Math.ceil(Math.max(budget,...values)/5)*5;
+slider.max=values.length-1;
+function draw(){
+ const w=canvas.clientWidth,d=devicePixelRatio,i=+slider.value;canvas.width=w*d;canvas.height=270*d;g.scale(d,d);
+ const x=t=>40+t*(w-60)/end,y=v=>238-v*215/topMs;
+ function line(a,b,c,d,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
+ g.fillStyle="#51655d";g.font="12px sans-serif";g.fillText("ms",3,12);
+ for(let j=0;j<=4;j++){const v=topMs*j/4;line(40,y(v),w-20,y(v),"#dde6e0");g.fillText(+v.toFixed(1),2,y(v)+4)}
+ for(let j=0;j<=14;j+=w<500?7:2)g.fillText(j+"s",x(j*1000)-7,260);
+ values.forEach((v,k)=>line(x(times[k]),238,x(times[k]),y(v),v>budget?"#c85c25":"#0a786a"));
+ g.setLineDash([4,4]);line(40,y(budget),w-20,y(budget),"#344641");g.setLineDash([]);
+ line(x(times[i]),18,x(times[i]),238,"#1c2926");
+ $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒";
+}
+canvas.onclick=e=>{const t=(e.offsetX-40)*end/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
+slider.oninput=draw;window.onresize=draw;$("button").onclick=()=>{slider.value=r.worst_frame-1;draw()};$("button").click();
+</script></html>

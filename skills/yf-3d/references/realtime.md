@@ -93,6 +93,24 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 90 --buffere
 
 基准结果 first_second_peak_ms 对应首个仿真秒的最长帧，route_peak_ms 统计其余 13 秒。worst_frame 从 1 开始计数，p99_ms 是整段第 99 百分位，over_33ms 统计耗时超过 1/30 秒的帧数。默认各项都保留启动样本。进程启动到出现画面的加载时间不在此统计内。核对卡顿时同时看峰值、连续慢帧及正常窗口结果。
 
+## 正常窗口记录
+
+要知道自己走动时哪里卡，在 walk 上加 --profile。启动后立即按平常习惯移动、转身。也可以在 tour 上记录自动路线，配合 --turns 或 --preroll 二选一。每次只运行一份，等待游戏自动退出。需要持续漫游时去掉 --profile。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 120 --near --buffered --profile
+# $turn 为下节建立的急转工程
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode tour --turns --hz 120 --near --buffered --profile
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --hz 120 --near --buffered --windowed
+py -3 -X utf8 scripts/ue_play.py $turn --editor $ed --mode benchmark --turns --hz 120 --near --buffered
+~~~
+
+前两条保留游戏窗口、音频和帧率上限。UE 采集目标帧率乘 15 个样本，达到上限时大约运行 15 秒，掉帧时会更久。项目 Saved/Profiling/CSV 内会生成同名 CSV、JSON 和 HTML。打开 HTML，点击图表、拖动滑块或定位最慢帧。图表只含统计值和帧间隔。CSV 是 UE 原始记录，可能含本机路径，不直接发布。
+
+以 CSV 累计耗时为时间轴，从开始算 14 秒，开启预热则先记 500 毫秒，合计 14.5 秒。以每帧开始时刻归组，跨界帧完整计入起始段，实际时长可多出一个帧间隔。预热汇总单列，worst_at_ms 从运动段第一帧起算。没有操控时只能报告为静止基线。记录不包括程序冷启动，不测量鼠标输入到显示器呈现的延迟。
+
+后两条用于相同固定步长的对照，均不限帧、关闭声音。--windowed 仅在 benchmark 上使用，显示真实窗口，默认 benchmark 仍离屏运行。两种基准都不与 --profile 混用。固定步长的 --hz 决定仿真频率，游戏窗口的 --hz 决定上限。对比时保留帧数、P99、首秒及后续峰值，不能用两类测试的平均 FPS 直接计算提升比例。
+
 ## 快速转身与迟显
 
 若门框、玻璃或书架隔板只在快速转身时缺失一两帧，先在同一地图、同一角速度下复现。固定视角仍有缝隙时先检查几何搭接。用已经验收的 Walk 工程作为 $new，另选不存在的目录。--turns 与 --preroll 不能同时使用。

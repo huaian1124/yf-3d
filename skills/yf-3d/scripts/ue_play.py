@@ -13,16 +13,40 @@ from planner import require
 from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, RAIN41, environment
 
 
-def summarize(path, hz=60, preroll=False):
+def summarize(path, hz=60, preroll=False, realtime=False):
     lead = hz // 2 if preroll else 0
     count = 14 * hz + lead
     with path.open(encoding="utf-8-sig") as stream:
         rows = csv.DictReader(stream)
-        values = [float(row["FrameTime"]) for _, row in zip(range(count), rows)]
-    require(
-        len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
-        f"不足 {count} 个有效帧间隔",
-    )
+        if realtime:
+            # 按帧开始时刻划段，完整保留穿过边界的长帧。
+            values = []
+            starts = []
+            elapsed = 0.0
+            offset = 500 if preroll else 0
+            for row in rows:
+                try:
+                    dt = float(row["FrameTime"])
+                except (ValueError, KeyError, TypeError):
+                    raise SystemExit("窗口采样中断或帧耗时无效")
+                require(math.isfinite(dt) and dt > 0, "窗口帧耗时无效")
+                starts.append(elapsed - offset)
+                values.append(dt)
+                elapsed += dt
+                if elapsed >= 14000 + offset:
+                    break
+            require(elapsed >= 14000 + offset, "窗口记录不足 14 秒运动段")
+            lead = sum(t < 0 for t in starts)
+            first = sum(0 <= t < 1000 for t in starts)
+            count = len(values)
+            require(0 < first < count - lead, "窗口记录缺少首秒或后续样本")
+        else:
+            first = hz
+            values = [float(row["FrameTime"]) for _, row in zip(range(count), rows)]
+            require(
+                len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
+                f"不足 {count} 个有效帧间隔",
+            )
     # 预热的开销和全程峰值单列，运动段始终统计完整 14 秒。
     extra = {}
     if lead:
@@ -35,6 +59,12 @@ def summarize(path, hz=60, preroll=False):
         )
         values = values[lead:]
         count = len(values)
+    if realtime:
+        extra.update(
+            frame_ms=values,
+            elapsed_ms=round(sum(values), 3),
+            worst_at_ms=round(starts[lead + values.index(max(values))], 3),
+        )
     ordered = sorted(values)
     run=longest=0
     for elapsed in values:
@@ -43,20 +73,20 @@ def summarize(path, hz=60, preroll=False):
     return dict(
         **extra,
         longest_over_budget=longest,
-        route_over_33ms=sum(v > 1000/30 for v in values[hz:]),
+        route_over_33ms=sum(v > 1000/30 for v in values[first:]),
         frames=count,
         fps=round(count * 1000 / sum(values), 2),
         p95_ms=round(ordered[math.ceil(count * 0.95) - 1], 3),
         p99_ms=round(ordered[math.ceil(count * 0.99) - 1], 3),
-        first_second_peak_ms=round(max(values[:hz]), 3),
-        route_peak_ms=round(max(values[hz:]), 3),
+        first_second_peak_ms=round(max(values[:first]), 3),
+        route_peak_ms=round(max(values[first:]), 3),
         worst_frame=values.index(ordered[-1]) + 1,
         over_33ms=sum(v > 1000 / 30 for v in values),
         over_budget=sum(v > 1000 / hz for v in values),
     )
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -71,6 +101,8 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
     project = root / "YFShore.uproject"
     require(project.is_file(), "缺少湖岸工程")
     benchmark = mode == "benchmark"
+    require(not windowed or benchmark, "--windowed 仅用于固定步长基准")
+    require(not (benchmark and profile), "窗口记录仅适用于 walk 和 tour")
     rate = hz or (60 if benchmark else 120)
     commands = [
         f"r.ScreenPercentage {MOTION['r.ScreenPercentage']}",
@@ -105,28 +137,38 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
             [
                 "-unattended",
                 "-NoSound",
-                "-RenderOffscreen",
+                *([] if windowed else ["-RenderOffscreen"]),
                 "-ForceRes",
                 "-usefixedtimestep",
                 f"-fps={rate}",
-                "-ExitAfterCsvProfiling",
             ]
         )
+    if benchmark or profile:
+        cmd.append("-ExitAfterCsvProfiling")
         commands.extend(["csv.UseLegacyFrameTime 1", f"csvprofile frames={15 * rate}"])
     # Windows 原生命令行要求引号包住指令值，避免空格截断指令。
     require(os.name == "nt", "此启动入口面向 Windows")
     commandline = subprocess.list2cmdline(cmd) + ' -ExecCmds="' + ",".join(commands) + '"'
     start = time.time()
     child = subprocess.Popen(commandline, cwd=editor.parent, env=environment(root))
-    if benchmark:
+    if benchmark or profile:
         require(child.wait(timeout=900) == 0, "UE 进程异常退出")
         files = [p for p in (root / "Saved/Profiling/CSV").glob("*.csv") if p.stat().st_mtime >= start]
         require(len(files) == 1, "需要本次唯一的 CSV")
-        print(
-            json.dumps(
-                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll))
-            )
-        )
+        report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
+                      turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile))
+        if benchmark:
+            report["windowed"] = windowed
+        if profile:
+            values = report.pop("frame_ms")
+            report.update(mode=mode, scene=scene, realtime=True)
+            template = (Path(__file__).resolve().parents[1] / "assets/profile.html").read_text("utf8")
+            data = json.dumps(dict(report=report, values=values), allow_nan=False).replace("<", r"\u003c")
+            with files[0].with_suffix(".html").open("x", encoding="utf8") as out:
+                out.write(template.replace("__DATA__", data))
+            with files[0].with_suffix(".json").open("x", encoding="utf8") as out:
+                json.dump(report, out, indent=2)
+        print(json.dumps(report))
 
 
 if __name__ == "__main__":
@@ -145,6 +187,8 @@ if __name__ == "__main__":
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
+    parser.add_argument("--profile", action="store_true", help="正常窗口计时，录满采样帧后退出，在 CSV 旁保存 HTML 和 JSON")
+    parser.add_argument("--windowed", action="store_true", help="以正常窗口复测不限帧固定步长路线")
     args = parser.parse_args()
     play(
         args.project.resolve(),
@@ -158,4 +202,6 @@ if __name__ == "__main__":
         args.preroll,
         args.turns,
         args.near,
+        args.profile,
+        args.windowed,
     )

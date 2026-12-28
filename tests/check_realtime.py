@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
         prepare(source, target, batch_details=flag)
         assert (target / "batch-details.json").exists() == flag
         assert not (target / "rain.json").exists()
-    from unittest.mock import patch
+    from unittest.mock import Mock, patch
     from ue_realtime import execute
     for flag in (True,False):
         target=folder/str(flag)
@@ -104,6 +104,48 @@ with tempfile.TemporaryDirectory() as tmp:
         with patch("ue_play.subprocess.Popen") as launch:
             play(source, exe, "tour", False, hz=120, turns=True)
             assert "/Game/Turn " in launch.call_args.args[0]
+        with patch("ue_play.subprocess.Popen") as launch:
+            try:
+                play(source, exe, "benchmark", False, profile=True)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("不能在离屏测试中混用窗口记录")
+            launch.assert_not_called()
+        folder_csv = source / "Saved/Profiling/CSV"
+        folder_csv.mkdir(parents=True)
+        for mode, hz in (("walk", 90), ("tour", 120)):
+            sample = folder_csv / (mode + ".csv")
+            def spawn(command, **kwargs):
+                assert "-RenderOffscreen" not in command and "-usefixedtimestep" not in command
+                assert "-NoSound" not in command and f"t.MaxFPS {hz}" in command
+                assert "-ExitAfterCsvProfiling" in command and f"csvprofile frames={15 * hz}" in command
+                sample.write_text("FrameTime\n" + "12\n" * (15 * hz))
+                child = Mock()
+                child.wait.return_value = 0
+                return child
+            with patch("ue_play.subprocess.Popen", side_effect=spawn), patch("ue_play.time.time", return_value=0):
+                play(source, exe, mode, False, hz=hz, turns=mode == "tour", profile=True)
+            report = json.loads(sample.with_suffix(".json").read_bytes())
+            page = sample.with_suffix(".html").read_text("utf8")
+            assert "__DATA__" not in page
+            payload = json.loads(page.split('id="data" type="application/json">')[1].split("</script>")[0])
+            assert payload["report"] == report and payload["values"] == [12.0] * 1167
+            assert report["realtime"] and report["mode"] == mode and report["frames"] == 1167
+            assert report["scene"] == ("Walk" if mode == "walk" else "Turn")
+            sample.unlink()
+        for windowed in (True, False):
+            sample = folder_csv / "benchmark.csv"
+            def run_benchmark(command, **kwargs):
+                assert ("-RenderOffscreen" not in command) == windowed
+                assert "-usefixedtimestep" in command and "t.MaxFPS 0" in command
+                sample.write_text("FrameTime\n" + "10\n" * 1680)
+                child = Mock()
+                child.wait.return_value = 0
+                return child
+            with patch("ue_play.subprocess.Popen", side_effect=run_benchmark), patch("ue_play.time.time", return_value=0):
+                play(source, exe, "benchmark", False, hz=120, turns=True, windowed=windowed)
+            sample.unlink()
     assert BUFFERED=={"r.NumBufferedOcclusionQueries":2}
     assert MOTION["r.ScreenPercentage"]==100
     for key,v in MOTION.items():
@@ -167,6 +209,23 @@ with tempfile.TemporaryDirectory() as tmp:
             pass
         else:
             raise AssertionError("没有拦截预热后少采的尾帧")
+    csv.write_text("FrameTime\n" + "10\n" * 99 + "140\n" + "10\n" * 1287 + "500\n")
+    live = summarize(csv, 120, realtime=True)
+    assert live["frames"] == 1387 and live["elapsed_ms"] == 14000
+    assert live["first_second_peak_ms"] == 140 and live["route_peak_ms"] == 10
+    assert live["worst_at_ms"] == 990 and live["over_33ms"] == 1
+    csv.write_text("FrameTime\n" + "20\n" * 25 + "10\n" * 1400)
+    warm = summarize(csv, 90, preroll=True, realtime=True)
+    assert warm["preroll_frames"] == 25 and warm["frames"] == 1400
+    assert warm["elapsed_ms"] == 14000 and warm["worst_at_ms"] == 0
+    for tail in ("", "nan", "0", "结束"):
+        csv.write_text("FrameTime\n" + "10\n" * 1399 + tail)
+        try:
+            summarize(csv, 90, realtime=True)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("未拒绝窗口采样缺帧或无效数据")
     csv.write_text("FrameTime\n12\n")
     try:
         summarize(csv)
