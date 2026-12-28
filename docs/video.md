@@ -32,7 +32,7 @@ py -3 -m pip install numpy Pillow pywin32
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe clip --mp4 --quality cinematic --seconds 2 --shot push --resume rtx-cache
 ~~~
 
-cinematic 根据模型外包盒自动取景，可用 --angle 设起始角。支持下表除 timeline 外的八种镜头。展示与拆装不加临时地面。源模型接近画幅边缘或位移较大时先检查试片。--assembly report 或 strict 对常规刚体联动、拆装、展示自动加做最多 17 个运动帧交叠检查，分离时不报告装配间隙。仅检测采样点，不能保证连续无碰撞。
+cinematic 根据模型外包盒自动取景，可用 --angle 设起始角。支持下表除 timeline 外的九种镜头。展示与拆装不加临时地面。源模型接近画幅边缘或位移较大时先检查试片。--assembly report 或 strict 对常规刚体联动、拆装、展示自动加做最多 17 个运动帧交叠检查，分离时不报告装配间隙。仅检测采样点，不能保证连续无碰撞。
 
 缓存键包含模型、HDR 内容、摄影棚、镜头、运动、分辨率、曝光、帧率和采样配置。改变驱动、机器、引擎版本或外部条件时换用新缓存。损坏或缺帧可补渲。4.5 版在成功交付且验收通过后自动清除本次帧和对应校验值，多次编码可加 --keep-frames。报告中的 traced 为本次真实光追帧数，resumed 为校验复用帧数，optix_gpu_ms 为本次新帧降噪计时之和，不含旧缓存。若显卡报错先停，确认资源恢复后再以相同参数续渲。
 
@@ -64,6 +64,7 @@ py -3 -X utf8 $entry examples/focus.pipe focus-out --web --size 960 540 --mp4 --
 | push、pull、dive | 推近、拉远、从俯视降至低机位 |
 | explode、assemble | 分离零件或装回原位置 |
 | showcase | 拆开、改变配色与环境光、重组并回到初始机位 |
+| tour | [特写导览](../skills/yf-3d/references/project.md#特写导览)，全景依次移到各个特写再返回，须配合 --project 和 --closeup |
 | mechanism | 用 turns 连续转动，或用 swing_deg 往返开合 |
 | timeline | 直接按 Bob 脚本求值，支持几何、灯光、焦点和光圈随时间变化 |
 

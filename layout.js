@@ -36,6 +36,11 @@ export function layout(data,parts,draw){
       }
     }
     const modified=JSON.stringify(project.objects)!==initial;
+    // 导览机位绑定原布局，移动后需重建，避免继续拍摄空位。
+    if(data.tour){
+      $("tour").disabled=modified;
+      $("tour").title=modified?"还原布局或重建后播放导览":"";
+    }
     $("layoutState").textContent=modified?"布局已修改，重建后复核接触":"改动仅保存在当前页面";
     $("restoreItem").disabled=JSON.stringify(project.objects[picker.value])===JSON.stringify(saved[picker.value]);
     draw();

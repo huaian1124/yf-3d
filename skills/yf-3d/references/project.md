@@ -56,6 +56,18 @@ py -3 -X utf8 scripts/render.py session/project.json near --project --rtx --angl
 py -3 -X utf8 scripts/render.py tea/project.json tabletop --project --rtx --closeup dish --closeup first --closeup journal
 ~~~
 
-- 输出 render.png 和按指定顺序排列的 detail-01.png 等特写。使用主图的方向、曝光和场景，依据实际网格顶点重新计算机位和视角。保留遮挡、地面和反射，主模型文件不变。额外图片只影响静帧。
+- 输出 render.png 和按指定顺序排列的 detail-01.png 等特写。使用主图的方向、曝光和场景，依据实际网格顶点重新计算机位和视角。保留遮挡、地面和反射，主模型文件不变。除 tour 导览外，额外图片只影响静帧。
 - report.json 的 images 保存 closeup、camera 和 subject。相机使用 GLB 坐标，yfov 单位为弧度。fill 是投影包围盒宽高占画幅比例的较大值，visible 是稀疏深度采样下的可见比例。过暗、过亮、裁切、主体过小或可见比例低于 55% 时停止交付，换 --angle 或调整摆放再试。
 - 可见性按不透明三角面估算。透过玻璃观察、反射、极细结构及内部几何需人工看图。自动检测不能证明外观真实。
+
+## 特写导览
+
+从全景依次移到各个目标，再回到全景。适用于静态产品、陈列和小场景。需要已配置的 RTX 静帧环境。先看特写确认可见性，再用短片检查转场途中是否有遮挡。以桌面组合为例，在技能目录执行下列命令，替换输入路径。
+
+~~~powershell
+py -3 -X utf8 scripts/render.py session/project.json tour-out --project --web --mp4 --shot tour --angle 10 --closeup west --closeup keys --closeup keys__coralpad_003 --seconds 8 --fps 120 --resume frames
+~~~
+
+- 自动启用 RTX 主图和特写。默认视频用 Three.js，改用 --quality cinematic 可离线逐帧追踪。两者使用相同相机轨迹，光照材质表现会有差别。镜头按输入顺序去重，每段默认两秒，总时长最多 60 秒。
+- 相机平移和变焦同时进行。取景宽度按比例变化，微距时降低平移速度。主图与特写均以实际通过验收的机位为准，较窄的输出画幅会自动扩大垂直视场。tour.json 按帧记录 GLB 空间的相机 XYZ（米）和垂直视场角（弧度），rotation 为共同的四元数。stops 的 frame 从 0 开始。
+- 打开 viewer.html 点击“特写导览”可循环播放。改动布局后导览暂停，复位可再次播放。保存新布局后重新生成，防止拍到原位置。导览的运行帧率受设备性能限制。

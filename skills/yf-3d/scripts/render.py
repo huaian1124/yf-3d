@@ -155,7 +155,7 @@ def build(args,work,source,plan):
             raise SystemExit("外部资源、源脚本或模型校验不符，请去掉 --reuse 重新构建")
         if report.get("pbr") and (args.pbr or original!=source):
             raise SystemExit("换贴图或改色时请从原计划重建")
-        for key in ("assembly","candidates","winner","sweeps"):
+        for key in ("assembly","candidates","winner","sweeps","tour"):
             report.pop(key,None)
         if original==source:
             shutil.copyfile(old/"model.glb",glb)
@@ -419,6 +419,12 @@ def main():
         parser.error("采样数仅用于 timeline 1–1024 或 cinematic 8–1024")
     args.video_spp=args.video_spp or (32 if cinematic else 4)
     args.video_size=args.video_size or ([1280,720] if args.quality=="preview" else [1920,1080])
+    if args.shot=="tour":
+        if not args.project or not args.closeup:
+            parser.error("tour 需要 --project 及至少一个 --closeup")
+        args.rtx=True
+        if args.seconds is None:
+            args.seconds=min(60,2*(len(set(args.closeup))+1))
     args.seconds=(14 if args.terrace and args.shot!="bank" else 8 if args.room else 4) if args.seconds is None else args.seconds
     args.fps=args.fps or 60
     args.shot=args.shot or ("walk" if args.room else "orbit")
@@ -689,9 +695,16 @@ def main():
             files.append(work/"plan.json")
             if "layout" in report:
                 files.append(work/"layout.json")
+        args.tour=None
+        if args.shot=="tour":
+            from video import camera_tour
+            args.tour=camera_tour(work,report["images"],args.video_size,args.fps,round(args.fps*args.seconds))
+            (work/"tour.json").write_text(json.dumps(args.tour,ensure_ascii=False),encoding="utf8")
+            files.append(work/"tour.json")
+            report["tour"]=args.tour["stops"]
         if need_web:
             web(work/"viewer.html",glb,args.source.stem,rig,room,kit_hdr,args.motion_bounds,
-                dict(project=project,instances=instances) if args.project else None)
+                dict(project=project,instances=instances,tour=args.tour) if args.project else None)
         if room:
             (work/"room.json").write_bytes(args.source.read_bytes())
             files.append(work/"room.json")

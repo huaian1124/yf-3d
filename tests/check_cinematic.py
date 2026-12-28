@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
     scene, _ = read_glb(wd / "base.glb")
     tests = []
     for shot in SHOTS:
-        if shot == "timeline":
+        if shot in ("timeline", "tour"):
             continue
         args.shot = shot
         for t in (0, 0.27, 0.99):

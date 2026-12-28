@@ -159,17 +159,32 @@ async function show(){
     controls.update();
     draw();
   }
+  function tourFrame(t){
+    const {frames,rotation,aspect}=config.tour;
+    const [x,y,z,f]=frames[Math.round(t*frames.length)%frames.length];
+    camera.position.set(x,y,z);
+    camera.quaternion.fromArray(rotation);
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(f/2)*Math.max(1,aspect/camera.aspect)));
+    camera.updateProjectionMatrix();
+    draw();
+  }
   let playing="",started=0;
   function play(mode){
+    if(playing==="tour"){
+      camera.fov=34;controls.enabled=true;resize();
+    }
     playing=playing===mode?"":mode;
+    if(playing==="tour"){pose(0);controls.enabled=false}
+    $("tour").textContent=playing==="tour"?"退出导览":"特写导览";
     started=performance.now();
-    for(const id of ["turn","play","drive"]) press(id,playing===id);
+    for(const id of ["turn","play","drive","tour"]) press(id,playing===id);
     $("turn").textContent=playing==="turn"?"暂停旋转":"自动旋转";
     $("play").textContent=playing==="play"?"暂停拆装":"播放拆装";
     $("drive").textContent=playing==="drive"?"暂停联动":"机械联动";
     controls.autoRotate=playing==="turn";
     renderer.setAnimationLoop(!playing?null:now=>{
-      if(playing==="turn") controls.update();
+      if(playing==="tour")tourFrame(Math.max(0,now-started)*.001*config.tour.fps/config.tour.frames.length);
+      else if(playing==="turn") controls.update();
       else {
         const t=((now-started)/6000)%1;
         if(playing==="drive") spread(applied,t);
@@ -181,6 +196,8 @@ async function show(){
   const editor=config?layout(config,parts,()=>{play("");pose(0);draw()}):null;
   controls.addEventListener("change",draw);
   window.addEventListener("resize",resize);
+  $("tour").hidden=!config?.tour;
+  $("tour").onclick=()=>play("tour");
   $("drive").hidden=!parts.some(p=>p.turns||p.swing);
   $("drive").onclick=()=>play("drive");
   $("turn").onclick=()=>play("turn");
@@ -277,6 +294,10 @@ async function show(){
     pose(amount,shot==="mechanism"||shot==="showcase"?t:0,shot==="showcase"?pulse:0);
     scene.background=backdrop;
     scene.environmentRotation.y=shot==="showcase"?pulse*1.25:0;
+    if(shot==="tour"){
+      tourFrame(t);
+      return canvas.toDataURL("image/jpeg",.97).split(",")[1];
+    }
     const spherical=new T.Spherical().setFromVector3(axis);
     if(shot==="orbit") spherical.theta+=angle*t;
     if(shot==="dive") spherical.phi=T.MathUtils.lerp(0.18,1.39,sweep);

@@ -79,6 +79,14 @@ def frame_scene(template, parts, rig, args, t):
     import numpy as np
 
     scene = copy.deepcopy(template)
+    if args.shot=="tour":
+        track=args.tour
+        frames=track["frames"]
+        row=frames[round(t*len(frames))%len(frames)]
+        cam=next(n for n in scene["nodes"] if n.get("camera")==0)
+        cam.update(translation=row[:3], rotation=track["rotation"])
+        scene["cameras"][0]["perspective"]["yfov"]=row[3]
+        return scene
     matrices, center, span, amount = pose(args.shot, t, parts, rig)
     if args.shot == "mechanism" and getattr(args, "motion_bounds", None):
         lo, hi = np.array(args.motion_bounds)
@@ -132,6 +140,7 @@ def frame_scene(template, parts, rig, args, t):
 
 
 def render_frames(work, args, parts, rig, exposure, missing, count, save, trace):
+    from video import LOOPS
     base = work / "movie.glb"
     stage(
         work / "model.glb",
@@ -145,7 +154,7 @@ def render_frames(work, args, parts, rig, exposure, missing, count, save, trace)
     template, binary = read_glb(base)
 
     def frame(i):
-        t = i / (count if args.shot in ("orbit", "showcase", "mechanism") else count - 1)
+        t = i / (count if args.shot in LOOPS else count - 1)
         scene = frame_scene(template, parts, rig, args, t)
         with tempfile.TemporaryDirectory(dir=work) as tmp:
             png = Path(tmp) / "frame.png"

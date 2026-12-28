@@ -11,7 +11,42 @@ import tempfile
 
 from setup_rtx import VIDEO, VIDEO_CONFIG
 
-SHOTS = ("orbit","push","pull","dive","explode","assemble","showcase","mechanism","timeline")
+SHOTS = ("orbit","push","pull","dive","explode","assemble","showcase","mechanism","timeline","tour")
+
+
+LOOPS = ("orbit","showcase","mechanism","tour")
+
+
+def camera_tour(work, images, size, fps, count):
+    """全景与特写共用视轴。按输出宽高比保留原画面，镜头在每个目标处平滑减速。"""
+    from studio import read_glb
+
+    scene,_=read_glb(work/"render.glb")
+    camera=next(n for n in scene["nodes"] if n.get("camera")==0)
+    lens=scene["cameras"][0]["perspective"]
+    wide=dict(position=camera["translation"],yfov=lens["yfov"])
+    stops=[(None,wide)]+[(s["closeup"],s["camera"]) for s in images if "closeup" in s]
+    aspect=size[0]/size[1]
+    fit=max(1,lens["aspectRatio"]/aspect)
+    if count<2*len(stops):
+        raise SystemExit("导览帧数不足，请增加时长或减少特写")
+    frames=[]
+    markers=[]
+    for i,(label,start) in enumerate(stops):
+        end=stops[(i+1)%len(stops)][1]
+        first=round(count*i/len(stops))
+        length=round(count*(i+1)/len(stops))-first
+        markers.append(dict(frame=first,target=label))
+        a,b=[math.tan(p["yfov"]/2)*fit for p in (start,end)]
+        for j in range(length):
+            t=j/length
+            u=t*t*(3-2*t)
+            extent=a*(b/a)**u
+            # 位移速度随取景宽度变化，微距处避免快速横扫。
+            v=(extent-a)/(b-a) if abs(b-a)>1e-9 else u
+            pos=[x+(y-x)*v for x,y in zip(start["position"],end["position"])]
+            frames.append([*pos,2*math.atan(extent)])
+    return dict(frames=frames,rotation=camera["rotation"],aspect=aspect,fps=fps,stops=markers)
 
 
 def load_rig(path,names):
@@ -97,7 +132,7 @@ def web_frames(page_file,missing,count,args,save):
         page=browser.new_page(viewport={"width":960,"height":540},offline=True)
         page.set_content(page_file.read_text("utf8"))
         page.locator("output[hidden]").wait_for(state="attached",timeout=30000)
-        loop=args.shot in ("orbit","showcase","mechanism")
+        loop=args.shot in LOOPS
         for i in missing:
             phase=i/(count if loop else count-1)
             data=page.evaluate("params=>window.yfFrame(...params)",[args.shot,phase,*args.video_size])
@@ -122,6 +157,8 @@ def movie(args,work,source,bob,report,rig,trace):
     else:
         key=hashlib.sha256(source if native else page.read_bytes())
     key.update(str((args.shot,size,count,args.fps,args.video_spp,"1.2.0")).encode())
+    if args.shot=="tour":
+        key.update(json.dumps(args.tour,sort_keys=True).encode())
     if args.resume and native:
         if re.search(rb'\b(?:load|import)\s*\(|\.hdr',source,re.I):
             raise SystemExit("外部网格或贴图时间轴请关闭 --resume")
@@ -172,7 +209,7 @@ def movie(args,work,source,bob,report,rig,trace):
                     "-pix_fmt","yuv420p","-movflags","+faststart",target],cwd=cache,check=True)
     from temporal import audit
     extra["audit"]=audit(target,ffmpeg,probe,count,args.fps,args.video_size,
-                         args.shot in ("orbit","showcase","mechanism"))
+                         args.shot in LOOPS)
     return dict(shot=args.shot,engine="Vulkan RTX" if cinematic else "Bob" if native else "Three.js",encoder=encoder,quality=args.quality,**extra,
                 frames=count,fps=args.fps,size=args.video_size,resumed=count-len(missing),
                 **({"spp":args.video_spp} if native or cinematic else {}))

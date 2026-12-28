@@ -23,7 +23,16 @@ model = d / "model.glb"
 with tempfile.TemporaryDirectory() as temp:
     work = Path(temp)
     base = work / "base.glb"
-    stage(model, base, report["parts"].values(), STUDIOS[r["studio"]], report["size"], r["angle"], True)
+    stage(
+        model,
+        base,
+        report["parts"].values(),
+        STUDIOS[r["studio"]],
+        report["size"],
+        r["angle"],
+        True,
+        next(a["position"] for a in reversed(report["proof"]) if a["view"] == 1),
+    )
     shots = [x for x in report["images"] if "closeup" in x]
     assert shots
     for shot in shots:

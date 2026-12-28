@@ -23,7 +23,7 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 
 - 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
 - 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
-- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 5.4.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 5.5.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
 - 用户要求 Unreal Engine 实际渲染时，读 [UE 导入与拍摄](references/unreal.md)。产品或沙盘用 ue_stage.py --studio 按导入边界棚拍，湖岸场景按 --hdr 路径执行。用已安装的 UE 5.9 在新项目中导入，验证标尺、场景实例与重开记录，目检 UE 截图。独立 Vulkan 或网页成片不能替代 UE 验收。
 - 湖岸样例的 Walk、Route、雨景、性能对照和电影输出按 [原生漫游与电影](references/realtime.md) 执行。首次导入和重开时核对 full_precision_uv。用 --views 复拍 Walk 的门内、门槛、栈桥、左右岸、木柱旁和反向机位。检查全景背景是否自带栈桥或地面，沿两侧观察方向检查遮挡。网页用 --shot bank 导出侧岸横移，结合路线成片和帧耗时排查。大场景按 [湖岸栈桥](references/shore.md) 比较分区和整组实例提交量，再核对实际帧耗时。UE 静态合并仅限同材质固定件，保留可交互物体。其他场景沿用测量方法，单独定义机位与碰撞。优化前核对 [双平台开源参考](references/open-source.md) 的许可和适用版本。
 - 参数化阅读室按 [室内漫游](references/room.md) 运行 --room。要求增强写实感、门窗互动、玄关或昼夜切换时，优先按 [湖畔书房](references/lakeside.md) 加 --room-kit。要求从室内走到室外、增强植被、湖面、玻璃或风雾时，按 [湖岸栈桥](references/shore.md) 加 --terrace。保留五组家具布局并核对通行。单独测量实时帧率与离线视频。
@@ -70,7 +70,8 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 
 ## 视频和交互
 
-- 使用 --mp4 --quality preview 先检查 720p 运镜。standard 默认 1080p，保留旧版 WebGL 或 Bob 时间轴。最终需要路径追踪时用 --mp4 --quality cinematic --shot push --seconds 2 --video-spp 32 --resume frame-cache。默认 1080p60，支持除 timeline 外的八种 GLB 镜头。--rtx 单独使用只决定静帧引擎。
+- 多目标近拍展示用 [特写导览](references/project.md#特写导览)。组合工程加 --mp4 --shot tour，按 --closeup 顺序移镜，检查首尾、途中遮挡与焦距变化。
+- 使用 --mp4 --quality preview 先检查 720p 运镜。standard 默认 1080p，保留旧版 WebGL 或 Bob 时间轴。最终需要路径追踪时用 --mp4 --quality cinematic --shot push --seconds 2 --video-spp 32 --resume frame-cache。默认 1080p60，支持除 timeline 外的九种 GLB 镜头。--rtx 单独使用只决定静帧引擎。
 - Windows RTX 需要 pywin32 管理本次渲染的子进程。cinematic 还需 numpy。采用单进程逐帧提交，每帧需启动一次渲染器，估算耗时后再跑长片。保留缓存，换版本或机器用新目录。若报告设备丢失先停止，排查系统资源后恢复。
 - cinematic 叠加 --assembly report 可采样检查拆装、展示和联动轨迹中的交叠。常规轨迹最多 17 个时间点。mechanism 含 swing_deg 并加装配检查时，WebGL 和 RTX 视频均逐帧检查，帧与帧之间仍可能碰撞。局部闪动按 [视频区域复核](references/flicker.md) 用 flicker.py 跟踪玻璃、书脊等细节。检查 report.json 中 video.audit 的重复、突变、闪光和循环候选，回放可疑帧，保留意图明确的停顿。
 
