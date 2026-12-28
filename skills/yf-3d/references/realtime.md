@@ -85,3 +85,16 @@ py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/High --edi
 ## 湖岸交付复核
 
 阵雨用 --rain，重点检查窗面、屋檐干湿过渡、植物和茶杯。优先改轮廓、物体接触和光照。布料贴合承重面，磨损随接触位置和材料变化，湖岸外观和远景用 room_kit.py --terrace --detail 取得 2K 立面材质与 8K HDR，在 UE 导入时显式选 8K 环境。重开检查实际贴图尺寸。UE 加密岸边植物时沿岸坡剖面定位，重开核对两关卡的实例数与碰撞。检查石边水纹时同时观察近岸、远水和栈桥。背景接缝要从用户机位、侧面和反向同时检查，核对岸坡回退网格三角形数、水面边界和半精度 UV。优化画面和实时性能时用 [双平台开源参考](open-source.md) 查阅材质、时域、植被、测量与清理的可复用方案，检查许可与新旧引擎差异。近距离闪动用固定路径对比玻璃、门框、茶几书封和书架。分别检查移动中和停下后的小区域亮度跳变，不能仅凭全画面均值判断。近景用同机位对照，单独核对正常窗口下的帧率。实时默认上限 120，按需用 --hz 90。电影用 --movie-fps 120 或 90。诊断卡顿时分别报告启动峰值、后续峰值、P99 和连续慢帧。跨版本用两个工程交替跑相同参数。只对比渲染参数时用 --previous 和新版参数在相同场景、相同仿真步长交替测试，保持原生输出分辨率，报告两个档位的真实帧耗时、慢帧、采样差异和 MRQ 逐帧检查。
+
+## 从已验收的路线直接出片
+
+适用于已经具有 Walk、Route、LakesideTour，且 walk.json、route.json 都成功的标准湖岸工程。原工程保留，输入和输出使用独立目录。沿用原有场景、天气、材质、相机路线和交互状态。先确认编辑器已关闭并检查磁盘余量。
+
+~~~powershell
+$ed = "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
+py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/Film --editor $ed --film high --movie-fps 120
+~~~
+
+- --film native 以 1920×1080 拍摄。--film high 使用 2880×1620 的 UE MRQ 帧，通过 FFmpeg Lanczos 缩回 1920×1080。默认 60 FPS，可显式设为 90 或 120。不要和 --rain、--views、--inspect、--batch-details 或 --movie 同时使用。需要改动关卡时先重建并验收。
+- 标准路线长 14 秒。120 FPS 共 1680 帧。本机高采样实测原始帧约 12.35 GB，还需预留工程副本和缓存空间。保留 film.json、movie.json、audit.json 与 Lakeside.mp4。movie.json 的 size 是渲染尺寸，成片尺寸须看解码验收。
+- 全画面检验不保证局部稳定。重点看门框遮挡、透射反光、书脊小字和岸边交界，再按近景流程复拍疑点。离线成片播放速率不是实时性能测量。

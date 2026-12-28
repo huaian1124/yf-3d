@@ -29,3 +29,4 @@ v4.20.0 是 4.x 的综合验收节点。旧计划保留原有入口。
 - v5.6.0 将 [UE 近景复拍](../skills/yf-3d/references/realtime.md#近景闪动) 纳入技能，分别检查靠近中及停下后的亮度反转。
 - v5.7.0 [装帧图集](../skills/yf-3d/references/project.md#书脊装帧) 同时用于独立书柜和湖屋书架，保留移动和静止两组结果。
 - v5.8.0 增加 [双片复核页](../skills/yf-3d/references/flicker.md#同机位对照)，分别实测玻璃与书架材质改动，保留原方案。
+- v5.9.0 支持 [从已验收路线直接出片](../skills/yf-3d/references/realtime.md#从已验收的路线直接出片)，以 1620p 渲染源帧并输出 1080p120。

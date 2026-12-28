@@ -37,7 +37,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.8.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.9.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -81,6 +81,9 @@ def execute(root, editor, phase, fps=60):
     print("UE", phase, flush=True)
     env = dict(environment(root), YF_MOVIE_FPS=str(fps))
     env.pop("YF_APPROACH", None)
+    env.pop("YF_FILM",None)
+    if phase=="movie" and (root/"film.json").is_file():
+        env["YF_FILM"]=json.loads((root/"film.json").read_bytes())
     if phase == "movie" and (root / "inspection.json").exists():
         env.update(
             YF_APPROACH=json.loads((root / "inspection.json").read_bytes()),
@@ -106,6 +109,8 @@ def encode(root):
     count = 600 if inspection else 14 * fps
     require(status.get("success") is True and status.get("frames") == count, "电影渲染未完整通过")
     require(not inspection or (fps == 120 and inspection in ("native", "high")), "近景记录无效")
+    size=status.get("size",[1920,1080])
+    require(size in ([1920,1080],[2880,1620]),"未知拍摄尺寸，保留帧序列")
     target = root / "Lakeside.mp4"
     ff = tool("ffmpeg")
     enc = choose_encoder(ff, "auto")
@@ -126,7 +131,7 @@ def encode(root):
             str(fps),
             "-i",
             root / "Frames/lake_%04d.png",
-            *(["-vf", "scale=1920:1080:flags=lanczos"] if inspection == "high" else []),
+            *(["-vf", "scale=1920:1080:flags=lanczos"] if size == [2880,1620] else []),
             "-c:v",
             enc,
             *flags,
@@ -171,6 +176,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--inspect", choices=("native", "high"), help="以已验证 Walk 为源，在独立副本拍摄 4 段近景"
     )
+    parser.add_argument("--film",choices=("native","high"),help="直接从已验收 Route 的独立副本输出全程视频")
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
@@ -178,9 +184,9 @@ if __name__ == "__main__":
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
-    if args.inspect:
-        if args.movie or args.movie_fps or args.views or args.rain or args.batch_details:
-            parser.error("--inspect 单独使用，沿用输入工程的天气和合批设置")
+    if args.inspect or args.film:
+        if args.movie or args.views or args.rain or args.batch_details or (args.inspect and (args.movie_fps or args.film)):
+            parser.error("--inspect 单独使用，--film 可加 --movie-fps。两者沿用源工程设置")
         source = args.source.resolve(strict=True)
         require(
             (source / "Content/Walk.umap").is_file()
@@ -188,14 +194,20 @@ if __name__ == "__main__":
             and json.loads((source / "walk.json").read_bytes())["success"],
             "请先完成 Walk 验收",
         )
-        from importlib.util import find_spec
-        require(find_spec("cv2") is not None and find_spec("numpy") is not None,"近景检查需要 OpenCV 和 numpy")
+        if args.inspect:
+            from importlib.util import find_spec
+            require(find_spec("cv2") is not None and find_spec("numpy") is not None,"近景检查需要 OpenCV 和 numpy")
+        else:
+            require((source/"Content/Route.umap").is_file() and (source/"Content/LakesideTour.uasset").is_file()
+                    and (source/"route.json").is_file() and json.loads((source/"route.json").read_bytes())["success"],
+                    "请先完成 Route 验收")
         prepare(source, root)
-        (root / "inspection.json").write_text(json.dumps(args.inspect))
+        mode="inspection.json" if args.inspect else "film.json"
+        (root/mode).write_text(json.dumps(args.inspect or args.film))
         for record in ("walk.json","route.json","rain.json"):
             if (source/record).is_file():
                 shutil.copyfile(source/record,root/record)
-        execute(root, editor, "movie", 120)
+        execute(root, editor, "movie", 120 if args.inspect else (args.movie_fps or 60))
         encode(root)
         raise SystemExit(0)
     prepare(args.source.resolve(strict=True), root, args.rain, args.batch_details)

@@ -74,7 +74,7 @@ job.sequence = u.SoftObjectPath(
 config = job.get_configuration()
 out = config.find_or_add_setting_by_class(u.MoviePipelineOutputSetting)
 out.output_directory = u.DirectoryPath(str(folder))
-size = (2880, 1620) if inspection == "high" else (1920, 1080)
+size = (2880, 1620) if inspection == "high" or os.environ.get("YF_FILM")=="high" else (1920, 1080)
 out.output_resolution = u.IntPoint(*size)
 out.file_name_format = "lake_{frame_number}"
 out.zero_pad_frame_numbers = 4

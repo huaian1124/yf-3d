@@ -87,6 +87,16 @@ if args.project:
     root = args.project
     for name in ["Shore.umap", "Route.umap", "Walk.umap", "LakesideTour.uasset"]:
         assert (root / "Content" / name).stat().st_size > 1000
+    if (root / "film.json").is_file():
+        mode=json.loads((root/"film.json").read_bytes())
+        assert mode in ("native","high")
+        movie=json.loads((root/"movie.json").read_bytes())
+        assert movie["success"] and not movie["inspection"]
+        assert movie["size"]==([2880,1620] if mode=="high" else [1920,1080])
+        assert movie["frames"]==14*movie["fps"]
+        assert (root/"Lakeside.mp4").is_file()
+        audit_record=json.loads((root/"audit.json").read_bytes())
+        assert audit_record["decoded"]==audit_record["distinct"]==movie["frames"]
     weather = {p.stem for p in (root / "Content/Weather").glob("*.uasset")}
     rain = root / "rain.json"
     weather.discard("YF_Glass")
