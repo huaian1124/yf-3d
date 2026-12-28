@@ -179,3 +179,16 @@ py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/Film --edi
 - --film native 以 1920×1080 拍摄。--film high 使用 2880×1620 的 UE MRQ 帧，通过 FFmpeg Lanczos 缩回 1920×1080。默认 60 FPS，可显式设为 90 或 120。不要和 --rain、--views、--inspect、--batch-details 或 --movie 同时使用。需要改动关卡时先重建并验收。
 - 标准路线长 14 秒。120 FPS 共 1680 帧。本机高采样实测原始帧约 12.35 GB，还需预留工程副本和缓存空间。保留 film.json、movie.json、audit.json 与 Lakeside.mp4。movie.json 的 size 是渲染尺寸，成片尺寸须看解码验收。
 - 全画面检验不保证局部稳定。重点看门框遮挡、透射反光、书脊小字和岸边交界，再按近景流程复拍疑点。离线成片播放速率不是实时性能测量。
+
+## 受光薄玻璃
+
+当晴天湖屋的固定窗和移门出现一层均匀灰蓝色时，用已验收的 Shore 原工程生成一个独立副本。保留原有轻量材质作为对照。脚本只在创建新关卡时接受 --lit-glass，--rain 不与它同用。已建好的 Walk、Route 或电影拍摄副本沿用各自源工程的材质。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_realtime.py $old D:/Projects/ClearLake --editor $ed --lit-glass
+py -3 -X utf8 scripts/ue_play.py D:/Projects/ClearLake --editor $ed --walk-test passage --hz 120 --near --buffered
+~~~
+
+在一块滑门与两块固定玻璃上使用 UE 的 Thin Translucent 和 Surface ForwardShading。保留单面着色、关闭窗片投影和原有合成阶段。透射色、粗糙度和高光参数是本案例的设计取值，没有按实际玻璃测量。它不模拟多层玻璃厚度、色散或物理光线追踪。
+
+保存重开后核对 route.json 和 walk.json 中的 lit_panes，检查项目日志是否出现 YF_Glass 编译失败或回退。先从屋外看室内，再斜看侧窗，从室内透过玻璃看湖，最后从栈桥回望。核对反光、透明物排序、窗框和玻璃边缘，记录同路线窗口帧耗时。不同显卡或照明下若效果不佳，从相同原工程去掉 --lit-glass 重建即可恢复。

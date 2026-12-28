@@ -334,6 +334,16 @@ if args.project:
         for name in ("Turn.umap", "TurnTour.uasset"):
             assert (root / "Content" / name).stat().st_size > 1000
     assert walk_layout(root)["boxes"]["table"] == [-0.78, 0.3, 0.78, 1.18]
+    if (root / "lit-glass.json").is_file():
+        assert not rain.exists() and json.loads((root / "lit-glass.json").read_bytes()) is True
+        assert route["lit_panes"] == walk["lit_panes"]
+        assert len(set(route["lit_panes"])) == 3 and sum(k.startswith("slider_") for k in route["lit_panes"]) == 1
+        assert (root / "Content/Weather/YF_Glass.uasset").is_file()
+        for log in (root/"Saved/Logs").glob("YFShore*.log"):
+            assert not any("YF_Glass" in line and "Failed to compile Material" in line
+                           for line in log.read_text("utf8", errors="replace").splitlines())
+    else:
+        assert not route.get("lit_panes") and not walk.get("lit_panes")
     if "preroll_frames" in route:
         assert route["preroll_frames"] == 30
         for name in ("Ready.umap", "ReadyTour.uasset"):

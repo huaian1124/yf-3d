@@ -63,9 +63,10 @@ from ue_fx import apply, verify_sky, verify_plants, verify_water
 
 rain = (root / "rain.json").is_file()
 apply(actors, rain)
-from ue_rain import merge_details, stabilize_door
+from ue_rain import merge_details, stabilize_door, verify_glass
 
-stabilize_door(actors, rain)
+lit = (root / "lit-glass.json").is_file()
+stabilize_door(actors, rain, lit)
 if rain:
     from ue_rain import apply_rain
 
@@ -166,6 +167,8 @@ for level, name, first in (("/Game/Ready", "ReadyTour", -30), ("/Game/Route", "L
     seq = player.get_sequence()
     if seq.get_name() != name or (seq.get_playback_start(), seq.get_playback_end()) != (first, 840):
         raise RuntimeError("导览序列重开不一致")
+    if lit:
+        verify_glass(actors)
     world = editor.get_editor_world()
     bindings = [b for b in seq.get_bindings() if not b.get_parent().is_valid()]
     if len(bindings) != 8 or any(len(seq.locate_bound_objects(b, world)) != 1 for b in bindings):
@@ -181,6 +184,8 @@ result = dict(
     vegetation=verify_plants(actors),
     fps=seq.get_display_rate().numerator,
 )
+if lit:
+    result["lit_panes"] = verify_glass(actors)
 result["preroll_frames"] = 30
 (root / "route.json").write_text(json.dumps(result, indent=2), encoding="utf8")
 u.log("YF saved Route")

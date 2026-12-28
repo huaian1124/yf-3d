@@ -22,7 +22,7 @@ def field(mat, code, inputs, kind=u.CustomMaterialOutputType.CMOT_FLOAT1):
     return shader
 
 
-def material(name, source=None):
+def material(name, source=None, lit=False):
     mat = u.AssetToolsHelpers.get_asset_tools().create_asset(
         "YF_" + name, "/Game/Weather", u.Material, u.MaterialFactoryNew()
     )
@@ -339,20 +339,47 @@ float run=exp(-abs(f.x)/max(.011,pix))*(.011/max(.011,pix))*(.5+.5*sin(Pos.z*.19
 opacity+=(.29*bead+.042*run)*smoothstep(.36,.56,h)*(1.-smoothstep(.045,.16,pix));
 """
             code += "return saturate(opacity);"
-        out(field(mat, code, inputs), "OPACITY")
-        tint = (
-            u.LinearColor(0.205, 0.266, 0.306, 1)
-            if name in ("Glass", "Beads")
-            else u.LinearColor(1.18, 1.36, 1.52, 1)
-        )
-        out(node("Constant3Vector", constant=tint), "EMISSIVE_COLOR")
+        if name == "Glass" and lit:
+            mat.set_editor_property("translucency_lighting_mode", u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+            transmit = node("ThinTranslucentMaterialOutput")
+            tint = node("Constant3Vector", constant=u.LinearColor(0.90, 0.959, 0.974, 1))
+            ports = lib.get_material_expression_input_names(transmit)
+            if not ports or not lib.connect_material_expressions(tint, "", transmit, ports[0]):
+                raise RuntimeError("无法连接薄玻璃透射颜色")
+            out(node("Constant3Vector", constant=u.LinearColor(0.035, 0.046, 0.05, 1)), "BASE_COLOR")
+            out(node("Constant", r=0.5), "SPECULAR")
+            out(node("Constant", r=0.105), "ROUGHNESS")
+            out(node("Constant", r=0.027), "OPACITY")
+            # 薄玻璃需要先建好透射输出和正向光照，再切换着色模型。
+            mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_THIN_TRANSLUCENT)
+        else:
+            out(field(mat, code, inputs), "OPACITY")
+            tint = (u.LinearColor(0.205, 0.266, 0.306, 1) if name in ("Glass", "Beads")
+                    else u.LinearColor(1.18, 1.36, 1.52, 1))
+            out(node("Constant3Vector", constant=tint), "EMISSIVE_COLOR")
     lib.layout_material_expressions(mat)
     lib.recompile_material(mat)
     return mat
 
 
-def stabilize_door(actors, rain):
-    glass = material("Glass")
+def verify_glass(actors):
+    panes = []
+    for actor in actors.get_all_level_actors():
+        if isinstance(actor, u.StaticMeshActor) and actor.get_actor_label().startswith(("pane_", "slider_")):
+            mat = actor.static_mesh_component.get_material(0)
+            if (not mat or mat.get_name() != "YF_Glass"
+                    or mat.get_editor_property("shading_model") != u.MaterialShadingModel.MSM_THIN_TRANSLUCENT
+                    or mat.get_editor_property("translucency_lighting_mode") != u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING
+                    or mat.get_editor_property("two_sided")):
+                raise RuntimeError("重开后未保留受光薄玻璃")
+            panes.append(actor.get_actor_label())
+    if len(panes) != 3:
+        raise RuntimeError("未找到三块受光玻璃")
+    return sorted(panes)
+
+
+def stabilize_door(actors, rain, lit=False):
+    glass = material("Glass", lit=lit)
     wet = material("Beads") if rain else glass
     rails = 0
     panes = 0

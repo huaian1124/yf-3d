@@ -124,5 +124,8 @@ status = dict(
     and guards == count
     and pawn.get_editor_property("auto_possess_player") == u.AutoReceiveInput.PLAYER0,
 )
+if (root / "lit-glass.json").is_file():
+    from ue_rain import verify_glass
+    status["lit_panes"] = verify_glass(actors)
 (root / "walk.json").write_text(json.dumps(status, indent=2), encoding="utf8")
 u.log("YF saved Walk " + str(status))

@@ -45,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.18.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.19.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -196,7 +196,10 @@ if __name__ == "__main__":
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
+    parser.add_argument("--lit-glass", action="store_true", help="新建晴天关卡时启用受光薄玻璃")
     args = parser.parse_args()
+    if args.lit_glass and (args.rain or args.inspect or args.film or args.turns or args.surface_views):
+        parser.error("--lit-glass 仅在从 Shore 建立晴天关卡时使用")
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
@@ -234,7 +237,7 @@ if __name__ == "__main__":
                     and (source/"route.json").is_file() and json.loads((source/"route.json").read_bytes())["success"],
                     "请先完成 Route 验收")
         prepare(source, root)
-        for record in ("walk.json","route.json","rain.json"):
+        for record in ("walk.json","route.json","rain.json","lit-glass.json"):
             if (source/record).is_file():
                 shutil.copyfile(source/record,root/record)
         if args.turns or args.surface_views:
@@ -245,6 +248,8 @@ if __name__ == "__main__":
         render_movie(120 if args.inspect else (args.movie_fps or 60))
         raise SystemExit(0)
     prepare(args.source.resolve(strict=True), root, args.rain, args.batch_details)
+    if args.lit_glass:
+        (root / "lit-glass.json").write_text("true", encoding="ascii")
     execute(root, editor, "route")
     execute(root, editor, "walk")
     if args.views:
