@@ -9,14 +9,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/yf-3d/scripts"))
-from flicker import sample
-
-REGIONS = (
-    ("glass", 180, 200, 1480, 680),
-    ("rail", 590, 100, 850, 860),
-    ("books", 650, 360, 590, 450),
-    ("shelf", 860, 245, 740, 635),
-)
+from flicker import sample, REGIONS
 
 
 def measure(path):
@@ -47,6 +40,19 @@ def measure(path):
     if cap.read()[0]:
         raise ValueError("测试视频长度不符")
     cap.release()
+    records = path.parent / "regions.json"
+    if records.exists():
+        saved = json.loads(records.read_bytes())
+        assert set(saved) == set(result)
+        for index, (name, metrics) in enumerate(result.items()):
+            moving = saved[name]["moving"]
+            assert all(np.isclose(moving[key], val, atol=0.001) for key, val in metrics.items())
+            still = saved[name]["still"]
+            assert still["start"] == index * 150 + 136 and still["frames"] == 14
+            assert 6 <= still["tracked_frames"] <= 12 and still["samples"] >= 100
+        audit = json.loads((path.parent / "audit.json").read_bytes())
+        assert audit["decoded"] == audit["distinct"] == 600 and audit["cuts"] == [150, 300, 450]
+        assert all(mark not in audit["abrupt"] for mark in audit["cuts"])
     return result
 
 

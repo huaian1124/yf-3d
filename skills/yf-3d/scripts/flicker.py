@@ -91,6 +91,26 @@ def scan(path, roi, start, count):
     )
 
 
+REGIONS = (
+    ("glass", 180, 200, 1480, 680),
+    ("rail", 590, 100, 850, 860),
+    ("books", 650, 360, 590, 450),
+    ("shelf", 860, 245, 740, 635),
+)
+
+
+def approach(path):
+    """在约定的四段近景中分别评估移动和停止后的亮度反转。"""
+    cv2.setNumThreads(2)
+    return {
+        key: {
+            phase: scan(path, roi, 150 * i + offset, count)
+            for phase, offset, count in (("moving", 7, 129), ("still", 136, 14))
+        }
+        for i, (key, *roi) in enumerate(REGIONS)
+    }
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("video", type=Path)

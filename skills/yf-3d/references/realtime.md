@@ -39,6 +39,18 @@ v4.15 起晴天和雨天均按相机到水面的世界距离渐隐，v5.3 起正
 
 ## 近景闪动
 
+使用 v5.6 及以后的 ue_realtime.py 和已有标准 Walk 工程，在新的独立副本复拍四段 1080p120 近景。先确认工程可信，Walk 已生成且 walk.json 验收通过。仅适用于保持标准布局与尺度的工程。检查依赖 OpenCV、numpy、FFmpeg 和 UE 5.9，预留足够磁盘空间给两套副本及图像序列。
+
+~~~powershell
+$ed = "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
+py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/Native --editor $ed --inspect native
+py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/High --editor $ed --inspect high
+~~~
+
+- native 原生拍摄 1920×1080。high 拍摄 2880×1620，逐帧用 Lanczos 缩至 1920×1080 后编码。两次相机路线、帧率与输入场景一致。high 增加显存和渲染开销，不能据此推断实际漫游帧率。
+- 原 Walk 工程保持不变。副本生成 Approach 序列、Lakeside.mp4、movie.json、audit.json 和 regions.json。只在核验时长、解码时间戳和画面唯一性且通过清理条件后删除对应的原始帧。只从突变列表排除预设切点 150、300、450，其他异常保留。
+- 按玻璃、门框、书本、书架顺序，每段 150 帧。每段第 7–135 帧作移动窗口、第 136–149 帧作停止窗口，两个端点只提供跟踪参考。查看 moving 和 still 的峰值位置，前后各复看约五帧。上升或下降都可能受可跟踪点变化、物体运动、反射和遮挡影响。缩采样也可能损失纹理，不以降噪数字作为唯一标准。
+
 4.7 用景深前合成和屏幕像素宽度过滤玻璃、流痕和雨丝。实时推荐时域抗锯齿质量 2。玻璃为简化透射，细雨亮度低于旧版。检查快速转身时的拖影和薄几何边缘。参考 [双平台开源方案](open-source.md)。
 
 复测使用 tests/check_motion.py 读取完整 1080p120 的四段特写，每段 150 帧，顺序为玻璃、门框、茶几和书架。依赖 OpenCV 和 NumPy。测试代码自动忽略切镜后的预热帧，只在移动期间统计角点，不适用于缩放、拼接或慢放过的视频。

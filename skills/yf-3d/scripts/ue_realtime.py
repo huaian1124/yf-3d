@@ -37,7 +37,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.5.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.6.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -80,6 +80,12 @@ def execute(root, editor, phase, fps=60):
     ]
     print("UE", phase, flush=True)
     env = dict(environment(root), YF_MOVIE_FPS=str(fps))
+    env.pop("YF_APPROACH", None)
+    if phase == "movie" and (root / "inspection.json").exists():
+        env.update(
+            YF_APPROACH=json.loads((root / "inspection.json").read_bytes()),
+            YF_INSPECT_ROOT=str(root.resolve()),
+        )
     if phase == "views":
         env.update(YF_UE_PHASE="views", YF_WALK_ROOT=str(root.resolve()))
     proc = subprocess.run(cmd, cwd=editor.parent, env=env, timeout=3600)
@@ -96,14 +102,17 @@ def encode(root):
     status = json.loads((root / "movie.json").read_bytes())
     fps = status["fps"]
     require(fps in (60, 90, 120), "电影帧率无效")
-    require(status.get("success") is True and status.get("frames") == 14 * fps, "电影渲染未完整通过")
+    inspection = status.get("inspection")
+    count = 600 if inspection else 14 * fps
+    require(status.get("success") is True and status.get("frames") == count, "电影渲染未完整通过")
+    require(not inspection or (fps == 120 and inspection in ("native", "high")), "近景记录无效")
     target = root / "Lakeside.mp4"
     ff = tool("ffmpeg")
     enc = choose_encoder(ff, "auto")
     flags = ["-preset", "p5", "-cq", "16", "-b:v", "0"] if enc == "h264_nvenc" else ["-crf", "17"]
     require(
-        not target.exists() and len(list((root / "Frames").glob("lake_*.png"))) == 14 * fps,
-        f"需要 {14 * fps} 帧且不能覆盖已有视频",
+        not target.exists() and len(list((root / "Frames").glob("lake_*.png"))) == count,
+        f"需要 {count} 帧且不能覆盖已有视频",
     )
     subprocess.run(
         [
@@ -117,6 +126,7 @@ def encode(root):
             str(fps),
             "-i",
             root / "Frames/lake_%04d.png",
+            *(["-vf", "scale=1920:1080:flags=lanczos"] if inspection == "high" else []),
             "-c:v",
             enc,
             *flags,
@@ -128,7 +138,7 @@ def encode(root):
         ],
         check=True,
     )
-    info = audit(target, ff, tool("ffprobe"), 14 * fps, fps, [1920, 1080], False)
+    info = audit(target, ff, tool("ffprobe"), count, fps, [1920, 1080], False)
     # 通过完整解码再核对帧唯一性，失败时留下原始序列供排查。
     hashes = subprocess.check_output(
         [ff, "-v", "error", "-xerror", "-i", target, "-map", "0:v:0", "-f", "framemd5", "-"], text=True
@@ -136,12 +146,19 @@ def encode(root):
     info["distinct"] = len(
         {line.rsplit(",", 1)[-1] for line in hashes.splitlines() if not line.startswith("#")}
     )
+    if inspection:
+        # 仅排除序列中约定的三个切点，其他异常仍然阻止清理。
+        info["cuts"] = [150, 300, 450]
+        info["abrupt"] = [i for i in info["abrupt"] if i not in info["cuts"]]
+        from flicker import approach
+
+        (root / "regions.json").write_text(json.dumps(approach(target), indent=2), encoding="utf8")
     (root / "audit.json").write_text(json.dumps(info, indent=2), encoding="utf8")
-    require(info["distinct"] == 14 * fps, "成片存在重复帧，保留原始序列")
+    require(info["distinct"] == count, "成片存在重复帧，保留原始序列")
     from cleanup import clear_frames
 
     print(info)
-    print("已清理原始帧字节", clear_frames(root / "Frames", target, info, 14 * fps))
+    print("已清理原始帧字节", clear_frames(root / "Frames", target, info, count))
 
 
 if __name__ == "__main__":
@@ -150,7 +167,10 @@ if __name__ == "__main__":
     parser.add_argument("dest", type=Path)
     parser.add_argument("--editor", type=Path, required=True)
     parser.add_argument("--batch-details", action="store_true", help="试验性合并晴天静态小件，需对比帧耗时")
-    parser.add_argument("--views", action="store_true", help="重开 Walk 并按原八机位复拍")
+    parser.add_argument("--views", action="store_true", help="重开 Walk 并按十个机位复拍")
+    parser.add_argument(
+        "--inspect", choices=("native", "high"), help="以已验证 Walk 为源，在独立副本拍摄 4 段近景"
+    )
     parser.add_argument("--movie", action="store_true")
     parser.add_argument("--rain", action="store_true", help="启用湖岸阵雨、玻璃水滴和湿木材质")
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
@@ -158,6 +178,26 @@ if __name__ == "__main__":
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
     root = args.dest.resolve()
+    if args.inspect:
+        if args.movie or args.movie_fps or args.views or args.rain or args.batch_details:
+            parser.error("--inspect 单独使用，沿用输入工程的天气和合批设置")
+        source = args.source.resolve(strict=True)
+        require(
+            (source / "Content/Walk.umap").is_file()
+            and (source / "walk.json").is_file()
+            and json.loads((source / "walk.json").read_bytes())["success"],
+            "请先完成 Walk 验收",
+        )
+        from importlib.util import find_spec
+        require(find_spec("cv2") is not None and find_spec("numpy") is not None,"近景检查需要 OpenCV 和 numpy")
+        prepare(source, root)
+        (root / "inspection.json").write_text(json.dumps(args.inspect))
+        for record in ("walk.json","route.json","rain.json"):
+            if (source/record).is_file():
+                shutil.copyfile(source/record,root/record)
+        execute(root, editor, "movie", 120)
+        encode(root)
+        raise SystemExit(0)
     prepare(args.source.resolve(strict=True), root, args.rain, args.batch_details)
     execute(root, editor, "route")
     execute(root, editor, "walk")
