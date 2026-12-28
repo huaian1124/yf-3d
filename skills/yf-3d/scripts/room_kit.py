@@ -14,6 +14,62 @@ from studio import ASSETS
 from review import center_tiles, values
 
 
+def bindings():
+    """绘制分格装帧的共享底色图。烫印随底色一起过滤，不额外叠加共面几何。"""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+
+    titles = "山居笔记 南风集 光影志 地理手册 青峦 湖畔散记 浮光 四时档案 木作图谱 夜航 林间拾遗 潮汐 山色有无 小径 原野图志 空谷 草木谱 风的形状 建筑手记 灯下集 远山 雨后 松林画册 归舟".split()
+    palette = ("#49362c","#203f40","#ab7749","#7b3726","#c6ae84","#465139","#262d36","#65442d",
+               "#97644c","#2a4357","#57382e","#bfa97d","#3d5851","#a85a39","#53433b","#7d775d")
+    rng = np.random.default_rng(57)
+    sheet=Image.new("RGB",(2048,1920))
+    try:
+        font=ImageFont.truetype("msyhbd.ttc",60)
+    except OSError:
+        font=None
+    try:
+        digits=ImageFont.load_default(size=22)
+    except TypeError:
+        digits=ImageFont.load_default()
+    for i,title in enumerate(titles):
+        tile=Image.new("RGB",(256,640),palette[i%len(palette)])
+        draw=ImageDraw.Draw(tile)
+        ink="#322b25" if i%len(palette) in (4,11,15) else "#e0c387"
+        if i%3==0:
+            draw.rounded_rectangle((84,105,172,390),radius=5,fill="#332823",outline="#bca472",width=4)
+            ink="#edd2a1"
+        if i%3!=1:
+            for y in (63,489):
+                draw.line((85,y,171,y),fill=ink,width=6)
+        if font:
+            for j,ch in enumerate(title):
+                draw.text((128,142+j*69),ch,font=font,anchor="mm",fill=ink)
+        else:
+            draw.text((128,192),f"VOL {i+1}",font=digits,anchor="mm",fill=ink)
+        draw.text((128,553),f"{i+1:02}",font=digits,anchor="mm",fill=ink)
+        draw.polygon([(128,415),(143,431),(128,447),(113,431)],fill=ink)
+        y,x=np.ogrid[:640,:256]
+        wear=np.clip((abs(x-128)-44)/13,0,1)+np.clip((abs(y-320)-281)/23,0,1)
+        crease=np.exp(-((abs(x-128)-49)/4)**2)
+        dye=rng.normal(0,3,(640,256))+2*np.sin(x*1.75)+2*np.sin(y*1.67)+9*wear-23*crease
+        rgb=np.clip(np.asarray(tile).astype(float)+dye[:,:,None],0,255)
+        sheet.paste(Image.fromarray(rgb.astype("uint8")),((i%8)*256,(i//8)*640))
+    return sheet
+
+
+def binding_uv(xyz, cell):
+    """三列依次为深度、竖向和书脊横向。封面和倒角保留同格余量。"""
+    import numpy as np
+    span = np.ptp(xyz, axis=0)
+    if span.min() <= 0:
+        raise SystemExit("装帧需要立体书身")
+    pos = (xyz-xyz.min(0))/span
+    u = (cell%8+0.5+(pos[:,2]-0.5)*(0.44+0.46*pos[:,0]))/8
+    v = (cell//8+0.025+0.94*(1-pos[:,1])+0.01*pos[:,0])/3
+    return np.column_stack((u, v))
+
+
 def prepare(directory, download=False, terrace=False, detail=False):
     if download:
         directory.mkdir(parents=True, exist_ok=True)
@@ -143,23 +199,7 @@ def furnish(root, scene, binary, append, attr):
             continue
         if name == "spine":
             if "spines" not in textures:
-                # 生成一张共享书脊图集。线条为漫反射色，避免亚像素高光。
-                from PIL import ImageDraw
-
-                atlas = Image.new("RGB", (1024, 512))
-                draw = ImageDraw.Draw(atlas)
-                for i, base in enumerate(
-                    ("#794b3a", "#49585a", "#967c58", "#555a45", "#694638", "#425759", "#826a53", "#465153")
-                ):
-                    left = i * 128
-                    draw.rectangle((left, 0, left + 127, 511), fill=base)
-                    for line in (49, 437) if i % 2 else (72, 420):
-                        draw.rectangle((left + 21, line, left + 106, line + 8), fill="#9f895e")
-                    for j in range(2 + i % 3):
-                        span = 21 + (i * 13 + j * 7) % 19
-                        draw.rectangle(
-                            (left + 64 - span, 115 + j * 13, left + 64 + span, 119 + j * 13), fill="#99876b"
-                        )
+                atlas = bindings()
                 stream = io.BytesIO()
                 atlas.save(stream, "PNG")
                 scene["images"].append(dict(bufferView=append(stream.getvalue()), mimeType="image/png"))
@@ -167,12 +207,8 @@ def furnish(root, scene, binary, append, attr):
                 textures["spines"] = len(scene["textures"]) - 1
             attrs = prim["attributes"]
             xyz = np.array(list(values(scene, binary, attrs["POSITION"])))
-            pos = (xyz - xyz.min(0)) / np.ptp(xyz, axis=0)
             index = int(mesh["name"].split("_")[-1])
-            u = (index * 5 % 8 + 0.04 + pos[:, 2] * 0.92) / 8
-            v = 0.02 + 0.96 * (1 - pos[:, 1]) + 0.01 * pos[:, 0]
-            u += 0.002 * pos[:, 0]
-            attrs["TEXCOORD_0"] = attr(np.column_stack((u, v)), "VEC2")
+            attrs["TEXCOORD_0"] = attr(binding_uv(xyz,index*7%24), "VEC2")
             pbr.update(
                 baseColorTexture=dict(index=textures["spines"]),
                 baseColorFactor=[1, 1, 1, 1],

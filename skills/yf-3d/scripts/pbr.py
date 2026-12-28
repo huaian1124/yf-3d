@@ -99,7 +99,19 @@ def apply_maps(
 
     report = {}
     copied = {}
+    covers = {}
     for name, spec in maps.items():
+        binding = isinstance(spec, dict) and "binding" in spec
+        if binding:
+            if (
+                instances is None
+                or set(spec) - {"base", "binding"}
+                or type(spec["binding"]) is not int
+                or not 1 <= spec["binding"] <= 24
+            ):
+                raise SystemExit("组合工程的 binding 使用 1–24，可附同规格 base 图集")
+            cell = spec["binding"] - 1
+            spec = {"base": spec.get("base"), "space": "object"}
         profile = isinstance(spec, dict) and spec.get("projection") == "profile"
         if profile:
             if set(spec) != {"projection", "base"}:
@@ -136,17 +148,32 @@ def apply_maps(
         for key, file in spec.items():
             if key in controls:
                 continue
+            if binding and file is None:
+                from room_kit import bindings
+
+                if None not in covers:
+                    covers[None] = bindings()
+                loaded[key] = covers[None]
+                continue
             if not isinstance(file, str) or Path(file).anchor or ":" in file or ".." in Path(file).parts:
                 raise SystemExit("仅允许材质目录下的相对路径")
             src = (root / file).resolve()
             if not src.is_relative_to(root) or not src.is_file():
                 raise SystemExit("贴图路径越界")
+            if binding and src in covers:
+                loaded[key] = covers[src]
+                continue
             with Image.open(src) as im:
                 if im.format not in ("JPEG", "PNG") or not 2 <= min(im.size) <= max(im.size) <= 4096:
                     raise SystemExit("仅支持每边 2–4096 像素的 PNG/JPEG")
                 loaded[key] = im.convert("RGB" if key in ("base", "normal", "arm") else "L")
-            if snapshot is not None:
-                marker = (src, loaded[key].mode)
+            if binding:
+                if loaded[key].size != (2048, 1920):
+                    raise SystemExit("装帧图集需要 2048×1920")
+                covers[src] = loaded[key]
+        if snapshot is not None:
+            for key, image in loaded.items():
+                marker = (spec[key], image.mode)
                 if marker not in copied:
                     raw = encode(loaded[key])
                     label = hashlib.sha256(raw).hexdigest() + ".png"
@@ -208,7 +235,11 @@ def apply_maps(
                 u[~wall], v[~wall] = (1, 0, 0), (0, 0, 1)
                 v[wall] = (0, -1, 0)
                 u[wall] = np.cross(normals[wall], v[wall]) * np.where(normals[wall, 2:] < 0, -1, 1)
-        if not profile:
+        if binding:
+            from room_kit import binding_uv
+
+            uv = binding_uv(np.column_stack((-xyz[:, 2], xyz[:, 1], xyz[:, 0])), cell)
+        elif not profile:
             # 在毫米空间旋转，再按各轴间距归一化，避免矩形贴图斜向拉伸。
             if rotation:
                 angle = np.deg2rad(rotation)
@@ -264,6 +295,9 @@ def apply_maps(
             if profile
             else {"tile_mm": tile, "maps": sorted(set(spec) - controls)}
         )
+        if binding:
+            pbr.update(roughnessFactor=0.82, metallicFactor=0)
+            report[name] = dict(binding=cell + 1, maps=["base"])
         if instances is not None:
             report[name]["space"] = space
         if tint:

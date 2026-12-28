@@ -1,0 +1,713 @@
+{
+  "studio": "soft",
+  "models": {
+    "rack": {
+      "parts": {
+        "bottom": {
+          "shape": "box",
+          "size": [
+            856,
+            240,
+            30
+          ],
+          "material": "#5e3623",
+          "bevel": 6
+        },
+        "legs": {
+          "shape": "cylinder",
+          "size": [
+            31,
+            86
+          ],
+          "material": "gold",
+          "parent": "bottom",
+          "face": "bottom",
+          "repeat": {
+            "grid": [
+              2,
+              2
+            ],
+            "pitch": [
+              752,
+              168
+            ]
+          }
+        },
+        "column": {
+          "shape": "box",
+          "size": [
+            25,
+            232,
+            274
+          ],
+          "material": "#5e3623",
+          "bevel": 3,
+          "parent": "bottom"
+        },
+        "side": {
+          "shape": "box",
+          "size": [
+            25,
+            232,
+            274
+          ],
+          "material": "#5e3623",
+          "bevel": 3,
+          "parent": "bottom",
+          "repeat": {
+            "grid": [
+              2,
+              1
+            ],
+            "pitch": [
+              806,
+              0
+            ]
+          }
+        },
+        "bench": {
+          "shape": "box",
+          "size": [
+            856,
+            240,
+            22
+          ],
+          "material": "#5e3623",
+          "bevel": 4,
+          "parent": "column"
+        },
+        "gold": {
+          "shape": "box",
+          "size": [
+            836,
+            3,
+            5
+          ],
+          "material": "gold",
+          "bevel": 1,
+          "parent": "bench",
+          "face": "front"
+        },
+        "upper": {
+          "shape": "box",
+          "size": [
+            25,
+            232,
+            300
+          ],
+          "material": "#5e3623",
+          "bevel": 3,
+          "parent": "bench"
+        },
+        "upperwall": {
+          "shape": "box",
+          "size": [
+            25,
+            232,
+            300
+          ],
+          "material": "#5e3623",
+          "bevel": 3,
+          "parent": "bench",
+          "repeat": {
+            "grid": [
+              2,
+              1
+            ],
+            "pitch": [
+              806,
+              0
+            ]
+          }
+        },
+        "cap": {
+          "shape": "box",
+          "size": [
+            856,
+            240,
+            30
+          ],
+          "material": "#5e3623",
+          "bevel": 6,
+          "parent": "upper"
+        }
+      }
+    },
+    "book": {
+      "parts": {
+        "volume": {
+          "shape": "box",
+          "size": [
+            45,
+            160,
+            216
+          ],
+          "material": "matte",
+          "bevel": 1.35
+        },
+        "paper": {
+          "shape": "box",
+          "size": [
+            38,
+            139,
+            208
+          ],
+          "material": "#dfcda6",
+          "bevel": 1,
+          "parent": "volume",
+          "face": "back"
+        },
+        "panel": {
+          "shape": "box",
+          "size": [
+            3,
+            144,
+            216
+          ],
+          "material": "#49362c",
+          "bevel": 1,
+          "parent": "volume",
+          "face": "back",
+          "repeat": {
+            "grid": [
+              2,
+              1
+            ],
+            "pitch": [
+              42,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "vase": {
+      "parts": {
+        "pot": {
+          "shape": "vessel",
+          "size": [
+            132,
+            191
+          ],
+          "wall_mm": 5,
+          "material": "#b6c6ae",
+          "profile": [
+            [
+              0,
+              0.62
+            ],
+            [
+              0.06,
+              0.7
+            ],
+            [
+              0.32,
+              1
+            ],
+            [
+              0.68,
+              0.89
+            ],
+            [
+              0.82,
+              0.42
+            ],
+            [
+              0.94,
+              0.37
+            ],
+            [
+              1,
+              0.41
+            ]
+          ]
+        }
+      }
+    },
+    "brass": {
+      "parts": {
+        "base": {
+          "shape": "cylinder",
+          "size": [
+            140,
+            14
+          ],
+          "material": "#234b40",
+          "bevel": 3
+        },
+        "neck": {
+          "shape": "cylinder",
+          "size": [
+            25,
+            68
+          ],
+          "material": "gold",
+          "parent": "base"
+        },
+        "sphere_a": {
+          "shape": "sphere",
+          "size": [
+            125
+          ],
+          "material": "opal",
+          "parent": "neck"
+        }
+      }
+    }
+  },
+  "objects": {
+    "library": {
+      "model": "rack"
+    },
+    "book1": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -346.5,
+        -80.5
+      ],
+      "edits": [
+        "volume.size=[41,8,232]",
+        "paper.size=[35,132,224]",
+        "panel.size=[3,137,232]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[38,0]}",
+        "panel.material=#49362c"
+      ]
+    },
+    "book2": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -297.0,
+        -68.0
+      ],
+      "edits": [
+        "volume.size=[52,8,214]",
+        "paper.size=[46,145,206]",
+        "panel.size=[3,150,214]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[49,0]}",
+        "panel.material=#65442d"
+      ]
+    },
+    "book3": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -246.0,
+        -77.5
+      ],
+      "edits": [
+        "volume.size=[44,8,241]",
+        "paper.size=[38,158,233]",
+        "panel.size=[3,163,241]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[41,0]}",
+        "panel.material=#53433b"
+      ]
+    },
+    "book4": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -198.0,
+        -70.0
+      ],
+      "edits": [
+        "volume.size=[46,8,228]",
+        "paper.size=[40,137,220]",
+        "panel.size=[3,142,228]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[43,0]}",
+        "panel.material=#465139"
+      ]
+    },
+    "book5": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -144.0,
+        -79.5
+      ],
+      "edits": [
+        "volume.size=[56,8,243]",
+        "paper.size=[50,150,235]",
+        "panel.size=[3,155,243]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[53,0]}",
+        "panel.material=#c6ae84"
+      ]
+    },
+    "book6": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        -90.5,
+        -89.0
+      ],
+      "edits": [
+        "volume.size=[45,8,213]",
+        "paper.size=[39,163,205]",
+        "panel.size=[3,168,213]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[42,0]}",
+        "panel.material=#bfa97d"
+      ]
+    },
+    "book7": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        56.5,
+        -81.5
+      ],
+      "edits": [
+        "volume.size=[41,8,214]",
+        "paper.size=[35,142,206]",
+        "panel.size=[3,147,214]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[38,0]}",
+        "panel.material=#ab7749"
+      ]
+    },
+    "book8": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        106.0,
+        -91.0
+      ],
+      "edits": [
+        "volume.size=[52,8,241]",
+        "paper.size=[46,155,233]",
+        "panel.size=[3,160,241]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[49,0]}",
+        "panel.material=#203f40"
+      ]
+    },
+    "book9": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        157.0,
+        -61.5
+      ],
+      "edits": [
+        "volume.size=[44,8,228]",
+        "paper.size=[38,134,220]",
+        "panel.size=[3,139,228]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[41,0]}",
+        "panel.material=#97644c"
+      ]
+    },
+    "book10": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        205.0,
+        -71.0
+      ],
+      "edits": [
+        "volume.size=[46,8,243]",
+        "paper.size=[40,147,235]",
+        "panel.size=[3,152,243]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[43,0]}",
+        "panel.material=#7d775d"
+      ]
+    },
+    "book11": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        259.0,
+        -80.5
+      ],
+      "edits": [
+        "volume.size=[56,8,213]",
+        "paper.size=[50,160,205]",
+        "panel.size=[3,165,213]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[53,0]}",
+        "panel.material=#262d36"
+      ]
+    },
+    "book12": {
+      "model": "book",
+      "on": "library.bottom",
+      "xy_mm": [
+        312.5,
+        -73.0
+      ],
+      "edits": [
+        "volume.size=[45,8,232]",
+        "paper.size=[39,139,224]",
+        "panel.size=[3,144,232]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[42,0]}",
+        "panel.material=#465139"
+      ]
+    },
+    "book13": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -346.5,
+        -82.5
+      ],
+      "edits": [
+        "volume.size=[41,8,234]",
+        "paper.size=[35,152,226]",
+        "panel.size=[3,157,234]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[38,0]}",
+        "panel.material=#3d5851"
+      ]
+    },
+    "book14": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -297.0,
+        -92.0
+      ],
+      "edits": [
+        "volume.size=[52,8,261]",
+        "paper.size=[46,165,253]",
+        "panel.size=[3,170,261]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[49,0]}",
+        "panel.material=#7b3726"
+      ]
+    },
+    "book15": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -246.0,
+        -84.5
+      ],
+      "edits": [
+        "volume.size=[44,8,248]",
+        "paper.size=[38,144,240]",
+        "panel.size=[3,149,248]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[41,0]}",
+        "panel.material=#ab7749"
+      ]
+    },
+    "book16": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -198.0,
+        -72.0
+      ],
+      "edits": [
+        "volume.size=[46,8,263]",
+        "paper.size=[40,157,255]",
+        "panel.size=[3,162,263]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[43,0]}",
+        "panel.material=#2a4357"
+      ]
+    },
+    "book17": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -144.0,
+        -64.5
+      ],
+      "edits": [
+        "volume.size=[56,8,233]",
+        "paper.size=[50,136,225]",
+        "panel.size=[3,141,233]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[53,0]}",
+        "panel.material=#49362c"
+      ]
+    },
+    "book18": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        -90.5,
+        -74.0
+      ],
+      "edits": [
+        "volume.size=[45,8,252]",
+        "paper.size=[39,149,244]",
+        "panel.size=[3,154,252]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[42,0]}",
+        "panel.material=#65442d"
+      ]
+    },
+    "book19": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        56.5,
+        -83.5
+      ],
+      "edits": [
+        "volume.size=[41,8,261]",
+        "paper.size=[35,162,253]",
+        "panel.size=[3,167,261]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[38,0]}",
+        "panel.material=#262d36"
+      ]
+    },
+    "book20": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        106.0,
+        -76.0
+      ],
+      "edits": [
+        "volume.size=[52,8,248]",
+        "paper.size=[46,141,240]",
+        "panel.size=[3,146,248]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[49,0]}",
+        "panel.material=#a85a39"
+      ]
+    },
+    "book21": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        157.0,
+        -85.5
+      ],
+      "edits": [
+        "volume.size=[44,8,263]",
+        "paper.size=[38,154,255]",
+        "panel.size=[3,159,263]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[41,0]}",
+        "panel.material=#c6ae84"
+      ]
+    },
+    "book22": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        205.0,
+        -78.0
+      ],
+      "edits": [
+        "volume.size=[46,8,233]",
+        "paper.size=[40,133,225]",
+        "panel.size=[3,138,233]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[43,0]}",
+        "panel.material=#7b3726"
+      ]
+    },
+    "book23": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        259.0,
+        -87.5
+      ],
+      "edits": [
+        "volume.size=[56,8,252]",
+        "paper.size=[50,146,244]",
+        "panel.size=[3,151,252]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[53,0]}",
+        "panel.material=#57382e"
+      ]
+    },
+    "book24": {
+      "model": "book",
+      "on": "library.bench",
+      "xy_mm": [
+        312.5,
+        -75.0
+      ],
+      "edits": [
+        "volume.size=[45,8,234]",
+        "paper.size=[39,159,226]",
+        "panel.size=[3,164,234]",
+        "panel.repeat={\"grid\":[2,1],\"pitch\":[42,0]}",
+        "panel.material=#203f40"
+      ]
+    },
+    "urn": {
+      "model": "vase",
+      "on": "library.cap",
+      "xy_mm": [
+        -240,
+        0
+      ]
+    },
+    "lamp": {
+      "model": "brass",
+      "on": "library.cap",
+      "xy_mm": [
+        265,
+        0
+      ]
+    }
+  },
+  "pbr": {
+    "book1__volume": {
+      "binding": 1
+    },
+    "book2__volume": {
+      "binding": 8
+    },
+    "book3__volume": {
+      "binding": 15
+    },
+    "book4__volume": {
+      "binding": 22
+    },
+    "book5__volume": {
+      "binding": 5
+    },
+    "book6__volume": {
+      "binding": 12
+    },
+    "book7__volume": {
+      "binding": 19
+    },
+    "book8__volume": {
+      "binding": 2
+    },
+    "book9__volume": {
+      "binding": 9
+    },
+    "book10__volume": {
+      "binding": 16
+    },
+    "book11__volume": {
+      "binding": 23
+    },
+    "book12__volume": {
+      "binding": 6
+    },
+    "book13__volume": {
+      "binding": 13
+    },
+    "book14__volume": {
+      "binding": 20
+    },
+    "book15__volume": {
+      "binding": 3
+    },
+    "book16__volume": {
+      "binding": 10
+    },
+    "book17__volume": {
+      "binding": 17
+    },
+    "book18__volume": {
+      "binding": 24
+    },
+    "book19__volume": {
+      "binding": 7
+    },
+    "book20__volume": {
+      "binding": 14
+    },
+    "book21__volume": {
+      "binding": 21
+    },
+    "book22__volume": {
+      "binding": 4
+    },
+    "book23__volume": {
+      "binding": 11
+    },
+    "book24__volume": {
+      "binding": 18
+    }
+  }
+}

@@ -71,3 +71,15 @@ py -3 -X utf8 scripts/render.py session/project.json tour-out --project --web --
 - 自动启用 RTX 主图和特写。默认视频用 Three.js，改用 --quality cinematic 可离线逐帧追踪。两者使用相同相机轨迹，光照材质表现会有差别。镜头按输入顺序去重，每段默认两秒，总时长最多 60 秒。
 - 相机平移和变焦同时进行。取景宽度按比例变化，微距时降低平移速度。主图与特写均以实际通过验收的机位为准，较窄的输出画幅会自动扩大垂直视场。tour.json 按帧记录 GLB 空间的相机 XYZ（米）和垂直视场角（弧度），rotation 为共同的四元数。stops 的 frame 从 0 开始。
 - 打开 viewer.html 点击“特写导览”可循环播放。改动布局后导览暂停，复位可再次播放。保存新布局后重新生成，防止拍到原位置。导览的运行帧率受设备性能限制。
+
+## 书脊装帧
+
+卧室、书房、展柜等静态场景可在组合工程的顶层 pbr 中使用 `"book1__volume":{"binding":1}`。数字 1–24 对应一张图集中的不同书脊，编号与虚构标题仅作场景装饰。输入零件应为立放的薄书脊，X 为宽度、Y 为厚度、Z 朝上，文字在负 Y 面。用背面的纸芯与封皮遮住书脊背面。模板见源码 examples/library.json。
+
+程序使用 Pillow 和 numpy 生成 2048×1920 的 8 列 3 行图集。系统有微软雅黑粗体时渲染中文，无相应字体时使用卷号。快照将图集保存到 maps/，另一台机器重建时无需原始字体。保留项目附带的 base，或移除后按本机字体重新生成。书脊共用漫反射贴图，无单独悬浮金属文字。
+
+~~~powershell
+py -3 -X utf8 scripts/render.py library/project.json result --project --rtx --web --angle 14 --closeup book20 --closeup lamp --mp4 --shot tour --fps 120
+~~~
+
+近处复核字向与装帧边缘，远处检查缩小过滤。细字会增加局部高对比度特征，静帧与移动画面须分开验收。旧版房间重新生成 GLB 才会使用新书脊，既有 UE 项目不会被自动改写。
