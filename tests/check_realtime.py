@@ -16,7 +16,7 @@ parser.add_argument("--video", type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from ue_play import summarize
-from ue_realtime import LEGACY, OPTIONS, prepare
+from ue_realtime import LEGACY, MOTION, OPTIONS, prepare
 from video import tool
 from temporal import audit
 
@@ -41,6 +41,23 @@ with tempfile.TemporaryDirectory() as tmp:
         prepare(source, target, batch_details=flag)
         assert (target / "batch-details.json").exists() == flag
         assert not (target / "rain.json").exists()
+    from unittest.mock import patch
+    from ue_realtime import execute
+    for flag in (True,False):
+        target=folder/str(flag)
+        if flag:
+            (target/"engine-aa.json").write_text("true")
+        record=target/"movie.json"
+        def complete(*args,**kw):
+            assert kw["env"]["YF_ENGINE_AA"]==str(int(flag))
+            record.write_text('{"success":true}')
+            return subprocess.CompletedProcess(args,0)
+        with patch("ue_realtime.subprocess.run",side_effect=complete):
+            execute(target,folder/"UnrealEditor.exe","movie",120)
+    assert MOTION["r.ScreenPercentage"]==100
+    for key,v in MOTION.items():
+        if key!="r.ScreenPercentage":
+            assert f"{key} {v}" in OPTIONS.split(",")
     assert "r.MotionBlurQuality 0" in OPTIONS and "r.MotionBlurQuality 2" in LEGACY
     for config in (LEGACY, OPTIONS):
         assert "r.AntiAliasingMethod 2" in config

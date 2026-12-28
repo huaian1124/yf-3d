@@ -39,6 +39,11 @@ v4.15 起晴天和雨天均按相机到水面的世界距离渐隐，v5.3 起正
 
 ## 近景闪动
 
+从 v5.10 起，标准 UE 近景与路线拍摄在单次 MRQ 作业中指定 r.AntiAliasingMethod 2、r.TemporalAA.Quality 2、r.MotionBlurQuality 0、r.DepthOfFieldQuality 0、r.ScreenPercentage 100。作业结束恢复引擎设置。与实时入口对齐的是抗锯齿、运动模糊、景深和画面比例，光照、阴影及其它画质参数仍按各自的渲染流程处理。movie.json 的 motion 字段记录覆盖项。
+
+- 近景或电影命令追加 --engine-aa 可复测之前的引擎设置。需要恰好复现某次旧结果时核对 UE 版本、项目、引擎日志和采样尺寸。已生成的电影文件不会自动改变。
+- 先固定场景、镜头、输入分辨率与输出编码，比较 --inspect native 有无 --engine-aa 的同一路线。再对比 --inspect high。先看门框细线和小字是否出现拖影、柔化，再比较局部统计。深度变化、树叶摆动、反射和运动遮挡也可能产生亮度反转。
+
 使用 v5.6 及以后的 ue_realtime.py 和已有标准 Walk 工程，在新的独立副本复拍四段 1080p120 近景。先确认工程可信，Walk 已生成且 walk.json 验收通过。仅适用于保持标准布局与尺度的工程。检查依赖 OpenCV、numpy、FFmpeg 和 UE 5.9，预留足够磁盘空间给两套副本及图像序列。
 
 ~~~powershell

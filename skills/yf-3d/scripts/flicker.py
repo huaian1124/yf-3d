@@ -37,6 +37,7 @@ def scan(path, roi, start, count):
         raise ValueError("请提供非负帧号、至少三帧和不小于 16×16 的像素区域")
     cap = cv2.VideoCapture(str(path))
     hist = np.zeros(256, dtype=np.int64)
+    edges=[]
     recent = []
     peak = None
     usable = 0
@@ -54,7 +55,12 @@ def scan(path, roi, start, count):
                 raise ValueError(f"视频不足，无法读取第 {i} 帧")
             if x + w > frame.shape[1] or y + h > frame.shape[0]:
                 raise ValueError("检查区域超出画面")
-            recent.append(cv2.cvtColor(frame[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY))
+            roi_gray=cv2.cvtColor(frame[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY)
+            # 对同一窗口并列记录梯度，避免把过度模糊当作稳定性改善。
+            dx=cv2.Sobel(roi_gray,cv2.CV_32F,1,0)
+            dy=cv2.Sobel(roi_gray,cv2.CV_32F,0,1)
+            edges.append(float(cv2.magnitude(dx,dy).mean()))
+            recent.append(roi_gray)
             if len(recent) < 3:
                 continue
             changes = sample(*recent)
@@ -83,6 +89,7 @@ def scan(path, roi, start, count):
         fps=fps,
         roi=roi,
         tracked_frames=usable,
+        edge=round(float(np.mean(edges)),3),
         samples=n,
         mean=round(float(hist @ np.arange(256)) / n, 3),
         p95=round(value(a) + (q - a) * (value(a + 1) - value(a)), 3),

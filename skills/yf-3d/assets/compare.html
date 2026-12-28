@@ -29,7 +29,7 @@ input{width:100%;accent-color:var(--ink);margin:14px 0 20px;cursor:pointer}foote
 <div class="line"><div class="keys"><button id="play">同步播放</button><button id="prev">上一帧</button><button id="next">下一帧</button><button id="still">停下后</button></div>
 <label>速度 <select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option></select></label></div>
 <p id="warning" role="alert"></p>
-<footer>百分比表示当前检测窗口内，亮度反转达到 20 级的跟踪点占比。运动和停下后分别统计。数值包含遮挡、反射和压缩的影响。播放时可能受解码速度影响，暂停后可用左右键逐帧对照。</footer>
+<footer>百分比表示当前检测窗口内，亮度反转达到 20 级的跟踪点占比。运动和停下后分别统计。边缘为区域平均 Sobel 梯度幅值，同一机位下下降也可能表示画面变软。数值包含遮挡、反射和压缩的影响。播放时可能受解码速度影响，暂停后可用左右键逐帧对照。</footer>
 </main>
 <script type="application/json" id="data">__DATA__</script>
 <script>
@@ -45,7 +45,7 @@ function display(n){
  $("phase").textContent=offset<7?"镜头预热":part==="moving"?"靠近中":"停下后";
  document.querySelectorAll("article").forEach((a,i)=>{
   const r=pair[i].regions[keys[index]][part];
-  a.querySelector("span").textContent=(part==="moving"?"移动":"停下")+"窗口 · "+r.samples+" 个样本";
+  a.querySelector("span").textContent=(part==="moving"?"移动":"停下")+"窗口 · "+r.samples+" 个样本"+(Number.isFinite(r.edge)?" · 边缘 "+r.edge.toFixed(2):"");
   a.querySelector("b").textContent=r.over20_pct.toFixed(3)+"%";
  });
 }

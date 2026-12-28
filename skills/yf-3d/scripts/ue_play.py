@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from planner import require
-from ue_realtime import LEGACY, OPTIONS, RAIN41, environment
+from ue_realtime import LEGACY, MOTION, OPTIONS, RAIN41, environment
 
 
 def summarize(path, hz=60):
@@ -46,7 +46,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None):
     benchmark = mode == "benchmark"
     rate = hz or (60 if benchmark else 120)
     commands = [
-        "r.ScreenPercentage 100",
+        f"r.ScreenPercentage {MOTION['r.ScreenPercentage']}",
         "r.DynamicRes.OperationMode 0",
         f"t.MaxFPS {0 if benchmark else rate}",
     ]

@@ -30,6 +30,7 @@ if args.video:
             continue
         raise AssertionError("未拦截无效时间范围或裁剪越界")
     r = scan(args.video, roi, 457, 129)
+    assert 0<r["edge"]<1500
     assert r["tracked_frames"] == 127 and r["samples"] > 1000 and 457 < r["peak"]["frame"] < 585
     print(r)
 print("局部闪动与单向亮度变化检查通过")

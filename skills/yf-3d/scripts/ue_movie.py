@@ -88,6 +88,16 @@ aa.engine_warm_up_count = 48
 aa.render_warm_up_count = 16
 aa.temporal_sample_count = 1
 aa.spatial_sample_count = 1
+motion = {}
+if os.environ.get("YF_ENGINE_AA") != "1":
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from ue_realtime import MOTION
+    motion = MOTION
+    custom = config.find_or_add_setting_by_class(u.MoviePipelineConsoleVariableSetting)
+    for name,value in motion.items():
+        if not custom.add_or_update_console_variable(name,float(value)):
+            raise RuntimeError("无法设置电影画质参数 "+name)
 sub = u.get_editor_subsystem(u.MoviePipelineQueueSubsystem)
 executor = u.MoviePipelinePIEExecutor(sub)
 
@@ -97,6 +107,7 @@ def finish(executor, success):
     result = dict(
         success=bool(success and count == (600 if inspection else 14 * fps)),
         inspection=inspection,
+        motion=motion,
         size=size,
         frames=count,
         fps=fps,
