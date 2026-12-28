@@ -74,8 +74,8 @@ py -3 -X utf8 scripts/ue_realtime.py D:/Projects/LakeWalk D:/Projects/High --edi
 
 - walk 和 tour 默认限帧 120，可用 --hz 90 或 --hz 60 降低上限。实际帧率取决于显卡、负载和显示器。建议在正常窗口体验，离屏运行并限帧可能出现额外等待。
 - walk 在 Walk 关卡启动默认 Pawn，用鼠标环视、WASD 移动，速度 165 cm/s。门预先打开。以 35 cm 碰撞球和隐藏阻挡体限制视点，沿室内、露台、栈桥移动。无真实角色骨骼或行走动画。关闭窗口退出。
-- tour 进入 Route 关卡，Sequencer 控制相机、六件移门组件和雾密度。相机沿 14 秒的预设路线前进。只在此关卡自动开门。水波和四类岸边草本及灌木由材质动画驱动。UE 不提供网页版时钟、百叶和开关界面。
-- benchmark 在同一条 Route 上运行 UE CSV Profiler，原生 1920×1080、关闭动态分辨率，基准模式不限帧。--hz 指定每秒仿真步数，默认 60，可选 90、120。每次记录 15 秒的仿真，统计前 14 秒的真实帧耗时，保留开头。120 Hz 时统计 1,680 帧，over_budget 统计耗时超过 8.33 毫秒的帧数。90 Hz 和 60 Hz 分别使用 11.11 和 16.67 毫秒。加 --previous 使用 v4.1 实时参数，加 --legacy 使用 v4.0 实时参数，或加 --stock 选 Epic 级别和 TSR。比较参数时保持工程相同，按旧、新、新、旧顺序分别运行，切勿混用晴天与阵雨。每次单独运行，避免后台录屏或别的渲染影响。CSV 在 Saved/Profiling/CSV，含本机元数据，发布前只保留必要字段。
+- tour 进入 Route 关卡，Sequencer 控制相机、六件移门组件和雾密度。相机沿 14 秒的预设路线前进。自动导览和路线复测时自动开门。水波和四类岸边草本及灌木由材质动画驱动。UE 不提供网页版时钟、百叶和开关界面。
+- benchmark 在同一条 Route 上运行 UE CSV Profiler，原生 1920×1080、关闭动态分辨率，基准模式不限帧。--hz 指定每秒仿真步数，默认 60，可选 90、120。每次记录 15 秒的仿真，默认统计前 14 秒的真实帧耗时，保留开头。120 Hz 时统计 1,680 帧，over_budget 统计耗时超过 8.33 毫秒的帧数。90 Hz 和 60 Hz 分别使用 11.11 和 16.67 毫秒。加 --previous 使用 v4.1 实时参数，加 --legacy 使用 v4.0 实时参数，或加 --stock 选 Epic 级别和 TSR。比较参数时保持工程相同，按旧、新、新、旧顺序分别运行，切勿混用晴天与阵雨。每次单独运行，避免后台录屏或别的渲染影响。CSV 在 Saved/Profiling/CSV，含本机元数据，发布前只保留必要字段。
 - 实时优化使用 TAA、High 级别的阴影和间接光、降低反射采样与定向阴影射线数。保留 Lumen，关闭运动模糊，减少雾和间接光的采样。4.2 进一步降低屏幕探针密度、粗糙表面反射上限、级联阴影分辨率和泛光品质。雨景生成时会合并书脊和三组同材质装饰，并关闭部分细小装饰的投影。--legacy 只切换渲染参数，合批结果不会改变。细枝边缘、细阴影和反射可能比 Epic 档柔和。
 - --movie-fps 可选 60、90、120，分别在 Frames 中生成 840、1,260、1,680 张 PNG，再编码为 Lakeside.mp4。单独加 --movie 沿用 60 FPS，两个参数都省略时只生成关卡。Movie Render Queue 按指定时间间隔重新采样 60 Hz 关键帧序列，使用独立离线渲染设置。需要 FFmpeg 和 ffprobe。验收完成后自动清理该条原始帧序列，检查结果在 audit.json。成片未通过、序列缺失或文件较新时保留帧。发布预览可从视频解码抽取，电影帧率和实时帧率分开报告。参见[清理规则](cleanup.md)。
 
@@ -91,7 +91,21 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode walk --hz 90 --buffere
 
 相同场景交替运行两次以上。longest_over_budget 表示全段最久连续超过目标帧耗时的帧数，route_over_33ms 表示去掉第一秒后超过 33.33 毫秒的帧数。原有平均值和 P99 仍含首秒。缓冲越深，快速转头或离开遮挡时越有可能让物体迟显。先检查门框、栈桥和近景转角，不能靠平均 FPS 决定默认设置。参考 [Epic 遮挡查询说明](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference) 的 r.NumBufferedOcclusionQueries。
 
-基准结果 first_second_peak_ms 对应首个仿真秒的最长帧，route_peak_ms 统计其余 13 秒。worst_frame 从 1 开始计数，p99_ms 是整段第 99 百分位，over_33ms 统计耗时超过 1/30 秒的帧数。各项都保留启动样本。进程启动到出现画面的加载时间不在此统计内。核对卡顿时同时看峰值、连续慢帧及正常窗口结果。
+基准结果 first_second_peak_ms 对应首个仿真秒的最长帧，route_peak_ms 统计其余 13 秒。worst_frame 从 1 开始计数，p99_ms 是整段第 99 百分位，over_33ms 统计耗时超过 1/30 秒的帧数。默认各项都保留启动样本。进程启动到出现画面的加载时间不在此统计内。核对卡顿时同时看峰值、连续慢帧及正常窗口结果。
+
+## 静止预热
+
+若慢帧集中在自动导览开始的几帧，先在原地让引擎绘制同一个起始视角，再沿原路线运动。在新的目录用 ue_realtime.py 从原始 Shore 生成一次工程。旧版工程仍可使用原入口。新工程多出 Ready 关卡和 ReadyTour 序列，预热只在显式指定 --preroll 时播放。自由漫游、原始 Route 和电影队列都不切换到该序列。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode tour --hz 90 --preroll
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 90
+py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 90 --preroll
+~~~
+
+ReadyTour 从第 -30 帧开始，按 60 FPS 计，增加 0.5 秒。相机、移门和雾在 0 帧前保持初始值，水面、植物等材质动画仍会随时间变化。0 至 840 帧的关键帧不变。镜头启动延后，资源初始化本身仍需耗时，也可能遇到超过半秒的卡顿。
+
+固定步长复测把最初 30、45 或 60 个样本列为 preroll_frames，对应 60、90 或 120 Hz。preroll_total_ms 是这些帧的实测总耗时，preroll_peak_ms 是其中最慢一帧。随后完整统计 14 秒的运动段，first_second_peak_ms 从运动段开始算。overall_peak_ms 和 overall_over_33ms 覆盖预热及运动段。两组按相同频率和缓冲方式交替运行。不要将离屏复测的均值当成实际窗口帧率。
 
 ## 验收
 

@@ -69,6 +69,20 @@ with tempfile.TemporaryDirectory() as tmp:
                 command=launch.call_args.args[0]
                 assert ("r.NumBufferedOcclusionQueries 2" in command)==flag
                 assert "r.ScreenPercentage 100" in command and "t.MaxFPS 90" in command
+        for mode in ("tour", "walk"):
+            with patch("ue_play.subprocess.Popen") as launch:
+                try:
+                    play(source, exe, mode, False, preroll=True)
+                except SystemExit:
+                    pass
+                else:
+                    raise AssertionError("不应允许旧工程或自由漫游预热")
+                launch.assert_not_called()
+        (source / "Content/Ready.umap").touch()
+        (source / "Content/ReadyTour.uasset").touch()
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source, exe, "tour", False, hz=120, preroll=True)
+            assert "/Game/Ready " in launch.call_args.args[0]
     assert BUFFERED=={"r.NumBufferedOcclusionQueries":2}
     assert MOTION["r.ScreenPercentage"]==100
     for key,v in MOTION.items():
@@ -116,6 +130,22 @@ with tempfile.TemporaryDirectory() as tmp:
             over_33ms=0,
             over_budget=0 if hz == 90 else 1680,
         )
+    for hz in (60, 90, 120):
+        csv.write_text("FrameTime\n80\n" + "5\n" * (hz // 2 - 1) + "6\n" * (14 * hz - 1) + "45\n")
+        warm = summarize(csv, hz, preroll=True)
+        assert warm["preroll_frames"] == hz // 2 and warm["frames"] == 14 * hz
+        assert warm["preroll_total_ms"] == 80 + 5 * (hz // 2 - 1)
+        assert warm["preroll_peak_ms"] == warm["overall_peak_ms"] == 80
+        assert warm["first_second_peak_ms"] == 6 and warm["route_peak_ms"] == 45
+        assert warm["worst_frame"] == 14 * hz and warm["overall_over_33ms"] == 2
+        assert warm["over_33ms"] == 1
+        csv.write_text("FrameTime\n" + "6\n" * (14 * hz + hz // 2 - 1))
+        try:
+            summarize(csv, hz, preroll=True)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("没有拦截预热后少采的尾帧")
     csv.write_text("FrameTime\n12\n")
     try:
         summarize(csv)
@@ -173,6 +203,10 @@ if args.project:
         and len(walk["checks"]) == 6
         and all(walk["checks"].values())
     )
+    if "preroll_frames" in route:
+        assert route["preroll_frames"] == 30
+        for name in ("Ready.umap", "ReadyTour.uasset"):
+            assert (root / "Content" / name).stat().st_size > 1000
     assert route["success"] and (route["frames"], route["fps"], route["doors"]) == (840, 60, 6)
     if (root / "views.json").is_file():
         from PIL import Image, ImageStat

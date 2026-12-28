@@ -13,8 +13,9 @@ from planner import require
 from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, RAIN41, environment
 
 
-def summarize(path, hz=60):
-    count = 14 * hz
+def summarize(path, hz=60, preroll=False):
+    lead = hz // 2 if preroll else 0
+    count = 14 * hz + lead
     with path.open(encoding="utf-8-sig") as stream:
         rows = csv.DictReader(stream)
         values = [float(row["FrameTime"]) for _, row in zip(range(count), rows)]
@@ -22,13 +23,25 @@ def summarize(path, hz=60):
         len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
         f"不足 {count} 个有效帧间隔",
     )
-    # 保留所有帧，同时拆分第一秒与后续路线，避免均值掩盖启动停顿。
+    # 预热的开销和全程峰值单列，运动段始终统计完整 14 秒。
+    extra = {}
+    if lead:
+        extra = dict(
+            preroll_frames=lead,
+            preroll_total_ms=round(sum(values[:lead]), 3),
+            preroll_peak_ms=round(max(values[:lead]), 3),
+            overall_peak_ms=round(max(values), 3),
+            overall_over_33ms=sum(v > 1000 / 30 for v in values),
+        )
+        values = values[lead:]
+        count = len(values)
     ordered = sorted(values)
     run=longest=0
     for elapsed in values:
         run=run+1 if elapsed>1000/hz else 0
         longest=max(longest,run)
     return dict(
+        **extra,
         longest_over_budget=longest,
         route_over_33ms=sum(v > 1000/30 for v in values[hz:]),
         frames=count,
@@ -43,9 +56,12 @@ def summarize(path, hz=60):
     )
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
-    scene = "Walk" if mode == "walk" else "Route"
+    require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
+    scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
+    if preroll:
+        require((root / "Content/ReadyTour.uasset").is_file(), "请重建含预热序列的 UE 工程")
     require((root / "Content" / (scene + ".umap")).is_file(), "找不到 " + scene)
     project = root / "YFShore.uproject"
     require(project.is_file(), "缺少湖岸工程")
@@ -100,7 +116,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         require(len(files) == 1, "需要本次唯一的 CSV")
         print(
             json.dumps(
-                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, hz=rate, **summarize(files[0], rate))
+                dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered, hz=rate, **summarize(files[0], rate, preroll))
             )
         )
 
@@ -118,6 +134,7 @@ if __name__ == "__main__":
         "--hz", type=int, choices=(60, 90, 120), help="漫游或导览帧率上限，基准模式为仿真频率且不限帧"
     )
     parser.add_argument("--buffered",action="store_true",help="多缓冲一帧遮挡查询，转身时需检查迟显")
+    parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     args = parser.parse_args()
     play(
         args.project.resolve(),
@@ -128,4 +145,5 @@ if __name__ == "__main__":
         args.previous,
         args.hz,
         args.buffered,
+        args.preroll,
     )
