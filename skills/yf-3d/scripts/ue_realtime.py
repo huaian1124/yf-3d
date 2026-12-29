@@ -45,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.23.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.24.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -74,6 +74,7 @@ def execute(root, editor, phase, fps=60):
         "views": ("ue_capture", "views"),
         "surfaces": ("ue_capture", "views"),
         "plants": ("ue_capture", "views"),
+        "water": ("ue_capture", "views"),
         "movie": ("ue_movie", "movie"),
     }[phase]
     path = Path(__file__).with_name(script + ".py").resolve()
@@ -102,7 +103,7 @@ def execute(root, editor, phase, fps=60):
             YF_APPROACH=json.loads((root / "inspection.json").read_bytes()),
             YF_INSPECT_ROOT=str(root.resolve()),
         )
-    if phase in ("views", "surfaces", "plants"):
+    if phase in ("views", "surfaces", "plants", "water"):
         env.update(YF_UE_PHASE=phase, YF_WALK_ROOT=str(root.resolve()))
     proc = subprocess.run(cmd, cwd=editor.parent, env=env, timeout=3600)
     require(proc.returncode == 0 and result.is_file(), f"未完成 {phase}，请查看工程 Saved/Logs")
@@ -189,6 +190,8 @@ if __name__ == "__main__":
     detail = parser.add_mutually_exclusive_group()
     detail.add_argument("--surface-views", dest="detail_views", action="store_const", const="surfaces",
                         help="在已验收 Walk 的独立副本拍摄八个材质机位")
+    detail.add_argument("--water-views", dest="detail_views", action="store_const", const="water",
+                        help="在已验收 Walk 的独立副本拍摄六个水岸机位")
     detail.add_argument("--plant-views", dest="detail_views", action="store_const", const="plants",
                         help="在已验收 Walk 的独立副本拍摄六个室内植物机位")
     parser.add_argument(
@@ -224,7 +227,7 @@ if __name__ == "__main__":
             (args.turns and args.detail_views) or args.inspect or args.film or args.movie_fps
             or args.movie or args.views or args.rain or args.batch_details
         ):
-            parser.error("--turns、--surface-views 和 --plant-views 各自单独使用")
+            parser.error("--turns、--surface-views、--plant-views 和 --water-views 各自单独使用")
         if args.movie or args.views or args.rain or args.batch_details or (args.inspect and (args.movie_fps or args.film)):
             parser.error("--inspect 单独使用，--film 可加 --movie-fps。两者沿用源工程设置")
         source = args.source.resolve(strict=True)

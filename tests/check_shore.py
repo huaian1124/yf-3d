@@ -17,10 +17,26 @@ args = parser.parse_args()
 sys.path.insert(0, str(args.skill.resolve() / "scripts"))
 from room import build_room
 from room_kit import prepare
-from shore import bank_profile, bank_plants
+from shore import bank_profile, bank_plants, bank_rings, waterline
 from studio import read_glb
 
 # 独立检查生成点，旧场景的地表和植物碰撞边界不因加密改变。
+# 远岸使用放样后真正的直线段，而不是在稀疏截线之间重新计算曲线。
+rings = bank_rings()
+assert len(rings) == 255 and rings == sorted(set(rings)) and rings[0] == -rings[-1] == -73
+bands = list(waterline())
+assert bands == list(waterline()) and [len(v) for _, _, v in bands] == [18,68,18,60]
+for kind, side, items in bands:
+    for (px, py, pz), yaw, size in items:
+        y = -py/100
+        assert 14 < y*side < 50 and size > 0 and -180 <= yaw <= 180
+        a, b = next((a,b) for a,b in zip(rings,rings[1:]) if a <= y <= b)
+        t = (y-a)/(b-a)
+        left, right = (bank_profile(-3.3,6.4,v) for v in (a,b))
+        rock = kind.startswith("rock")
+        assert any(abs((left[i][0]*(1-t)+right[i][0]*t)*100-px) < 0.001 and
+                   abs((left[i][1]*(1-t)+right[i][1]*t)*100-pz-(15 if rock else 2)*size) < 0.001
+                   for i in ([1] if rock else [2,3,4,5]))
 groups = list(bank_plants())
 assert groups == list(bank_plants()) and len(groups) == 8
 assert sum(len(items) for _, _, items in groups) == 2092

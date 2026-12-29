@@ -9,7 +9,7 @@ import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 phase = os.environ.get("YF_UE_PHASE")
-walk = phase in ("views", "surfaces", "plants")
+walk = phase in ("views", "surfaces", "plants", "water")
 record = root / ("views.json" if walk else "capture.json")
 if (
     (walk and (str(root) != os.environ.get("YF_WALK_ROOT") or
@@ -88,6 +88,24 @@ else:
             ("hall", (76, 387, 148), (-17, 115), 72),
             ("reeds", (-19, 423, 98), (-6, 111), 59),
         ]
+    if phase == "water":
+        # 用同一机位复拍正面、两侧水岸及低角度水线。
+        shots = [
+            ("column", (px - 80, 275, 150), (-10, 111), 70),
+            ("edge", (px - 125, 230, 150), (-12, 136), 78),
+            ("opposite", (px - 125, -230, 150), (-12, -136), 78),
+            ("dock", (px - 165, 51, 152), (-9, -174), 84),
+            ("side", (px - 174, 299, 105), (-10, 91), 70),
+            ("low", (px - 414, 92, 90), (-6, -117), 78),
+        ]
+        status["water"] = next(a.static_mesh_component.get_material(0).get_path_name()
+                               for a in actors.get_all_level_actors()
+                               if a.get_actor_label().startswith("lake_"))
+        status["wet_rocks"] = sum(
+            1 for a in actors.get_all_level_actors()
+            if isinstance(a, u.StaticMeshActor) and a.get_actor_label().startswith("shore_rock_moss_set_01_")
+            and a.static_mesh_component.get_material(0).get_name() == "YF_LakeRock"
+        )
     if phase == "surfaces":
         # 标准湖屋使用固定厘米机位，供不同材质版本重复拍摄。
         shots = [

@@ -144,7 +144,7 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             "BASE_COLOR",
         )
         out(node("Constant", r=0.67), "ROUGHNESS")
-    elif name in ("WetOak", "Worktop", "Bark", "Bank"):
+    elif name in ("WetOak", "Worktop", "Bark", "Bank", "LakeRock"):
         textures = {
             str(t.parameter_info.name): t.parameter_value
             for t in source.get_editor_property("texture_parameter_values")
@@ -155,7 +155,21 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             texture=textures["NormalTexture"],
             sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL,
         )
-        if name == "Bank":
+        if name == "LakeRock":
+            # 湖面标高 -82 cm。石缝毛细吸水高于常水位，越过湿痕后保留原扫描颜色。
+            mat.set_editor_property("two_sided", True)
+            wet = field(mat, """
+float2 p=Pos.xy;
+float h=Pos.z+82.+2.4*sin(.094*p.x+.057*p.y)+1.2*cos(.28*p.y-.13*p.x);
+return 1.-smoothstep(1.5,23.,h+4.*(Nrm.x+Nrm.y));
+""", {"Pos": inputs["Pos"], "Nrm": normal})
+            out(field(mat, """
+float3 stain=lerp(float3(1.,1.,1.),float3(.27,.32,.26),Wet);
+return Albedo.rgb*stain;
+""", {"Albedo":color,"Wet":wet},u.CustomMaterialOutputType.CMOT_FLOAT3), "BASE_COLOR")
+            out(field(mat, "return lerp(.87,.34,Wet);", {"Wet":wet}), "ROUGHNESS")
+            out(normal, "NORMAL")
+        elif name == "Bank":
             # 水线标高为 -82 厘米。按真实高程沿坡面形成不等宽的潮湿带。
             wet = field(
                 mat,

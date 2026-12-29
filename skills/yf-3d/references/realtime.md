@@ -23,7 +23,22 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
 
 ## 晴雨水面与室内外复拍
 
-v4.15 起晴天和雨天均按相机到水面的世界距离渐隐，v5.3 起正面保持 26.5 至 59 米的区间，侧面根据世界空间观察方向平滑过渡到 110 至 144 米。水面水平尺寸和 UV 密度同时翻倍，保留原来的近处波长。用于湖岸样例，水域尺寸改变时须核对最短视距与背景亮度。重开两个派生关卡核对 water 的遮罩与抖动开关。
+### 水岸细节与同机位复拍
+
+v5.24 的标准湖屋先从门廊、低位和两侧复拍。先定位露出接缝的面，再区分几何边界、纹理坐标、光照和背景视差。只有镜头所见表面出现异常时才按诊断结果重展 UV。湖屋水体盒的 8 个塌缩三角面位于侧壁，顶面的坐标正常。
+
+光照与倒影使用同一幅属都湖环境全景。倒影方向按天光 245° 方位反向旋转，若更换全景或方位，需同步修改 ue_capture、ue_fx 与材质采样方向。水位为 -82 cm。视点高于水面 230 cm 时，正面在 34 至 74 m、侧面在 98 至 138 m 渐隐。实际距离随视线与高度调整。靠岸时用距离场减弱远景反射，保留两层流动法线。将不同水深的色差和浪边亮度分开处理。它是实时环境反射近似，不能替代有视差的远岸模型或对动态物体的精确反射。
+
+两岸保留原有 2,092 个近岸地被实例。另用原有扫描资产增加两组岩石、两组灌木，按 Bob 岸坡放样截线插值落地。四组为 NoCollision。岩石按离水高度、表面法线和世界位置形成渐变湿痕。标准布局之外先重新标定岸线、水位与相机位置。
+
+使用已完成导入、灯光和验收的静态 Shore 工程生成新关卡。若已有 Walk 可直接执行第二条做只读复拍，旧版材质不会随复拍更新。命令在技能目录运行，输出目录必须全新。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_realtime.py StaticShore LakeWalk --editor "D:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" --lit-glass
+py -3 -X utf8 scripts/ue_realtime.py LakeWalk LakeViews --editor "D:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" --water-views
+~~~
+
+在 WalkViews 中比较 column、edge、opposite、dock、side、low 六个机位。检查 views.json 的 water、wet_rocks 以及 route.json、walk.json 中的 waterline。全景拍摄的旧物、天气和亮度可能与新几何冲突，需同时走动复核。区分 UE 固定步长离屏基准和正常窗口帧率。
 
 加 `--views` 时，生成 Walk 后重开关卡，在原八个机位外增加木柱旁 column 和反侧 opposite，保存 WalkViews 和 views.json。相机只用于本次截图，不会写回关卡。对照原工程 Renders，重点看门框附近、侧岸和反向。原场景门关闭、Walk 门打开，静态对照含灯光和材质差异。连续变化另用 MRQ 视频核对。audit.json 的 max_luma_step 是短边缩至 54 像素后的相邻帧平均灰度最大变化，max_luma_frame 为后一帧的零起始序号。它包含镜头移动造成的亮度变化，不足以判断局部闪动。
 

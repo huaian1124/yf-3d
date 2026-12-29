@@ -73,6 +73,44 @@ def bank_plants():
             yield species, side, transforms
 
 
+def bank_rings():
+    """与 Bob 岸坡放样共用截线，远处截线之间的坡面是线性连接。"""
+    return [-73., -51.75, -40.25, *[i/4 for i in range(-124, 125)], 40.25, 51.75, 73.]
+
+
+def waterline():
+    """沿实际水线与岸坡截线放置远景岩石和灌丛，坐标为 UE 厘米。"""
+    rng = random.Random(524)
+    rings = bank_rings()
+    from bisect import bisect_left
+
+    profiles = {y: bank_profile(-3.3, 6.4, y) for y in rings}
+
+    def point(y, segment):
+        j = bisect_left(rings, y)
+        a, b = rings[j-1:j+1]
+        x0, z0 = profiles[a][segment]
+        x1, z1 = profiles[b][segment]
+        f = (y-a)/(b-a)
+        return (x0+(x1-x0)*f)*100, -y*100, (z0+(z1-z0)*f)*100
+
+    for side in (-1, 1):
+        rocks, shrubs = [], []
+        for i in range(18):
+            y = side * (15.5 + i * 1.86 + rng.uniform(-.63, .63))
+            x, py, z = point(y, 1)
+            scale = rng.uniform(.32, .94)
+            rocks.append(((x, py, z-15*scale), rng.uniform(-180, 180), scale))
+            # 沿同一条放样棱线落根，避开坡面四边形剖分对高度插值的影响。
+            for _ in range(rng.randint(2, 5)):
+                yp = y + rng.uniform(-.74, .74)
+                x, py, z = point(yp, rng.choice((2, 3, 4, 5)))
+                size = rng.uniform(1.6, 4.6)
+                shrubs.append(((x, py, z-2*size), rng.uniform(-180, 180), size))
+        yield "rock_moss_set_01", side, rocks
+        yield "shrub_03", side, shrubs
+
+
 def boardwalk(room, box, cyl, part):
     w, d, h = room["size"]
     x = -w / 2
@@ -101,8 +139,7 @@ def boardwalk(room, box, cyl, part):
     # 可行走区域四周都要留出完整的远水渐隐区，陆侧水面延伸到岸坡下方。
     box("lake", (x - 5, 0, -0.87), (164, 164, 0.10), "lake")
     rings = []
-    for k in [-292, -207, -161, *range(-124, 125), 161, 207, 292]:
-        y = k * 0.25
+    for y in bank_rings():
         profile = bank_profile(x, d, y)
         ring = [(round(u, 5), y, round(z, 5)) for u, z in profile]
         rings.append(ring + [(38, y, -2.0), (round(profile[0][0], 5), y, -2.0)])

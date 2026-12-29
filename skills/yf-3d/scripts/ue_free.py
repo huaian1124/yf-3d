@@ -123,6 +123,7 @@ status = dict(
     sky=verify_sky(actors),
     water=verify_water(actors),
     vegetation=verify_plants(actors),
+    waterline=verify_plants(actors, "Waterline"),
     checks=tests,
     speed=pawn.get_component_by_class(u.FloatingPawnMovement).get_editor_property("max_speed"),
     success=all(tests.values())

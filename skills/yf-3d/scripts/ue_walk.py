@@ -182,6 +182,7 @@ result = dict(
     sky=verify_sky(actors),
     water=verify_water(actors),
     vegetation=verify_plants(actors),
+    waterline=verify_plants(actors, "Waterline"),
     fps=seq.get_display_rate().numerator,
 )
 if lit:

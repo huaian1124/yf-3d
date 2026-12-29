@@ -7,7 +7,7 @@ prop = u.MaterialProperty
 
 
 def animated_material(source, water, rain=False):
-    name = "YF_" + source.get_name()
+    name = ("YF_Water_" if water else "YF_") + source.get_name()
     mat = u.AssetToolsHelpers.get_asset_tools().create_asset(
         name, "/Game/Weather", u.Material, u.MaterialFactoryNew()
     )
@@ -54,16 +54,16 @@ def animated_material(source, water, rain=False):
         mat.set_editor_property("dither_opacity_mask", True)
         from ue_rain import field
 
-        # 实拍全景的两侧带有旧木平台，侧向观察时让真实网格水面延伸至岸线。
-        fade = field(
-            mat,
-            """
+        # 以相机到水面的掠射角驱动远近过渡。水面上的距离单位为厘米。
+        pos = node("WorldPosition")
+        eye = node("CameraPositionWS")
+        dist = node("DistanceToNearestSurface")
+        fade = field(mat, """
 float3 ray=Pos-Eye;
-float bank=1.-smoothstep(.46,.78,-ray.x/max(length(ray.xy),1.));
-return 1.-smoothstep(lerp(2650.,11000.,bank),lerp(5900.,14400.,bank),length(ray));
-""",
-            {"Pos": node("WorldPosition"), "Eye": node("CameraPositionWS")},
-        )
+float forward=smoothstep(.36,.85,-ray.x/max(length(ray.xy),1.));
+float r=length(ray.xy)*230./clamp(abs(ray.z),140.,310.);
+return 1.-smoothstep(lerp(9800.,3400.,forward),lerp(13800.,7400.,forward),r);
+""", {"Pos":pos,"Eye":eye})
         output(fade, "OPACITY_MASK")
         uv = op("Multiply", node("TextureCoordinate"), scalar(2))
         waves = []
@@ -94,16 +94,48 @@ float aa=1.-smoothstep(1.,5.,fwidth(d));
 return saturate(foam*(.56+.23*noise))*aa*(1.-smoothstep(1400.,3000.,distance(Pos,Eye)));
 """,
             {
-                "Pos": node("WorldPosition"),
-                "Dist": node("DistanceToNearestSurface"),
-                "Eye": node("CameraPositionWS"),
+                "Pos": pos,
+                "Dist": dist,
+                "Eye": eye,
                 "Clock": node("Time"),
             },
         )
-        out_color = op("Add", color(0.016, 0.072, 0.085), op("Multiply", surf, color(0.31, 0.38, 0.36)))
-        output(out_color, "BASE_COLOR")
-        output(scalar(0.06), "METALLIC")
-        output(op("Add", scalar(0.29 if rain else 0.235), op("Multiply", surf, scalar(0.33))), "ROUGHNESS")
+        # 拉开近岸的水深色差，保留波峰在逆光下的亮度。
+        tone = field(mat, """
+float2 p=Pos.xy;
+float d=distance(Pos,Eye);
+float ripple=sin(.014*p.x+.018*p.y)+.6*sin(.027*p.y-.021*p.x);
+float shoal=(1.-smoothstep(20.,230.,abs(Dist)+ripple*12.))*(1.-smoothstep(1200.,2300.,d));
+float3 water=lerp(float3(.010,.032,.034),float3(.047,.058,.034),shoal);
+return water*(1.+.065*ripple)+Foam*float3(.12,.135,.125);
+""", {"Pos":pos,"Eye":eye,"Dist":dist,"Foam":surf},
+                     u.CustomMaterialOutputType.CMOT_FLOAT3)
+        output(tone, "BASE_COLOR")
+        # 远岸使用同一张环境贴图，随水波和视角改变倒影。
+        cube = u.load_asset("/Game/Sky/YFLake")
+        direction = field(mat, """
+float3 v=normalize(Pos-Eye);
+// 抵消湖景天光的 245 度旋转。
+float s=.90630779, c=-.42261826;
+float a=1.-smoothstep(1500.,7600.,distance(Pos,Eye));
+float3 n=normalize(float3(Wave.xy*(.42*a+.028),1.));
+float3 r=reflect(v,n);
+r.z=max(.003,r.z);
+return float3(c*r.x-s*r.y,s*r.x+c*r.y,r.z);
+""", {"Pos":pos,"Eye":eye,"Wave":unit},u.CustomMaterialOutputType.CMOT_FLOAT3)
+        reflected = node("TextureSample",texture=cube,
+                         sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        link(direction, reflected, "UVs")
+        strength = field(mat, """
+float3 v=normalize(Eye-Pos);
+float grazing=pow(1.-saturate(v.z),5.);
+float clear=smoothstep(8.,120.,abs(Dist));
+return (.012+.173*grazing)*lerp(.12,1.,clear);
+""", {"Pos":pos,"Eye":eye,"Dist":dist})
+        output(op("Multiply", reflected, strength), "EMISSIVE_COLOR")
+        output(scalar(0.), "METALLIC")
+        output(scalar(.33), "SPECULAR")
+        output(op("Add", scalar(0.29 if rain else 0.225), op("Multiply", surf, scalar(0.24))), "ROUGHNESS")
     else:
         mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         mat.set_editor_property("two_sided", True)
@@ -199,7 +231,7 @@ def verify_water(actors):
 
 def undergrowth(actors):
     """复用已导入的植被资源，分岸、分种类建立原生实例组件。"""
-    from shore import bank_plants
+    from shore import bank_plants, waterline
 
     samples = {
         a.get_actor_label().split("_0_")[0]: a.static_mesh_component
@@ -210,10 +242,12 @@ def undergrowth(actors):
     }
     system = u.get_engine_subsystem(u.SubobjectDataSubsystem)
     library = u.SubobjectDataBlueprintFunctionLibrary
-    for kind, side, plants in bank_plants():
+    batches = [("Understory", *group) for group in bank_plants()]
+    batches.extend(("Waterline", *group) for group in waterline())
+    for band, kind, side, plants in batches:
         src = samples["shore_" + kind]
         group = actors.spawn_actor_from_class(u.Actor, u.Vector())
-        group.set_actor_label(f"YF_Understory_{kind}_{side}")
+        group.set_actor_label(f"YF_{band}_{kind}_{side}")
         parent = system.k2_gather_subobject_data_for_instance(group)[0]
         handle, error = system.add_new_subobject(
             u.AddNewSubobjectParams(parent_handle=parent, new_class=u.InstancedStaticMeshComponent)
@@ -224,7 +258,7 @@ def undergrowth(actors):
         c.set_static_mesh(src.static_mesh)
         c.set_material(0, src.get_material(0))
         c.set_collision_profile_name("NoCollision")
-        c.set_cast_shadow(kind in ("shrub_03", "fern_02", "periwinkle_plant"))
+        c.set_cast_shadow(kind in ("shrub_03", "fern_02", "periwinkle_plant", "rock_moss_set_01"))
         c.set_editor_property("affect_distance_field_lighting", False)
         c.add_instances(
             [
@@ -236,10 +270,10 @@ def undergrowth(actors):
         )
 
 
-def verify_plants(actors):
+def verify_plants(actors, band="Understory"):
     counts = []
     for a in actors.get_all_level_actors():
-        if a.get_actor_label().startswith("YF_Understory_"):
+        if a.get_actor_label().startswith(f"YF_{band}_"):
             c = a.get_component_by_class(u.InstancedStaticMeshComponent)
             if (
                 not c
@@ -250,6 +284,26 @@ def verify_plants(actors):
                 raise RuntimeError("岸坡植被组件未正确重开")
             counts.append(c.get_instance_count())
     return sorted(counts)
+
+
+def wet_rocks(actors):
+    """共用一个材质，保留原有岩石实例和碰撞。"""
+    from ue_rain import material
+
+    rock = None
+    count = 0
+    for actor in actors.get_all_level_actors():
+        if not isinstance(actor, u.StaticMeshActor) or not actor.get_actor_label().startswith("shore_rock_moss_set_01_"):
+            continue
+        c = actor.static_mesh_component
+        source = c.get_material(0)
+        if not source or source.get_name() != "rock_moss_set_01":
+            continue
+        if rock is None:
+            rock = material("LakeRock", source)
+        c.set_material(0, rock)
+        count += 1
+    return count
 
 
 def apply(actors, rain=False):
@@ -285,6 +339,7 @@ def apply(actors, rain=False):
                             raise RuntimeError("无法保存植被透明度设置")
         c.set_material(0, cache[old.get_name()])
     if any(a.get_actor_label().startswith("bank_") for a in actors.get_all_level_actors()):
+        wet_rocks(actors)
         undergrowth(actors)
     fog = actors.spawn_actor_from_class(u.ExponentialHeightFog, u.Vector(0, 0, -50))
     fc = fog.get_component_by_class(u.ExponentialHeightFogComponent)

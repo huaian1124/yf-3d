@@ -315,6 +315,13 @@ if args.project:
             extra.update("YF_" + n for n in ("Shade", "Pages", "Planter", "Worktop", "Binding", "Leaf"))
         assert extra <= weather
         weather -= extra
+    if route.get("waterline"):
+        assert "YF_LakeRock" in weather and route["water"].split(".")[-1] in weather
+        weather.remove("YF_LakeRock")
+        for log in (root/"Saved/Logs").glob("YFShore*.log"):
+            assert not any("Failed to compile Material" in line and
+                           ("YF_Water_" in line or "YF_LakeRock" in line)
+                           for line in log.read_text("utf8",errors="replace").splitlines())
     assert len(weather) == 5
     layout = walk_layout(root)
     props = {key for key in layout["boxes"] if key.startswith("sr_")}
@@ -357,12 +364,19 @@ if args.project:
         base={"room.png","inside.png","threshold.png","dock.png","edge.png","reverse.png","tea.png","mooring.png"}
         surfaces = {f"{key}.png" for key in ("boards", "house", "post", "joint", "front", "cladding", "entry", "corner")}
         plants = {f"{key}.png" for key in ("orchid", "petals", "stand", "reading", "hall", "reeds")}
-        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces,plants)
+        water = {f"{key}.png" for key in ("column","edge","opposite","dock","side","low")}
+        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces,plants,water)
+        if set(views["images"]) == water:
+            assert views["water"] == walk["water"]
+            if "waterline" in walk:
+                assert views["wet_rocks"] == 108
         for file in views["images"]:
             with Image.open(root / "WalkViews" / file) as im:
                 assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10
     if "water" in route or "water" in walk:
         assert route["water"] == walk["water"] and walk["water"].startswith("/Game/Weather/")
+    if "waterline" in route or "waterline" in walk:
+        assert route["waterline"] == walk["waterline"] == [18,18,60,68]
     if "vegetation" in route or "vegetation" in walk:
         assert route["vegetation"] == walk["vegetation"]
         if "YF_Bank" in {p.stem for p in (root / "Content/Weather").glob("*.uasset")}:
