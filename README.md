@@ -2,6 +2,8 @@
 
 用 [Bob](https://github.com/Bndrwe/bob) 把需求或参考图做成可编辑模型、场景、交互页和视频。使用 Codex 技能时，由助手把自然语言拆成毫米制计划或 Bob 脚本。独立命令行也支持内置品类的中文短句。
 
+[下载 v5.22.0](https://github.com/huaian1124/yf-3d/releases/tag/v5.22.0) · [湖屋和茶席诊断报告](https://github.com/huaian1124/yf-3d/releases/download/v5.22.0/yf-3d-gallery-v5.22.0.zip) · [使用与实测](docs/audit522.md)
+
 [下载 v5.21.0](https://github.com/huaian1124/yf-3d/releases/tag/v5.21.0) · [湖屋漫游、模型和 UE 对照](https://github.com/huaian1124/yf-3d/releases/download/v5.21.0/yf-3d-gallery-v5.21.0.zip) · [植物与边桌验收](docs/garden521.md)
 
 [下载 v5.20.0](https://github.com/huaian1124/yf-3d/releases/tag/v5.20.0) · [茶席模型、目录页和 UE 实拍](https://github.com/huaian1124/yf-3d/releases/download/v5.20.0/yf-3d-gallery-v5.20.0.zip) · [按需使用 NVIDIA 素材](skills/yf-3d/references/simready.md) · [验收记录](docs/simready520.md)
@@ -438,7 +440,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v5.21.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v5.22.0.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -502,7 +504,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v5.21.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v5.22.0.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 

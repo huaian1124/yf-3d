@@ -56,7 +56,13 @@ def inspect(solids, parents, tolerance, contacts=None):
         first, second = solids[a], solids[b]
         checked += 1
         if attached:
-            gap = first.min_gap(second, dist(x[:3], y[3:]) + dist(x[3:], y[:3]) + 1)
+            # 先在容差附近查找，避免接触的高面数物件遍历所有三角形组合。
+            limit = dist(x[:3], y[3:]) + dist(x[3:], y[:3]) + 1
+            radius = min(limit, max(1.0, tolerance * 2))
+            gap = first.min_gap(second, radius)
+            while gap >= radius and radius < limit:
+                radius = min(radius * 4, limit)
+                gap = first.min_gap(second, radius)
             if gap > tolerance:
                 issues.append(dict(pair=[a, b], type="gap", mm=round(gap, 6)))
                 continue

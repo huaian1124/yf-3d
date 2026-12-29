@@ -74,3 +74,20 @@
 5. 成片用 Sequencer 固定路径、镜头和帧范围，先渲含快速转角、明暗过渡和浓雾的短段，检查预热、曝光、闪烁和拖影，再用 [Movie Render Queue](https://dev.epicgames.com/documentation/en-us/unreal-engine/movie-render-pipeline-in-unreal-engine) 输出。默认 60 FPS 原生时间采样，按用户要求保留时长，检查解码帧数、时间戳、首尾帧和断帧。最终重开工程副本，确认引用完整。
 
 制作交付时附同机位前后对比、逐项资产处理表、材质来源与许可、问题及残留、性能对比和可复现参数。每项标明通过、待复核、失败或未执行。制作任务缺少 UE 运行条件时，交付实际完成的可导入资产、目录与实例映射、导入步骤、灯光与镜头设置及待验项。只读诊断只给方案和证据，不产生或替换资产。明确标注“未在 UE 导入或渲染”。YF 3D 的 `--rtx` 与 `--quality cinematic` 使用独立 Vulkan 渲染器，不能作为 UE 验收证据。
+
+## 静态资产诊断
+
+对 Bob 导出的扁平静态 GLB，在改稿前后使用同一份接触清单。命令相对技能根目录。只读输入，使用不存在的输出目录。基础诊断需要 NumPy 和 Pillow，接触计算另需 manifold3d 4.0.0。
+
+```powershell
+py -3 -X utf8 scripts/audit.py model.glb review
+py -3 -X utf8 scripts/audit.py model.glb review-pairs --contact sr_orchid_0 sr_stand_0 --contact sr_reeds_1 bench_628
+```
+
+打开 audit.html 查看对象与测量值。将 audit.json 用于前后对照。优先处理损坏的引用、几何退化和实际穿插，再复核近景纹理。每个网格按图元检查一次，共享网格用首个节点和网格序号定位。实例三角面为未裁剪总数，无法据此推断帧率。
+
+- 核对法线、三角面、核心 PBR 槽的图片引用、纹理坐标与内嵌图片。检查 PNG、JPEG 等 Pillow 可识别图片的文件结构，未逐像素验证解码。相同字节的图片仅标出编号。要合并时保留采样器、色彩空间、材质和 UV 关系。
+- collapsed_uv 表示纹理三角形面积趋零。half_uv_risk 表示转换为半精度时某个分量误差达到 0.001。在实际材质与镜头中检查，平铺、侧边投影和叶片可能是有意处理。
+- 只为设计上应接触的节点指定 --contact，可重复。闭合实体按变换后坐标检查。间隙超过 0.1 mm 报 gap，相交体积超过 0.001 mm³ 报 overlap。装饰缝、嵌接和软体可能是合理结果。unchecked_contact 需要换用表面检查，未指定关系不推断支撑。命令成功仅表示报告生成。
+- 只支持静态单场景、单缓冲、连续访问器、内嵌图片和索引三角形。支持节点平移、旋转与缩放。层级、动画、压缩、扩展纹理和外链资源需先准备兼容副本，保留原件。
+- 外部工具优先参考 [xatlas](https://github.com/jpcy/xatlas)、[MeshLab](https://github.com/cnr-isti-vclab/meshlab)、[meshoptimizer](https://github.com/zeux/meshoptimizer) 和 [MaterialX](https://github.com/AcademySoftwareFoundation/MaterialX)。分别用于 UV 展开、网格检查、运行时减面和材质交换。先在副本上对比原轮廓、颜色、接缝和近景表现。TripoSR 仅生成粗模参考，细杆、孔洞与规则曲面必须对照正侧视图和实测尺寸。
