@@ -23,6 +23,21 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
 
 ## 晴雨水面与室内外复拍
 
+### 自适应画质与连续通行
+
+同一条路线上，室内玻璃、阴影和水面可能使 GPU 忙碌，远岸观察时又可能有余量。先检查各段的 GPU 时间和整帧间隔。若有余量且需要清晰度，再比较自适应档。该选项面向 UE 的 Walk，不会改变网页画质。
+
+~~~powershell
+py -3 -X utf8 scripts/ue_play.py LakeWalk --editor $ed --mode walk --guide --steady --hz 90 --buffered --profile
+py -3 -X utf8 scripts/ue_play.py LakeWalk --editor $ed --mode walk --guide --adaptive --hz 90 --buffered --profile
+~~~
+
+两条命令串行执行，每轮等上一个游戏进程退出。两档保留相同的稳帧光照、阴影、TAA 和帧间等待。--steady 固定 80% 内部线性渲染比例，--adaptive 请求 UE 按 GPU 历史耗时在 80% 至 100% 间调整，目标预算为 1000 除以目标帧率，单位为毫秒。100% 只表示内部尺寸恢复到输出尺寸，反射等设置仍与稳帧档一致。--adaptive 不是原生画质档。
+
+沿着时间轴查看整帧、GPU 和实际内部比例。缺少 DynamicResolutionPercentage 读数时标记未验证，不能用设置值代替实测。若显卡持续满载，画质可能一直在下限。要获得可复现的固定画面，继续使用原生或固定比例档。
+
+导览的速度按相邻路线段的同向斜率计算。过门和沿桥时连续移动，在眼镜、座位及望远镜处保留停留。修改 trail.json 后复查碰撞球余量、速度上限和视点顺序。已导出的网页必须重新生成才能更新路线。
+
 ### 从入口走到平台的实测
 
 优化漫游时先定可观察条件。物体要在最近的可达机位看，动作要有开始和退出，性能要区分 GPU 忙和整帧等待。只做静态构图时不必加载漫游工具。仅靠平均 FPS 不能定位卡顿，低 GPU 耗时也可能伴随较长的整帧间隔。

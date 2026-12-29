@@ -35,6 +35,12 @@ for i in range(SECONDS*120+1):
         hits.setdefault(key,set()).add((x,y))
 
 assert hits=={"Read":{(-48,48)},"SeatA":{(-2670,-143)},"Scope":{(-2980,159)}}
+# 保留眼镜、座位和望远镜的停留，在连续行进的四个路标两侧检查速度。
+for t in (8.6,10.4,14.4,18.4):
+    x=pose(t)[0]
+    a=(x-pose(t-.001)[0])*1000
+    b=(pose(t+.001)[0]-x)*1000
+    assert min(abs(a),abs(b))>80 and abs(a-b)<1.
 assert not complete(track)
 samples=[(65,278,0),(-21,-46,0),(-344,0,0),(-1360,0,0),(-2260,0,0),
          (-2670,-245,0),(-3145,172,0),(-2950,0,0)]
@@ -51,4 +57,10 @@ with tempfile.TemporaryDirectory() as tmp:
     r=summarize(path,90,realtime=True,seconds=SECONDS)
     assert r["frames"]==3200 and r["gpu_p99_ms"]==9 and r["gpu_p50_ms"]==5
     assert len(r["gpu_ms"])==len(r["frame_ms"])==3200
+    assert "scale_trace" not in r
+    path.write_text("FrameTime,DynamicResolutionPercentage\n"+"10,80\n"*700+"10,100\n"*700)
+    r=summarize(path,realtime=True)
+    assert (r["scale_min"],r["scale_max"],len(r["scale_trace"]))==(80,100,1400)
+    path.write_text("FrameTime,DynamicResolutionPercentage\n"+"10,NaN\n"*1400)
+    assert "scale_trace" not in summarize(path,realtime=True)
 print("全程路线、交互、余量与 GPU 统计通过")

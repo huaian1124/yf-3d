@@ -45,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.26.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.27.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:

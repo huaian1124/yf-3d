@@ -33,7 +33,7 @@ const $=s=>document.querySelector(s),{report:r,values,track,layout}=JSON.parse($
 const slider=$("#slider"),canvas=$("canvas"),g=canvas.getContext("2d"),budget=1000/r.hz;
 const names={Walk:"自由漫游",Turn:"快速转身",Route:"自动导览",Ready:"预热导览"};
 $("#title").textContent=(r.guide?"林岸全程导览":names[r.scene])+" · 帧耗时";
-$("#config").textContent=[r.hz+" FPS 上限",(r.screen_percentage??100)+"% 内部渲染",r.buffered?"双帧缓冲":"标准查询",r.near?"近处保护":"原距离"].join("　/　");
+$("#config").textContent=[r.hz+" FPS 上限",r.adaptive?(r.scale_trace?r.scale_min.toFixed(1)+"–"+r.scale_max.toFixed(1)+"% 实测":"动态比例未读到"):(r.screen_percentage??100)+"% 内部渲染",r.buffered?"双帧缓冲":"标准查询",r.near?"近处保护":"原距离"].join("　/　");
 for(const [name,value] of [["平均 FPS",r.fps],...(r.gpu_ms?[["GPU P99 毫秒",r.gpu_p99_ms]]:[]),["P99 毫秒",r.p99_ms],["首秒峰值",r.first_second_peak_ms],["后段峰值",r.route_peak_ms],["超过 33.33 毫秒",r.over_33ms+" 帧"]]){
  const box=document.createElement("div"),b=document.createElement("b");box.textContent=name;b.textContent=value;box.append(b);$("#stats").append(box);
 }
@@ -109,7 +109,7 @@ function draw(){
  g.setLineDash([4,4]);line(40,y(budget),w-20,y(budget),"#344641");g.setLineDash([]);
  line(x(times[i]),18,x(times[i]),238,"#1c2926");
  if(track)drawWalk(i);
- $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒"+(r.gpu_ms?" · GPU "+r.gpu_ms[i].toFixed(2)+" 毫秒":"");
+ $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒"+(r.gpu_ms?" · GPU "+r.gpu_ms[i].toFixed(2)+" 毫秒":"")+(r.adaptive&&r.scale_trace?" · 内部比例 "+r.scale_trace[i].toFixed(1)+"%":"");
 }
 canvas.onclick=e=>{const t=(e.offsetX-40)*end/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
 slider.oninput=draw;window.onresize=draw;$("button").onclick=()=>{slider.value=r.worst_frame-1;draw()};$("button").click();

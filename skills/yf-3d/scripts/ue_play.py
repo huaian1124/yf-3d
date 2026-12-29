@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import sys
 from trail import SECONDS, complete
 
 from planner import require
@@ -49,6 +50,7 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
         if realtime:
             # 按帧开始时刻划段，完整保留穿过边界的长帧。
             values = []
+            fractions = [] if "DynamicResolutionPercentage" in (rows.fieldnames or ()) else None
             gpu = [] if "GPUTime" in (rows.fieldnames or ()) else None
             starts = []
             columns = ("View/PosX", "View/PosY", "View/ForwardX", "View/ForwardY")
@@ -78,6 +80,14 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
                         gpu.append(cost)
                     except (TypeError, ValueError):
                         gpu = None
+                if fractions is not None:
+                    try:
+                        fraction = float(row["DynamicResolutionPercentage"])
+                        if not math.isfinite(fraction) or not 0 < fraction <= 100.01:
+                            raise ValueError
+                        fractions.append(round(fraction,3))
+                    except (TypeError,ValueError):
+                        fractions = None
                 starts.append(elapsed - offset)
                 values.append(dt)
                 elapsed += dt
@@ -113,6 +123,10 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
             elapsed_ms=round(sum(values), 3),
             worst_at_ms=round(starts[lead + values.index(max(values))], 3),
         )
+        if fractions:
+            extra["scale_trace"] = fractions[lead:]
+            extra["scale_min"] = min(extra["scale_trace"])
+            extra["scale_max"] = max(extra["scale_trace"])
         if gpu and any(gpu[lead:]):
             costs = sorted(gpu[lead:])
             extra["gpu_p99_ms"] = round(costs[math.ceil(count*.99)-1],3)
@@ -197,7 +211,7 @@ def save_profile(path, report, values, points, layout):
         json.dump(report, out, indent=2)
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False, guide=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False, guide=False, adaptive=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -230,6 +244,9 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         )
     else:
         commands.append(LEGACY if legacy else RAIN41 if previous else OPTIONS)
+    if adaptive:
+        require(mode=="walk", "动态画质仅支持 Walk")
+        steady = True
     if steady:
         require(not (stock or legacy or previous), "稳帧档不能与历史画质档混用")
         # 给 TAA 重建保留固定像素预算，避免负载临界时反复切换画质。
@@ -243,6 +260,10 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
                          "r.Shadow.Virtual.ResolutionLodBiasDirectional 0",
                          "r.Lumen.ScreenProbeGather.IntegrateDownsampleFactor 2",
                          "r.Lumen.ScreenProbeGather.ShortRangeAO 0"])
+    if adaptive:
+        # 仅调整内部采样。若平台不支持动态分辨率，仍保留稳帧档固定比例。
+        commands.extend(["r.DynamicRes.MinScreenPercentage 80", "r.DynamicRes.MaxScreenPercentage 100",
+                         f"r.DynamicRes.FrameTimeBudget {1000/rate:.4f}", "r.DynamicRes.OperationMode 2"])
     interactive = mode == "walk" and (root/"walk.json").is_file() and json.loads((root/"walk.json").read_bytes()).get("lookout")
     require(not guide or interactive and not walk_test, "完整导览需要观景台 Walk，不能同时使用模拟按键")
     seconds = SECONDS if guide else 14
@@ -299,7 +320,10 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         require(len(files) == 1, "需要本次唯一的 CSV")
         report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
                       turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk",seconds))
-        report["screen_percentage"] = fraction if steady else 100
+        report["adaptive"] = adaptive
+        report["screen_percentage"] = None if adaptive else fraction if steady else 100
+        if adaptive and not report.get("scale_trace"):
+            print("未获得动态分辨率读数，无法确认实际内部比例",file=sys.stderr)
         if benchmark:
             report["windowed"] = windowed
         if profile:
@@ -314,6 +338,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
                 report.update(walk_test=walk_test, route_check=walk_check(walk_test, points, layout, report))
             save_profile(files[0], report, values, points, layout)
         report.pop("gpu_ms",None)
+        report.pop("scale_trace",None)
         print(json.dumps(report))
         if guide:
             require(report["complete"],"导览未经过全部验收点，请核实轨迹")
@@ -337,6 +362,7 @@ if __name__ == "__main__":
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
     parser.add_argument("--guide",action="store_true",help="在 Walk 中体验从茶几到望远镜的全程导览，WASD 可接管")
+    parser.add_argument("--adaptive",action="store_true",help="Walk 稳帧画质下按 GPU 负载在 80% 到 100% 间调整内部渲染比例")
     parser.add_argument("--steady",action="store_true",help="稳帧档，降低内部渲染比例并限制阴影和雾的开销")
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
     parser.add_argument("--profile", action="store_true", help="正常窗口计时，录满采样帧后退出，在 CSV 旁保存 HTML 和 JSON")
@@ -360,4 +386,5 @@ if __name__ == "__main__":
         args.walk_test,
         args.steady,
         args.guide,
+        args.adaptive,
     )

@@ -7,14 +7,34 @@ TRAIL = json.loads((Path(__file__).resolve().parents[1]/"assets/trail.json").rea
 SECONDS = TRAIL["points"][-1][0]
 
 
+def velocity(i):
+    # 保留真正的停留点，经过门口和桥面时保持速度连续，不在每个路标前刹停。
+    points = TRAIL["points"]
+    if i == 0 or i == len(points)-1:
+        return [0.]*4
+    a,b,c = points[i-1:i+2]
+    result = []
+    for k in range(1,5):
+        left = (b[k]-a[k])/(b[0]-a[0])
+        right = (c[k]-b[k])/(c[0]-b[0])
+        result.append(2*left*right/(left+right) if left*right>0 else 0.)
+    return result
+
+
+TRAIL["velocity"] = [velocity(i) for i in range(len(TRAIL["points"]))]
+
+
 def pose(seconds):
     points = TRAIL["points"]
     t = max(0.,min(SECONDS,seconds))
-    for a,b in zip(points,points[1:]):
+    for i,(a,b) in enumerate(zip(points,points[1:])):
         if t <= b[0]:
             f = (t-a[0])/(b[0]-a[0])
             s = f*f*(3-2*f)
-            return tuple(x+(y-x)*s for x,y in zip(a[1:],b[1:]))
+            u,v = TRAIL["velocity"][i:i+2]
+            span = f*(1-f)*(b[0]-a[0])
+            return tuple(x+(y-x)*s+span*((1-f)*du-f*dv)
+                         for x,y,du,dv in zip(a[1:],b[1:],u,v))
 
 
 def view(seconds):

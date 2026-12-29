@@ -235,7 +235,9 @@ export async function walk(renderer,scene,model,room){
       const {points,views}=room.trail,sec=t*points.at(-1)[0];
       const i=Math.max(1,points.findIndex(p=>p[0]>=sec));
       const a=points[i-1],b=points[i],k=T.MathUtils.smoothstep(sec,a[0],b[0]);
-      const value=j=>T.MathUtils.lerp(a[j],b[j],k);
+      const f=(sec-a[0])/(b[0]-a[0]),vel=room.trail.velocity;
+      const value=j=>T.MathUtils.lerp(a[j],b[j],k)+f*(1-f)*(b[0]-a[0])*
+        ((1-f)*vel[i-1][j-1]-f*vel[i][j-1]);
       x=value(1)/100;y=-value(2)/100;
       yaw=T.MathUtils.degToRad(value(3)+90);pitch=T.MathUtils.degToRad(value(4));
       if(!sliding){sliding=true;$("sash").textContent="关露台门"}
@@ -291,6 +293,14 @@ export async function walk(renderer,scene,model,room){
       const [a,b,h]=focus[4],[u,v,z]=focus[5];
       camera.position.set(a,h,-b);camera.lookAt(u,z,-v);
     }
+    if(transition){
+      const f=T.MathUtils.smoothstep(elapsed-transition.start,0,transition.duration);
+      camera.position.lerp(transition.position,1-f);
+      camera.quaternion.slerp(transition.rotation,1-f);
+      camera.fov=T.MathUtils.lerp(transition.fov,focusFov(),f);
+      camera.updateProjectionMatrix();
+      if(f>=1)transition=null;
+    }
     if(weather){
       if(elapsed-lastShadow>.12||elapsed<lastShadow){renderer.shadowMap.needsUpdate=true;lastShadow=elapsed}
       weather(elapsed,sash.position.z,sun.intensity/4.1);
@@ -320,7 +330,14 @@ export async function walk(renderer,scene,model,room){
     $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
   }
   let updateHint=null;
-  let focus=null;
+  let focus=null,transition=null;
+  function setFocus(next){
+    if(next===focus)return;
+    // 从当前实际视角开始，连按返回时也能平滑反向。
+    transition={position:camera.position.clone(),rotation:camera.quaternion.clone(),
+      fov:camera.fov,start:elapsed,duration:next ? .35 : .28};
+    focus=next;
+  }
   function focusFov(){
     // 竖屏也要完整保留两侧镜腿。
     return focus?.[3]==="近看眼镜"?Math.max(28,T.MathUtils.radToDeg(2*Math.atan(.35/camera.aspect))):focus?.[6]??58;
@@ -342,11 +359,7 @@ export async function walk(renderer,scene,model,room){
       spots.push([x,y,z,label,null,null,null,()=>{bulb.visible=!bulb.visible}]);
     }
     const views={Read:spots[0],SeatA:spots[3],Scope:spots[5]};
-    guideFocus=name=>{
-      const next=views[name]||null;
-      if(focus===next)return;
-      focus=next;camera.fov=focusFov();camera.updateProjectionMatrix();
-    };
+    guideFocus=name=>setFocus(views[name]||null);
     const use=$("use");
     function nearest(){
       let found=null,dist=Infinity;
@@ -368,14 +381,17 @@ export async function walk(renderer,scene,model,room){
     use.onclick=()=>{
       keys.clear();play(false);
       const s=nearest();
-      if(focus)focus=null;
+      if(focus)setFocus(null);
       else if(s?.[7])s[7]();
-      else focus=s;
-      camera.fov=focusFov();camera.updateProjectionMatrix();
+      else setFocus(s);
       dirty=true;prompt();use.blur();
     };
     for(const id of ["props","home"]){
-      $(id).addEventListener(id==="props"?"change":"click",()=>{if(focus)use.click()},true);
+      $(id).addEventListener(id==="props"?"change":"click",()=>{
+        // 直接选观察点时不穿越墙体做长距离插值。
+        focus=transition=null;
+        camera.fov=58;camera.updateProjectionMatrix();
+      },true);
     }
     window.addEventListener("keydown",e=>{
       if(e.code==="KeyE"&&!e.repeat&&!use.hidden)use.click();
