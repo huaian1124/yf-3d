@@ -62,7 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ue_fx import apply, verify_sky, verify_plants, verify_water
 
 rain = (root / "rain.json").is_file()
-apply(actors, rain)
+apply(actors, rain, room.get("lookout",False))
 from ue_rain import merge_details, stabilize_door, verify_glass
 
 lit = (root / "lit-glass.json").is_file()
@@ -183,6 +183,7 @@ result = dict(
     water=verify_water(actors),
     vegetation=verify_plants(actors),
     waterline=verify_plants(actors, "Waterline"),
+    grove=verify_plants(actors, "Grove"),
     fps=seq.get_display_rate().numerator,
 )
 if lit:

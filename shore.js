@@ -69,13 +69,13 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
           // 还原世界空间射线，使远水交界固定在岸边方向。
           vec3 ray=-(vec4(vViewPosition,0.)*viewMatrix).xyz;
           float bank=1.-smoothstep(.46,.78,-ray.x/max(length(ray.xz),.01));
-          diffuseColor.a=1.-smoothstep(mix(26.5,110.,bank),mix(59.,144.,bank),length(ray));
+          diffuseColor.a=1.-smoothstep(${room.lookout?"99.,141.":"mix(26.5,110.,bank),mix(59.,144.,bank)"},length(ray));
           #include <opaque_fragment>
         `);
       };
     }
     if(/^(pane|slider)_/.test(node.name))node.visible=false;
-    if(!node.name.startsWith("shore_"))return;
+    if(!/^(shore|headland)_/.test(node.name))return;
     const key=node.geometry.uuid+"/"+node.material.uuid;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(node);
@@ -100,7 +100,29 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
     const {geometry,material}=batch[0];
     const plant=new T.InstancedMesh(geometry,material,batch.length);
     batch.forEach((node,i)=>{plant.setMatrixAt(i,node.matrixWorld);node.removeFromParent()});
-    if(!material.name.startsWith("rock")){
+    if(batch[0].name.startsWith("headland_fir_")){
+      // 低面数远树只在屏幕上能辨认枝叶时开孔，不逐棵生成阴影图。
+
+      material.side=T.DoubleSide;
+      material.onBeforeCompile=shader=>{
+        shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>",`
+          #include <begin_vertex>
+          vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+          vec3 delta=sin(p.yzx*14.6+p.zxy*9.7)*cos(p.xyz*17.3)*vec3(.12,.16,.12);
+          transformed+=transpose(mat3(instanceMatrix))*delta/dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz);
+        `);
+        shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
+          #include <color_fragment>
+          vec3 q=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+          float coarse=sin(4.4*q.x+3.3*q.z-8.*q.y)*cos(7.2*q.z-5.4*q.y);
+          float tips=cos(17.3*q.z+23.*q.x)*sin(26.*q.y-8.*q.x);
+          float cover=.59+.205*coarse+.29*tips*(1.-smoothstep(.045,.21,length(fwidth(q))));
+          if(cover<.34)discard;
+          diffuseColor.rgb*=.58+.85*cover;
+        `);
+      };
+      material.customProgramCacheKey=()=>"ridge-fir";
+    }else if(!material.name.startsWith("rock")){
       // 风场顶点着色器会把枝梢移出静态包围球，给可见性测试预留摆幅。
       plant.computeBoundingSphere();
       geometry.computeBoundingBox();
@@ -123,7 +145,8 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
       depth.onBeforeCompile=bend;
       plant.customDepthMaterial=depth;
     }
-    plant.castShadow=plant.receiveShadow=true;
+    plant.castShadow=!batch[0].name.startsWith("headland_fir_");
+    plant.receiveShadow=true;
     scene.add(plant);
   }
 

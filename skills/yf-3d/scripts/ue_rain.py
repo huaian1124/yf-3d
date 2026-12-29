@@ -40,7 +40,47 @@ def material(name, source=None, lit=False):
             raise RuntimeError("天气材质输出错误 " + key)
 
     inputs = {"Pos": node("WorldPosition"), "Clock": node("Time")}
-    if name in ("Pages", "Shade", "Planter", "Binding", "Leaf"):
+    if name == "Cedar":
+        # 远树共用世界空间的枝叶疏密变化，按像素足迹收敛镂空，避免细枝闪烁。
+        mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided",True)
+        pos=node("WorldPosition",world_position_shader_offset=u.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+        out(field(mat, """
+float3 offset=sin(Pos.yzx*.146+Pos.zxy*.097)*cos(Pos.xyz*.173);
+return offset*float3(11.,11.,16.);
+""",{"Pos":pos},u.CustomMaterialOutputType.CMOT_FLOAT3),"WORLD_POSITION_OFFSET")
+        detail=field(mat,"""
+float3 p=Pos*.01;
+float mass=sin(4.4*p.x+3.3*p.y-8.*p.z)*cos(7.2*p.y-5.4*p.z);
+float fine=cos(17.3*p.y+23.*p.x)*sin(26.*p.z-8.*p.y);
+float aa=1.-smoothstep(.045,.21,length(fwidth(p)));
+return saturate(.59+.205*mass+.29*fine*aa);
+""",{"Pos":pos})
+        out(detail,"OPACITY_MASK")
+        out(field(mat,"""
+float tint=.5+.5*sin(Pos.x*.003+Pos.y*.006);
+return lerp(float3(.022,.054,.033),float3(.083,.12,.049),tint)*(.46+.76*Cover);
+""",{"Pos":pos,"Cover":detail},u.CustomMaterialOutputType.CMOT_FLOAT3),"BASE_COLOR")
+        out(node("Constant",r=.91),"ROUGHNESS")
+    elif name == "ReadingCover":
+        # 仅用于静态样例的 12° 封面。以厘米计，用四个实际支点补足亚像素接触遮蔽。
+        color = field(mat, """
+float2 p=Pos.xy-float2(-32.,-74.);
+float2 book=abs(float2(.978148*p.x-.207912*p.y,.207912*p.x+.978148*p.y));
+float edge=min(19.-book.x,14.-book.y);
+float2 rim=float2(abs(p.x)-3.4,p.y-5.6);
+float2 tip=float2(abs(p.x)-5.4,p.y+7.8);
+float ao=.47*exp(-dot(rim*float2(1.25,3.6),rim*float2(1.25,3.6)));
+ao+=.45*exp(-dot(tip*float2(2.5,1.6),tip*float2(2.5,1.6)));
+ao+=.16*exp(-dot(rim,rim)*.19);
+float weave=(sin(book.x*65.)+sin(book.y*72.))*(1.-smoothstep(.018,.08,length(fwidth(book))));
+float imprint=1.-smoothstep(.018,.046+fwidth(edge),min(abs(edge-.84),abs(edge-1.06)));
+float3 base=lerp(float3(.28,.079,.034)*(1.+weave*.05),float3(.5,.26,.094),imprint);
+return base*(1.-ao);
+""",{"Pos":inputs["Pos"]},u.CustomMaterialOutputType.CMOT_FLOAT3)
+        out(color,"BASE_COLOR")
+        out(node("Constant",r=.72),"ROUGHNESS")
+    elif name in ("Pages", "Shade", "Planter", "Binding", "Leaf"):
         # 纸张、灯罩和陶胎共享毫米级斑点，纹路沿各自加工方向分布。
         pos = {"Pos": inputs["Pos"]}
         code = """
@@ -144,7 +184,7 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             "BASE_COLOR",
         )
         out(node("Constant", r=0.67), "ROUGHNESS")
-    elif name in ("WetOak", "Worktop", "Bark", "Bank", "LakeRock"):
+    elif name in ("WetOak", "Worktop", "Bark", "Bank", "LakeRock", "Ridge"):
         textures = {
             str(t.parameter_info.name): t.parameter_value
             for t in source.get_editor_property("texture_parameter_values")
@@ -155,7 +195,19 @@ return float3(.074,.042,.018)*(.4+soilPatch*.64+grain*.52);
             texture=textures["NormalTexture"],
             sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL,
         )
-        if name == "LakeRock":
+        if name == "Ridge":
+            # 同一套扫描地表在水边露出浅砾，坡顶按海拔与斑块密度混合林地颜色。
+            out(field(mat, """
+float2 p=Pos.xy*.01;
+float h=Pos.z*.01;
+float patch=sin(.59*p.x+.25*p.y)*cos(.36*p.y-.75*p.x)+.52*sin(2.*p.y+1.6*p.x);
+float cover=smoothstep(-.68,.46,h+.21*patch);
+float3 canopy=lerp(float3(.036,.072,.045),float3(.18,.217,.069),saturate(.5+.32*patch+Nrm.y*.8));
+return Albedo.rgb*lerp(float3(.35,.29,.18),canopy,cover)*(.85+.34*saturate(Nrm.x+.4));
+""", {"Albedo":color,"Pos":inputs["Pos"],"Nrm":normal},u.CustomMaterialOutputType.CMOT_FLOAT3), "BASE_COLOR")
+            out(node("Constant", r=.93), "ROUGHNESS")
+            out(normal, "NORMAL")
+        elif name == "LakeRock":
             # 湖面标高 -82 cm。石缝毛细吸水高于常水位，越过湿痕后保留原扫描颜色。
             mat.set_editor_property("two_sided", True)
             wet = field(mat, """

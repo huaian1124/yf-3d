@@ -16,6 +16,20 @@ FOOTPRINTS = {
 }
 
 
+def spectacles(x, y, top):
+    """以封面为支撑平面，镜圈与回弯镜腿分别形成前后两对支点。"""
+    front = y - .056
+    for side in (-1, 1):
+        center = (x + side*.034, front, top+.022)
+        yield "rim", "pipe(.022,.0206,.0024,segs=64) | scale(1.2,1,1) | rot(90,0,0)", center, "bronze"
+        yield "optic", "cyl(.0206,.0011,segs=64) | scale(1.2,1,1) | rot(90,0,0)", center, "glass"
+        yield "hinge", "cyl(.0023,.005,segs=20)", (x+side*.0595,front+.001,top+.028), "bronze"
+        arm = [(side*a,b,h) for a,b,h in [(.0595,.001,.028),(.062,.016,.029),(.064,.093,.031),
+               (.063,.104,.029),(.061,.113,.019),(.057,.126,.003),(.055,.13,.0016),(.053,.135,.0016)]]
+        yield "temple", f"tube({arm},r=.0016,segs=12) | smooth()", (x,front,top), "bronze"
+    yield "bridge", "tube(spline([(-.010,0,0),(-.005,0,.003),(0,0,.0037),(.005,0,.003),(.010,0,0)],5),r=.0012,segs=12) | smooth()", (x,front,top+.029), "bronze"
+
+
 def layout(config):
     require(
         isinstance(config, dict) and set(config) <= {"size_mm", "positions_mm"},
@@ -547,10 +561,8 @@ def build_room(path, enhanced=False, terrace=False):
         part("table", "pipe(.0565,.055,.0025,segs=48)", (x + 0.013, y - 0.215, 0.558), gold)
         # 书签从上册纸芯探出，书页上放置细框眼镜。
         box("table", (x - 0.386, y - 0.154, 0.553), (0.019, 0.103, 0.001), "743c28", rot=(0, 0, 12))
-        for sign in (-1, 1):
-            part("table", "pipe(.034,.032,.003,segs=36)", (x - 0.32 + sign * 0.042, y, 0.576), gold)
-            box("table", (x - 0.32 + sign * 0.075, y + 0.047, 0.578), (0.003, 0.094, 0.003), "bronze")
-        box("table", (x - 0.32, y, 0.576), (0.018, 0.003, 0.003), gold)
+        for entry in spectacles(x-.32, y, z+.019):
+            part(*entry)
     # 分层书架与书脊。
     x, y = center("shelf")
     box("shelf", (x + 0.19, y, 1.22), (0.04, 2.64, 2.44), wood)

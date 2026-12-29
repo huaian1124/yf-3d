@@ -45,7 +45,37 @@ export async function walk(renderer,scene,model,room){
   model.traverse(n=>{
     if(n.isLight)n.visible=false;
     if(!n.isMesh)return;
-    if(shore&&/^(shore|pane|slider)_/.test(n.name))return;
+    if(shore&&/^(shore|headland|pane|slider)_/.test(n.name))return;
+    if(room.lookout&&n.name==="binding_822"){
+      // 静态封面与 UE 使用同一组支点，给亚像素接触处补充局部遮蔽。
+      const cover=n.material=n.material.clone();
+      cover.color.setRGB(.28,.079,.034);
+      cover.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
+          #include <color_fragment>
+          vec2 p=(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz).xz*100.+vec2(32.,74.);
+          vec2 book=abs(vec2(.978148*p.x-.207912*p.y,.207912*p.x+.978148*p.y));
+          float ed=min(19.-book.x,14.-book.y);
+          float imprint=1.-smoothstep(.018,.046+fwidth(ed),min(abs(ed-.84),abs(ed-1.06)));
+          vec2 rim=vec2(abs(p.x)-3.4,p.y-5.6),tip=vec2(abs(p.x)-5.4,p.y+7.8);
+          float ao=.47*exp(-dot(rim*rim,vec2(1.5625,12.96)))+.45*exp(-dot(tip*tip,vec2(6.25,2.56)))+.16*exp(-dot(rim,rim)*.19);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.26,.094),imprint)*(1.-ao);
+        `);
+      };
+      return;
+    }
+    if(room.lookout&&n.name.startsWith("cape_")){
+      const geometry=n.geometry, pos=geometry.getAttribute("position"), colors=[];
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i),h=pos.getY(i);
+        const dry=T.MathUtils.smoothstep(h,-.65,.7);
+        const tone=.7+.19*Math.sin(x*.73+z*.49)+.12*Math.cos(x*.54-z*1.8);
+        colors.push((1-dry)*.41+dry*.09*tone,(1-dry)*.33+dry*.17*tone,(1-dry)*.25+dry*.085*tone);
+      }
+      geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+      n.material=n.material.clone();
+      n.material.color.setRGB(1,1,1);n.material.vertexColors=true;
+    }
     const m=n.material;
     const wood=m.userData.bob_shader==="wood";
     if(m.map)m.map.anisotropy=4;
@@ -59,7 +89,7 @@ export async function walk(renderer,scene,model,room){
       m.map=wood?grain:linen;
     }
     n.castShadow=n.receiveShadow=true;
-    const k=[m.color.getHex(),m.roughness,m.metalness,m.emissive.getHex(),m.map?.uuid,m.normalMap?.uuid,m.emissiveIntensity].join("/");
+    const k=[m.color.getHex(),m.roughness,m.metalness,m.emissive.getHex(),m.map?.uuid,m.normalMap?.uuid,m.emissiveIntensity,!!n.geometry.attributes.color,m.transmission].join("/");
     if(!groups.has(k))groups.set(k,[]);
     groups.get(k).push(n);
   });
@@ -215,6 +245,13 @@ export async function walk(renderer,scene,model,room){
       const out=-a-w/2;
       if(out<.24+radius)return sliding&&sash.position.z>=shore.opening-.03&&Math.abs(b)<shore.opening/2-radius;
       if(out<2.70-radius)return Math.abs(b)<d/2-radius-.08;
+      if(room.lookout){
+        if(a<=-31.55+radius)return false;
+        if(a> -21.8-radius)return Math.abs(b)<.82-radius;
+        if(Math.abs(b)>=3.07-radius)return false;
+        if(Math.abs(a+26.7)<1.14+radius&&Math.abs(b)>2.23-radius)return false;
+        return !(a< -30.5+radius&&Math.abs(b+1.72)<.19+radius);
+      }
       return out<shore.length-radius&&Math.abs(b)<shore.half_width-radius-.16;
     }
     if(lodge&&b< -d/2+radius){
@@ -229,7 +266,7 @@ export async function walk(renderer,scene,model,room){
     const down=(a,b)=>Number(keys.has(a)||keys.has(b));
     const front=down("KeyW","ArrowUp")-down("KeyS","ArrowDown");
     const side=down("KeyD","ArrowRight")-down("KeyA","ArrowLeft");
-    const speed=1.65*dt/Math.max(1,Math.hypot(front,side));
+    const speed=(room.lookout&&keys.has("ShiftLeft")?3.65:1.65)*dt/Math.max(1,Math.hypot(front,side));
     const dx=(front*Math.sin(yaw)+side*Math.cos(yaw))*speed;
     const dy=(front*Math.cos(yaw)-side*Math.sin(yaw))*speed;
     if(free(x+dx,y))x+=dx;
@@ -238,6 +275,10 @@ export async function walk(renderer,scene,model,room){
   function draw(){
     camera.position.set(x,room.eye,-y);
     camera.rotation.set(pitch,-yaw,0,"YXZ");
+    if(focus){
+      const [a,b,h]=focus[4],[u,v,z]=focus[5];
+      camera.position.set(a,h,-b);camera.lookAt(u,z,-v);
+    }
     if(weather){
       if(elapsed-lastShadow>.12||elapsed<lastShadow){renderer.shadowMap.needsUpdate=true;lastShadow=elapsed}
       weather(elapsed,sash.position.z,sun.intensity/4.1);
@@ -257,6 +298,7 @@ export async function walk(renderer,scene,model,room){
       ssao.setSize(Math.ceil(width*.65),Math.ceil(height*.65));
     }
     camera.aspect=width/height;
+    if(focus)camera.fov=focusFov();
     camera.updateProjectionMatrix();
     dirty=true;
   }
@@ -264,6 +306,70 @@ export async function walk(renderer,scene,model,room){
     if(on&&phase>=1)phase=0;
     auto=on;
     $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
+  }
+  let updateHint=null;
+  let focus=null;
+  function focusFov(){
+    // 竖屏也要完整保留两侧镜腿。
+    return focus?.[3]==="近看眼镜"?Math.max(28,T.MathUtils.radToDeg(2*Math.atan(.35/camera.aspect))):focus?.[6]??58;
+  }
+  if(room.lookout){
+    camera.far=205;
+    document.querySelector("footer span").textContent="WASD 移动 · Shift 快走 · E 互动";
+    const spots=[
+      [-.32,.74,1.75,"近看眼镜",[-.22,.46,.74],[-.32,.74,.596],26],
+      [-3.44,0,1.75,"推拉玻璃门",null,null,null,()=>$("sash").click()],
+      [1.96,2.15,1.67,"开关落地灯",null,null,null,()=>{lamp.visible=!lamp.visible}],
+      [-26.7,2.45,1.65,"坐下赏湖",[-26.7,2.45,1.12],[-39,-12,.5],58],
+      [-26.7,-2.45,1.65,"坐下赏湖",[-26.7,-2.45,1.12],[-39,12,.5],58],
+      [-30.9,-1.72,1.53,"望远镜",[-31.45,-1.72,1.44],[-73,10,3.2],15]
+    ];
+    for(const [x,y,z,label] of [[-4.8,2.56,2.05,"开关栈桥灯"],[-22.2,0,1.55,"开关平台灯"]]){
+      const bulb=new T.PointLight(0xffc881,28,7);
+      bulb.position.set(x,2.45,-y);bulb.visible=false;scene.add(bulb);
+      spots.push([x,y,z,label,null,null,null,()=>{bulb.visible=!bulb.visible}]);
+    }
+    const use=$("use");
+    function nearest(){
+      let found=null,dist=Infinity;
+      for(const s of spots){
+        const r=Math.hypot(x-s[0],y-s[1]);
+        if(r<s[2]&&r<dist){dist=r;found=s}
+      }
+      return found;
+    }
+    function prompt(){
+      const s=nearest();
+      use.hidden=!focus&&!s;
+      const label=focus?"E · 返回漫游":s?"E · "+s[3]:"";
+      if(use.textContent!==label){
+        use.textContent=label;
+        use.classList.toggle("returning",!!focus);
+      }
+    }
+    use.onclick=()=>{
+      keys.clear();play(false);
+      const s=nearest();
+      if(focus)focus=null;
+      else if(s?.[7])s[7]();
+      else focus=s;
+      camera.fov=focusFov();camera.updateProjectionMatrix();
+      dirty=true;prompt();use.blur();
+    };
+    for(const id of ["props","tour","home"]){
+      $(id).addEventListener(id==="props"?"change":"click",()=>{if(focus)use.click()},true);
+    }
+    window.addEventListener("keydown",e=>{
+      if(e.code==="KeyE"&&!e.repeat&&!use.hidden)use.click();
+    });
+    room.prop_views??=[];
+    room.prop_views.push(
+      {label:"茶几 · 眼镜",eye:[-.59,-.18],target:[-.32,.74,.596]},
+      {label:"栈桥 · 远岬",eye:[-17.8,0],target:[-63,12,2.5]},
+      {label:"平台 · 长椅",eye:[-26.7,1.3],target:[-26.7,2.45,.56]},
+      {label:"平台 · 望远镜",eye:[-29.75,-1.72],target:[-30.9,-1.72,1.43]}
+    );
+    updateHint=prompt;
   }
   const props=$("props");
   if(room.prop_views?.length&&props){
@@ -289,6 +395,7 @@ export async function walk(renderer,scene,model,room){
   };
   $("meter").onclick=()=>{stats=!stats;dirty=true};
   const held=["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowRight","ArrowLeft"];
+  if(room.lookout)held.push("ShiftLeft");
   window.addEventListener("keydown",e=>{
     if(e.code==="Space"&&!["BUTTON","INPUT","SELECT"].includes(e.target.tagName)){e.preventDefault();if(!e.repeat)play(!auto)}
     if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
@@ -304,7 +411,7 @@ export async function walk(renderer,scene,model,room){
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];play(false)};
   canvas.onlostpointercapture=()=>drag=null;
   canvas.onpointermove=e=>{
-    if(!drag)return;
+    if(!drag||focus)return;
     yaw-=(e.clientX-drag[0])*.004;
     pitch=T.MathUtils.clamp(pitch+(e.clientY-drag[1])*.004,-1.35,1.35);
     drag=[e.clientX,e.clientY];dirty=true;
@@ -340,7 +447,8 @@ export async function walk(renderer,scene,model,room){
       if(phase>=1)play(false);
       dirty=true;
     }
-    if(keys.size){move(dt);dirty=true}
+    if(keys.size&&!focus){move(dt);dirty=true}
+    if(updateHint)updateHint();
     if(dirty){
       draw();count++;
       if(now-start>500){fps=Math.round(1000*count/(now-start));start=now;count=0}

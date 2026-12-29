@@ -85,6 +85,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 else:
                     raise AssertionError("不应允许旧工程或自由漫游预热")
                 launch.assert_not_called()
+        (source/"walk.json").write_text('{"lookout":true}')
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source,exe,"walk",False,hz=120,steady=True)
+            command=launch.call_args.args[0]
+            assert "ue_interact.py" in command and "r.ScreenPercentage 80" in command
+            assert "r.Lumen.Reflections.Allow 0" in command and "r.SSR.Quality 2" in command
         (source / "Content/Ready.umap").touch()
         (source / "Content/ReadyTour.uasset").touch()
         with patch("ue_play.subprocess.Popen") as launch:
@@ -315,6 +321,11 @@ if args.project:
             extra.update("YF_" + n for n in ("Shade", "Pages", "Planter", "Worktop", "Binding", "Leaf"))
         assert extra <= weather
         weather -= extra
+    if route.get("grove"):
+        assert {"YF_ReadingCover","YF_Cedar"} <= weather
+        weather -= {"YF_ReadingCover","YF_Cedar"}
+    if "YF_Ridge" in weather:
+        weather.remove("YF_Ridge")
     if route.get("waterline"):
         assert "YF_LakeRock" in weather and route["water"].split(".")[-1] in weather
         weather.remove("YF_LakeRock")
@@ -328,8 +339,8 @@ if args.project:
     walk = json.loads((root / "walk.json").read_bytes())
     assert (
         walk["success"]
-        and walk["guards"] == 21 + len(props)
-        and len(walk["checks"]) == 6 + len(props) and props <= walk["checks"].keys()
+        and walk["guards"] == (29 if walk.get("lookout") else 21) + len(props)
+        and len(walk["checks"]) == (13 if walk.get("lookout") else 6) + len(props) and props <= walk["checks"].keys()
         and all(walk["checks"].values())
     )
     if (root / "turn.json").exists():
@@ -364,8 +375,9 @@ if args.project:
         base={"room.png","inside.png","threshold.png","dock.png","edge.png","reverse.png","tea.png","mooring.png"}
         surfaces = {f"{key}.png" for key in ("boards", "house", "post", "joint", "front", "cladding", "entry", "corner")}
         plants = {f"{key}.png" for key in ("orchid", "petals", "stand", "reading", "hall", "reeds")}
+        lookout = {f"{key}.png" for key in ("glasses","support","bridge","landing","seat","back","scope")}
         water = {f"{key}.png" for key in ("column","edge","opposite","dock","side","low")}
-        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces,plants,water)
+        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces,plants,water,lookout)
         if set(views["images"]) == water:
             assert views["water"] == walk["water"]
             if "waterline" in walk:
@@ -375,6 +387,8 @@ if args.project:
                 assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10
     if "water" in route or "water" in walk:
         assert route["water"] == walk["water"] and walk["water"].startswith("/Game/Weather/")
+    if route.get("grove"):
+        assert route["grove"] == walk["grove"] and len(walk["grove"])==4
     if "waterline" in route or "waterline" in walk:
         assert route["waterline"] == walk["waterline"] == [18,18,60,68]
     if "vegetation" in route or "vegetation" in walk:

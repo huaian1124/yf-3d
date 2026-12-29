@@ -64,10 +64,46 @@ block("south", -x - 380, y - 10, -x, y + 10)
 block("north", -x - 380, -y - 10, -x, -y + 10)
 block("pier_left", -x - 1060, -y, -x - 270, -82)
 block("pier_right", -x - 1060, 82, -x - 270, y)
-block("end", -x - 1070, -82, -x - 1038, 82)
+if room.get("lookout"):
+    # 端部的两条回栏封闭台肩，左右侧栏与原来的中心通道在接缝处重叠。
+    for sign, name in ((-1,"left"),(1,"right")):
+        block("neck_"+name,-2180,min(sign*82,sign*320),-1380,max(sign*82,sign*320))
+        block("edge_"+name,-3180,sign*313-6,-2170,sign*313+6)
+        block("seat_"+name,-2784,sign*257-34,-2556,sign*257+34)
+    block("scope",-3128,153,-3050,191)
+    block("end",-3180,-320,-3155,320)
+    # 开门时门禁停在固定窗后，运行中随活动扇同步移动。
+    block("gate",-349,gap/2,-340,1.5*gap)
+    for label,loc,pitch,yaw,fov in (
+        ("Read",(-21,-46,73),-24,-111,40),
+        ("SeatA",(-2670,-245,112),-4,137,83),
+        ("SeatB",(-2670,245,112),-4,-137,83),
+        ("Scope",(-3145,172,144),2,-166,25),
+    ):
+        cam = actors.spawn_actor_from_class(u.CameraActor, u.Vector(*loc),u.Rotator(pitch=pitch,yaw=yaw,roll=0))
+        cam.set_actor_label("View_"+label)
+        cam.camera_component.set_field_of_view(fov)
+        cam.camera_component.set_editor_property("constrain_aspect_ratio",False)
+    for label,loc,intensity,radius in (
+        ("ReadLamp",(196,-215,150),950,305),("DeckLamp",(-386,-30,232),1450,620),
+        ("WestLamp",(-2730,0,230),2000,610),
+    ):
+        light=actors.spawn_actor_from_class(u.PointLight,u.Vector(*loc))
+        light.set_actor_label(label)
+        bulb=light.get_component_by_class(u.PointLightComponent)
+        bulb.set_mobility(u.ComponentMobility.MOVABLE)
+        bulb.set_cast_shadows(False)
+        bulb.set_intensity(intensity)
+        bulb.set_light_color(u.LinearColor(1,.60,.28,1))
+        bulb.set_attenuation_radius(radius)
+        bulb.set_visibility(False)
+    left=-3195
+else:
+    block("end", -x - 1070, -82, -x - 1038, 82)
+    left=-x-1090
 # 默认 Pawn 碰撞球半径为 35 cm，限制上下漂移。
-block("lower", -x - 1090, -y - 20, x + 20, y + 310, 109, 20)
-block("upper", -x - 1090, -y - 20, x + 20, y + 310, 201, 20)
+block("lower", left, -y - 20, x + 20, y + 310, 109, 20)
+block("upper", left, -y - 20, x + 20, y + 310, 201, 20)
 start = u.Vector(65, y - 42, 155)
 direction = u.Rotator(pitch=-5, yaw=-98, roll=0)
 pawn = actors.spawn_actor_from_class(u.DefaultPawn, start, direction)
@@ -109,6 +145,17 @@ tests = {
     "table": trace((0, 115, 155), (0, -74, 155)),
     "ceiling": trace((65, y - 42, 155), (65, y - 42, 260)),
 }
+if room.get("lookout"):
+    tests.update(
+        pier_end=trace((-3000,0,155),(-3210,0,155)),
+        extension=not trace((-1270,0,155),(-3040,0,155)),
+        crossing=not trace((-2380,-245,155),(-2380,245,155)),
+        seat_a=trace((-2670,-90,155),(-2670,-286,155)),
+        seat_b=trace((-2670,90,155),(-2670,286,155)),
+        scope=trace((-2930,172,155),(-3130,172,155)),
+        boundary=trace((-2410,170,155),(-2410,335,155)),
+        neck=trace((-1650,0,155),(-1650,125,155)),
+    )
 # 新增的落地资产也要在重开关卡后验证阻挡体，而非只统计数量。
 for name, (l, f, r, t) in room["bounds"].items():
     if name.startswith("sr_"):
@@ -120,10 +167,12 @@ from ue_fx import verify_sky, verify_plants, verify_water
 guards = sum(a.get_actor_label().startswith("Guard_") for a in actors.get_all_level_actors())
 status = dict(
     guards=guards,
+    lookout=bool(room.get("lookout")),
     sky=verify_sky(actors),
     water=verify_water(actors),
     vegetation=verify_plants(actors),
     waterline=verify_plants(actors, "Waterline"),
+    grove=verify_plants(actors, "Grove"),
     checks=tests,
     speed=pawn.get_component_by_class(u.FloatingPawnMovement).get_editor_property("max_speed"),
     success=all(tests.values())

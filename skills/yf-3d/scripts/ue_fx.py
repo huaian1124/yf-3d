@@ -6,7 +6,7 @@ lib = u.MaterialEditingLibrary
 prop = u.MaterialProperty
 
 
-def animated_material(source, water, rain=False):
+def animated_material(source, water, rain=False, lookout=False):
     name = ("YF_Water_" if water else "YF_") + source.get_name()
     mat = u.AssetToolsHelpers.get_asset_tools().create_asset(
         name, "/Game/Weather", u.Material, u.MaterialFactoryNew()
@@ -58,12 +58,19 @@ def animated_material(source, water, rain=False):
         pos = node("WorldPosition")
         eye = node("CameraPositionWS")
         dist = node("DistanceToNearestSurface")
-        fade = field(mat, """
+        fade_code = """
 float3 ray=Pos-Eye;
 float forward=smoothstep(.36,.85,-ray.x/max(length(ray.xy),1.));
 float r=length(ray.xy)*230./clamp(abs(ray.z),140.,310.);
 return 1.-smoothstep(lerp(9800.,3400.,forward),lerp(13800.,7400.,forward),r);
-""", {"Pos":pos,"Eye":eye})
+"""
+        if lookout:
+            # 双岬之间水面需延伸到真实地形，避免在地形前露出背景。
+            fade_code = """
+float3 ray=Pos-Eye;
+return 1.-smoothstep(9900.,14100.,length(ray.xy));
+"""
+        fade = field(mat,fade_code,{"Pos":pos,"Eye":eye})
         output(fade, "OPACITY_MASK")
         uv = op("Multiply", node("TextureCoordinate"), scalar(2))
         waves = []
@@ -240,34 +247,55 @@ def undergrowth(actors):
         and a.get_actor_label().startswith("shore_")
         and "_0_" in a.get_actor_label()
     }
-    system = u.get_engine_subsystem(u.SubobjectDataSubsystem)
-    library = u.SubobjectDataBlueprintFunctionLibrary
     batches = [("Understory", *group) for group in bank_plants()]
     batches.extend(("Waterline", *group) for group in waterline())
     for band, kind, side, plants in batches:
         src = samples["shore_" + kind]
-        group = actors.spawn_actor_from_class(u.Actor, u.Vector())
-        group.set_actor_label(f"YF_{band}_{kind}_{side}")
-        parent = system.k2_gather_subobject_data_for_instance(group)[0]
-        handle, error = system.add_new_subobject(
-            u.AddNewSubobjectParams(parent_handle=parent, new_class=u.InstancedStaticMeshComponent)
-        )
-        c = library.get_object(library.get_data(handle))
-        if not c:
-            raise RuntimeError(str(error))
-        c.set_static_mesh(src.static_mesh)
-        c.set_material(0, src.get_material(0))
-        c.set_collision_profile_name("NoCollision")
-        c.set_cast_shadow(kind in ("shrub_03", "fern_02", "periwinkle_plant", "rock_moss_set_01"))
-        c.set_editor_property("affect_distance_field_lighting", False)
-        c.add_instances(
-            [
-                u.Transform(location=pos, rotation=u.Rotator(pitch=0, yaw=yaw, roll=0), scale=[size] * 3)
-                for pos, yaw, size in plants
-            ],
-            False,
-            True,
-        )
+        shadow=kind in ("shrub_03", "fern_02", "periwinkle_plant", "rock_moss_set_01")
+        instances(actors, f"YF_{band}_{kind}_{side}", src, shadow, [
+            u.Transform(location=pos, rotation=u.Rotator(pitch=0, yaw=yaw, roll=0), scale=[size] * 3)
+            for pos, yaw, size in plants
+        ])
+
+
+def instances(actors, label, src, shadow, transforms):
+    system = u.get_engine_subsystem(u.SubobjectDataSubsystem)
+    library = u.SubobjectDataBlueprintFunctionLibrary
+    group = actors.spawn_actor_from_class(u.Actor, u.Vector())
+    group.set_actor_label(label)
+    parent = system.k2_gather_subobject_data_for_instance(group)[0]
+    handle, error = system.add_new_subobject(
+        u.AddNewSubobjectParams(parent_handle=parent, new_class=u.InstancedStaticMeshComponent)
+    )
+    c = library.get_object(library.get_data(handle))
+    if not c:
+        raise RuntimeError(str(error))
+    c.set_static_mesh(src.static_mesh)
+    c.set_material(0, src.get_material(0))
+    c.set_collision_profile_name("NoCollision")
+    c.set_cast_shadow(shadow)
+    c.set_editor_property("affect_distance_field_lighting", False)
+    c.add_instances(transforms,False,True)
+    if c.get_instance_count() != len(transforms):
+        raise RuntimeError("实例数量不符 " + label)
+
+
+def grove(actors):
+    """远岸原型按网格合批，保留世界变换，禁用远树逐株动态投影。"""
+    groups = {}
+    for actor in actors.get_all_level_actors():
+        if isinstance(actor,u.StaticMeshActor) and actor.get_actor_label().startswith("headland_fir_"):
+            mesh = actor.static_mesh_component.static_mesh
+            groups.setdefault(mesh.get_path_name(), []).append(actor)
+    from ue_rain import material
+    cedar = material("Cedar") if groups else None
+    for i, group in enumerate(groups.values()):
+        group[0].static_mesh_component.set_material(0,cedar)
+        instances(actors, f"YF_Grove_{i}", group[0].static_mesh_component, False,
+                  [a.get_actor_transform() for a in group])
+        for actor in group:
+            actors.destroy_actor(actor)
+    u.log("YF grove groups " + str([len(g) for g in groups.values()]))
 
 
 def verify_plants(actors, band="Understory"):
@@ -306,7 +334,7 @@ def wet_rocks(actors):
     return count
 
 
-def apply(actors, rain=False):
+def apply(actors, rain=False, lookout=False):
     fixed_sky(actors)
     cache = {}
     for actor in actors.get_all_level_actors():
@@ -314,6 +342,16 @@ def apply(actors, rain=False):
             continue
         label = actor.get_actor_label()
         c = actor.static_mesh_component
+        if lookout and label == "binding_822":
+            from ue_rain import material
+            c.set_material(0,material("ReadingCover"))
+            continue
+        if lookout and label.startswith("cape_"):
+            from ue_rain import material
+            if "ridge" not in cache:
+                cache["ridge"] = material("Ridge", c.get_material(0))
+            c.set_material(0,cache["ridge"])
+            continue
         water = label.startswith("lake_")
         if water:
             # 延长水平覆盖，同时以两倍 UV 密度保留近处波长。高度及碰撞不变。
@@ -328,7 +366,7 @@ def apply(actors, rain=False):
             continue
         old = c.get_material(0)
         if old.get_name() not in cache:
-            cache[old.get_name()] = animated_material(old, water, rain)
+            cache[old.get_name()] = animated_material(old, water, rain, lookout)
             if not water:
                 for param in old.get_editor_property("texture_parameter_values"):
                     if str(param.parameter_info.name) == "BaseColorTexture":
@@ -341,6 +379,8 @@ def apply(actors, rain=False):
     if any(a.get_actor_label().startswith("bank_") for a in actors.get_all_level_actors()):
         wet_rocks(actors)
         undergrowth(actors)
+    if lookout:
+        grove(actors)
     fog = actors.spawn_actor_from_class(u.ExponentialHeightFog, u.Vector(0, 0, -50))
     fc = fog.get_component_by_class(u.ExponentialHeightFogComponent)
     fc.set_editor_property("fog_density", 0.018)

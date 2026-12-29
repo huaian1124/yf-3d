@@ -23,6 +23,27 @@ py -3 -X utf8 scripts/ue_play.py $new --editor $ed --mode benchmark --hz 120
 
 ## 晴雨水面与室内外复拍
 
+### 观景台与互动漫游
+
+用户反馈物体悬空时，先定位承托面，测量支点间隙与相交体积，再检查近景遮蔽和侧面轮廓。不要把物体降进承托面来掩盖阴影缺失。扩展可走区域时，先把实际地面、边栏、碰撞和返程路线一起画出。交互要有可发现的提示、作用范围和退出方法。立体远景至少用两个分离的相机位置验证视差。
+
+在 [v5.21.0 样例包](https://github.com/huaian1124/yf-3d/releases/tag/v5.21.0) 解压后的 gallery/shore 上执行。增建脚本固定校验样例 GLB 的 SHA-256，使用其他布局时须重测封面、码头、树木原型和碰撞位置。Bob 生成眼镜、桥面结构、座椅、望远镜、双岬与树木原型，旧木板和扫描资产保留纹理并实例化。使用已有合法来源的属都湖 HDR，输出目录用新路径。
+
+~~~powershell
+$ed="D:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe"
+$hdr="D:\Assets\shudu_lake_8k.hdr"
+py -3 -X utf8 scripts/lookout.py gallery/shore LakeModel --hdr $hdr
+py -3 -X utf8 scripts/ue_stage.py LakeModel LakeStatic --hdr $hdr --editor $ed
+py -3 -X utf8 scripts/ue_realtime.py LakeStatic LakeWalk --lit-glass --editor $ed
+py -3 -X utf8 scripts/ue_play.py LakeWalk --editor $ed --mode walk --hz 90 --steady
+py -3 -X utf8 scripts/ue_realtime.py LakeWalk CloseViews --editor $ed --lookout-views
+~~~
+
+- 使用 ue_play.py 进入自由漫游，WASD 移动，Shift 快走，靠近后按 E，查看状态再按 E 返回，H 显示帮助。可操作茶几眼镜、玻璃门、阅读灯、露台灯、平台灯、两侧长椅和望远镜。关闭推拉门时若有人挡在门轨上则自动退回。交互依赖 UE 5.9 编辑器 -game 模式的 Python 插件与 Walk 关卡。仅直接打开工程或导入 GLB 无法加载交互，未构建独立游戏安装包。
+- 网页入口为 LakeModel/viewer.html。拖动环视并用“开露台门”控件打开露台门，或通过顶部下拉菜单直达茶几、栈桥、座椅、望远镜。附近可按 E 或点提示。自动导览沿原路线，扩建区请手动探索。
+- 默认 100% 内部渲染。--steady 为可选固定预算档，输出 1920 × 1080，稳帧档均使用 80% 线性内部比例，关闭 Lumen 反射，改用屏幕空间反射，降低阴影、短程环境遮蔽、体积雾和间接光预算。时间抗锯齿负责放大，细线与远树可能变软。默认不改驱动或系统电源设置。
+- 实测优先对照相同路线的 GPUTime 中位数、P99、P99 减中位数和超过 33.33 ms 的帧数。--mode benchmark --hz 120 --buffered --preroll 使用固定仿真步长和离屏不限帧，不能直接承诺用户窗口的帧率。两种画质档请交错复测。
+
 ### 水岸细节与同机位复拍
 
 v5.24 的标准湖屋先从门廊、低位和两侧复拍。先定位露出接缝的面，再区分几何边界、纹理坐标、光照和背景视差。只有镜头所见表面出现异常时才按诊断结果重展 UV。湖屋水体盒的 8 个塌缩三角面位于侧壁，顶面的坐标正常。

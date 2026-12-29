@@ -27,6 +27,11 @@ def append_asset(scene, buf, folder):
             and not asset.get("extensionsRequired") and not asset.get("animations")
             and all(set(n) == {"mesh","name"} for n in asset["nodes"]),
             "仅支持经过转换的扁平静态组件")
+    require(asset["asset"].get("copyright"),"转换组件缺少署名")
+    return merge_meshes(scene, buf, asset, data, folder.name + "_")
+
+
+def merge_meshes(scene, buf, asset, data, prefix):
     for ext in asset.get("extensionsUsed", []):
         if ext not in scene.setdefault("extensionsUsed", []):
             scene["extensionsUsed"].append(ext)
@@ -38,9 +43,9 @@ def append_asset(scene, buf, folder):
     for acc in asset["accessors"]:
         require("sparse" not in acc,"不支持稀疏属性")
         acc["bufferView"] += offsets["bufferViews"]
-    for img in asset["images"]:
+    for img in asset.get("images", []):
         img["bufferView"] += offsets["bufferViews"]
-    for tex in asset["textures"]:
+    for tex in asset.get("textures", []):
         tex["source"] += offsets["images"]
         if "sampler" in tex:
             tex["sampler"] += offsets["samplers"]
@@ -52,7 +57,7 @@ def append_asset(scene, buf, folder):
                     value["index"] += offsets["textures"]
     pos = []
     for mesh in asset["meshes"]:
-        mesh["name"] = folder.name + "_" + mesh["name"]
+        mesh["name"] = prefix + mesh["name"]
         for part in mesh["primitives"]:
             pos.append(asset["accessors"][part["attributes"]["POSITION"]])
             part["indices"] += offsets["accessors"]
@@ -66,7 +71,7 @@ def append_asset(scene, buf, folder):
     hi = [max(p["max"][i] for p in pos) for i in range(3)]
     origin = ((lo[0]+hi[0])/2, lo[1], (lo[2]+hi[2])/2)
     span = (hi[0]-lo[0], hi[2]-lo[2])
-    return origin, [n["mesh"]+offsets["meshes"] for n in asset["nodes"]], asset["asset"]["copyright"], span
+    return origin, [n["mesh"]+offsets["meshes"] for n in asset["nodes"]], asset["asset"].get("copyright",""), span
 
 
 def compose(base, layout, library, dest, hdr=None):

@@ -182,7 +182,7 @@ def save_profile(path, report, values, points, layout):
         json.dump(report, out, indent=2)
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -215,6 +215,23 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         )
     else:
         commands.append(LEGACY if legacy else RAIN41 if previous else OPTIONS)
+    if steady:
+        require(not (stock or legacy or previous), "稳帧档不能与历史画质档混用")
+        # 给 TAA 重建保留固定像素预算，避免负载临界时反复切换画质。
+        fraction = 80
+        commands.extend([f"r.ScreenPercentage {fraction}", "r.TemporalAA.Upsampling 1",
+                         "r.Shadow.Virtual.SMRT.RayCountDirectional 2",
+                         "r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 2",
+                         "r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget 48",
+                         "r.VolumetricFog.GridPixelSize 24", "r.VolumetricFog.GridSizeZ 40",
+                         "r.Lumen.Reflections.Allow 0", "r.SSR.Quality 2",
+                         "r.Shadow.Virtual.ResolutionLodBiasDirectional 0",
+                         "r.Lumen.ScreenProbeGather.IntegrateDownsampleFactor 2",
+                         "r.Lumen.ScreenProbeGather.ShortRangeAO 0"])
+    if mode == "walk" and (root/"walk.json").is_file() and json.loads((root/"walk.json").read_bytes()).get("lookout"):
+        script = Path(__file__).with_name("ue_interact.py").resolve().as_posix()
+        require(not any(c in script for c in (',','"', '\n', '\r', '|')), "技能路径含控制字符")
+        commands.append("py " + script)
     if near:
         # 只对中心距离小于 6.5 米的包围球跳过遮挡查询，保留远处剔除。
         commands.append("r.NeverOcclusionTestDistance 650")
@@ -262,6 +279,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         require(len(files) == 1, "需要本次唯一的 CSV")
         report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
                       turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk"))
+        report["screen_percentage"] = fraction if steady else 100
         if benchmark:
             report["windowed"] = windowed
         if profile:
@@ -292,6 +310,7 @@ if __name__ == "__main__":
     parser.add_argument("--buffered",action="store_true",help="多缓冲一帧遮挡查询，转身时需检查迟显")
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
+    parser.add_argument("--steady",action="store_true",help="稳帧档，降低内部渲染比例并限制阴影和雾的开销")
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
     parser.add_argument("--profile", action="store_true", help="正常窗口计时，录满采样帧后退出，在 CSV 旁保存 HTML 和 JSON")
     parser.add_argument("--windowed", action="store_true", help="以正常窗口复测不限帧固定步长路线")
@@ -312,4 +331,5 @@ if __name__ == "__main__":
         args.profile,
         args.windowed,
         args.walk_test,
+        args.steady,
     )

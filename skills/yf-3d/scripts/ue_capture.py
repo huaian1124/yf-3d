@@ -9,7 +9,7 @@ import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 phase = os.environ.get("YF_UE_PHASE")
-walk = phase in ("views", "surfaces", "plants", "water")
+walk = phase in ("views", "surfaces", "plants", "water", "lookout")
 record = root / ("views.json" if walk else "capture.json")
 if (
     (walk and (str(root) != os.environ.get("YF_WALK_ROOT") or
@@ -87,6 +87,18 @@ else:
             ("reading", (-77, -15, 155), (-12, -25), 78),
             ("hall", (76, 387, 148), (-17, 115), 72),
             ("reeds", (-19, 423, 98), (-6, 111), 59),
+        ]
+    if phase == "lookout":
+        if not room.get("lookout"):
+            raise RuntimeError("需要带观景台的工程")
+        shots = [
+            ("glasses", (-21,-46,73), (-24,-111), 40),
+            ("support", (-38,-48,61), (-5,-77), 46),
+            ("bridge", (-1230,0,155), (-6,180), 82),
+            ("landing", (-2230,32,155), (-9,180), 87),
+            ("seat", (-2670,-245,112), (-4,137), 83),
+            ("back", (-3070,-72,155), (-3,0), 68),
+            ("scope", (-3145,172,144), (2,-166), 25),
         ]
     if phase == "water":
         # 用同一机位复拍正面、两侧水岸及低角度水线。
