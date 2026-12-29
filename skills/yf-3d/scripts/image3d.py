@@ -80,8 +80,15 @@ def infer(root, source, dest, width):
     cfg.image_tokenizer.pretrained_model_name_or_path = str(src / "dino.json")
     OmegaConf.resolve(cfg)
     torch.set_num_threads(min(8, os.cpu_count() or 1))
-    model = TSR(cfg)
-    model.load_state_dict(torch.load(src / "model.ckpt", map_location="cpu", weights_only=True))
+    # 固定版本的 DINO 把归一化常量注册为非持久缓冲，权重文件不包含它们。
+    with torch.device("meta"):
+        model = TSR(cfg)
+    tokenizer = model.image_tokenizer
+    tokenizer.image_mean = torch.tensor([0.485, 0.456, 0.406]).reshape(1, 1, 3, 1, 1)
+    tokenizer.image_std = torch.tensor([0.229, 0.224, 0.225]).reshape(1, 1, 3, 1, 1)
+    weights = torch.load(src / "model.ckpt", map_location="cpu", weights_only=True, mmap=True)
+    model.load_state_dict(weights, assign=True)
+    del weights
     model.eval()
     model.renderer.set_chunk_size(8192)
     with torch.inference_mode():

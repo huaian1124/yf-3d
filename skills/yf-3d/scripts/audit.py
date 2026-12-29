@@ -7,12 +7,9 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-import numpy as np
-from PIL import Image
-
 from assembly import inspect
-from review import camera_axes, values
-from studio import read_glb
+from review import camera_axes, layout, array_view
+from studio import glb_reader
 
 
 def item(seq, index):
@@ -21,7 +18,14 @@ def item(seq, index):
 
 
 def audit(path, contacts=()):
-    scene, data = read_glb(path)
+    with path.open("rb") as f:
+        return scan(f, contacts)
+
+
+def scan(f, contacts):
+    import numpy as np
+
+    scene, block = glb_reader(f)
     if scene.get("animations") or any(set(n) & {"matrix", "children", "skin", "weights"} for n in scene["nodes"]):
         raise ValueError("仅支持扁平静态网格，可保留平移、旋转和缩放")
     if len(scene.get("scenes", [])) > 1 or (scene.get("scenes") and
@@ -46,7 +50,10 @@ def audit(path, contacts=()):
         issues.append(dict(type=kind, target=target, **details))
 
     images = scene.get("images", [])
+    if images:
+        from PIL import Image
     seen = {}
+    raw = None
     for i, image in enumerate(images):
         view = item(scene["bufferViews"], image.get("bufferView"))
         if not view:
@@ -57,7 +64,7 @@ def audit(path, contacts=()):
         if view.get("buffer") != 0 or not 0 <= start < end <= scene["buffers"][0]["byteLength"]:
             flag("invalid_image", i)
             continue
-        raw = memoryview(data)[start:end]
+        raw = block(start, end-start)
         key = sha256(raw).digest()
         if key in seen:
             flag("duplicate_image", i, original=seen[key], bytes=len(raw))
@@ -70,6 +77,8 @@ def audit(path, contacts=()):
                 continue
             seen[key] = i
 
+    del raw
+
     def array(index):
         if item(scene["accessors"], index) is None:
             raise ValueError("无效访问器")
@@ -77,7 +86,10 @@ def audit(path, contacts=()):
         view = item(scene["bufferViews"], acc.get("bufferView"))
         if not view or view.get("buffer") != 0 or acc["count"] <= 0 or view.get("byteOffset", 0) < 0:
             raise ValueError("无效缓冲区")
-        return np.asarray(list(values(scene, data, index)))
+        fmt, start, length = layout(scene, scene["buffers"][0]["byteLength"], index)
+        a = array_view(fmt, block(start, length))
+        # 维持旧版双精度几何判定，索引保留原位宽。
+        return a.astype(np.float64) if a.dtype.kind == "f" else a
 
     geometry = defaultdict(list)
     triangles = instances = 0
@@ -147,7 +159,7 @@ def audit(path, contacts=()):
             try:
                 for points, faces in geometry[n["mesh"]]:
                     world = (points * n.get("scale", 1)) @ axes + n.get("translation", 0)
-                    mesh = mf.Mesh(np.asarray(world*1000, dtype="f"), faces.astype("I"))
+                    mesh = mf.Mesh(np.asarray(world*1000, dtype="f"), faces.astype("I", copy=False))
                     part = mf.Manifold(mesh.merge())
                     if part.is_empty() or part.volume() <= 0:
                         break

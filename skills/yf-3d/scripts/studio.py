@@ -9,19 +9,46 @@ STUDIOS = json.loads((ASSETS/"studios.json").read_text("utf8"))
 MATERIALS = json.loads((ASSETS/"materials.json").read_text("utf8"))
 
 
-def read_glb(path):
-    with path.open("rb") as f:
-        magic, version, size, length, kind = struct.unpack("<4sIIII", f.read(20))
-        if (magic, version, size, kind) != (b"glTF",2,path.stat().st_size,0x4E4F534A):
-            raise SystemExit("GLB 文件头无效")
-        scene = json.loads(f.read(length))
-        size, kind = struct.unpack("<I4s", f.read(8))
-        data = f.read()
+def glb_header(f):
+    """校验单缓冲 GLB，返回场景和二进制长度，文件指针停在缓冲区开头。"""
+    magic, version, total, length, kind = struct.unpack("<4sIIII", f.read(20))
+    if (magic, version, kind) != (b"glTF", 2, 0x4E4F534A) or total != f.seek(0, 2) or length > total - 28:
+        raise SystemExit("GLB 文件头无效")
+    f.seek(20)
+    scene = json.loads(f.read(length))
+    size, kind = struct.unpack("<I4s", f.read(8))
     if (not scene.get("meshes") or len(scene["buffers"]) != 1 or kind != b"BIN\0"
-            or len(data)!=size or size%4 or not 0 <= size-scene["buffers"][0]["byteLength"] <= 3
+            or f.tell()+size != total or size%4 or not 0 <= size-scene["buffers"][0]["byteLength"] <= 3
             or any("uri" in r for key in ("buffers","images") for r in scene.get(key,[]))):
         raise SystemExit("需要含网格和内嵌资源的单缓冲 GLB")
-    return scene, data
+    return scene, size
+
+
+def glb_reader(f):
+    """在文件打开期间只读取实际使用的片段。"""
+    scene, _ = glb_header(f)
+    base = f.tell()
+    size = scene["buffers"][0]["byteLength"]
+
+    def block(start, length):
+        if start < 0 or length < 0 or start + length > size:
+            raise ValueError("片段超出缓冲区")
+        f.seek(base + start)
+        data = f.read(length)
+        if len(data) != length:
+            raise ValueError("GLB 缓冲区长度变化")
+        return data
+
+    return scene, block
+
+
+def read_glb(path):
+    with path.open("rb") as f:
+        scene, size = glb_header(f)
+        data = f.read()
+        if len(data) != size:
+            raise SystemExit("GLB 缓冲区长度变化")
+        return scene, data
 
 
 def add_floor(scene, data, center, span, bottom, color):

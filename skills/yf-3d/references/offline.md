@@ -6,6 +6,15 @@
 
 ## TripoSR 与前景分割
 
+同一原图、相同毫米宽度再次出图时，可显式复用 v5.23.0 起生成的可信交付目录。例子中的路径相对技能目录。
+
+~~~powershell
+py -3 -X utf8 scripts/render.py object.png first --width-mm 180 --size 480 360 --spp 6
+py -3 -X utf8 scripts/render.py object.png second --width-mm 180 --size 1280 960 --spp 32 --reuse-proxy first
+~~~
+
+核对原图 SHA-256、宽度、引擎、分辨率和上次交付的 mesh.obj、colored.glb 摘要。通过后跳过推理，仍交给 Bob 重新出图。查看 report.json 的 proxy.reused。缺文件、旧版无摘要、内容被改动时拒绝复用。改图、改尺寸标定或要用新权重重建时去掉该参数。只用自己信任的目录，哈希无法保证外来报告的真实性。与脚本模型 --reuse 分开使用。
+
 已安装时直接用 `yf-3d object.png result --width-mm 180 --web`。未安装时在技能目录执行以下命令。安装使用 Git、uv、Python 3.12 和独立环境，需联网下载公开模型和依赖，建议预留 5 GB。只使用新的专用目录，勿将运行时指向不可信代码。首次安装不上传图片，不需要 API 密钥。未获授权不得转到云服务。
 
 ~~~powershell

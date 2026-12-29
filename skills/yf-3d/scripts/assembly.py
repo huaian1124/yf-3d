@@ -3,7 +3,7 @@
 from itertools import combinations
 from math import dist
 
-from review import values
+from review import mesh_array
 from studio import read_glb
 
 
@@ -25,12 +25,10 @@ def solids(path):
         if name in result or len(mesh["primitives"]) != 1:
             raise SystemExit("需要每个零件对应一个唯一三角网格")
         prim = mesh["primitives"][0]
-        points = (
-            np.asarray(list(values(scene, data, prim["attributes"]["POSITION"])), dtype=np.float32) * 1000
-        )
+        points = mesh_array(scene, data, prim["attributes"]["POSITION"]) * 1000
         # GLB 为 Y 向上，运动轴和支点使用 Bob 的 Z 向上坐标。
         points[:,1],points[:,2]=-points[:,2],points[:,1].copy()
-        faces = np.asarray(list(values(scene, data, prim["indices"])), dtype=np.uint32).reshape(-1, 3)
+        faces = mesh_array(scene, data, prim["indices"]).astype(np.uint32, copy=False).reshape(-1, 3)
         if not np.isfinite(points).all() or faces.max() >= len(points):
             raise SystemExit("无效网格 " + name)
         try:

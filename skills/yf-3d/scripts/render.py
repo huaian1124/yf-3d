@@ -17,11 +17,12 @@ import subprocess
 import sys
 import tempfile
 
+from cleanup import digest, plain
 from planner import plan_input, compile_plan, check_parts, recolor, expand_layout
-from review import review,score,uv_precision
+from review import review,score,file_uv
 from video import movie, load_rig, SHOTS
 from setup_rtx import CONFIG, CUDA, RTX
-from studio import stage, read_glb, STUDIOS, MATERIALS
+from studio import stage, STUDIOS, MATERIALS
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 
@@ -142,6 +143,40 @@ def expand_materials(text):
     return re.sub(r'mat\(\s*"yf/([a-z0-9_-]+)"\s*\)',replace,text)
 
 
+def proxy_files(work):
+    return {name: digest(work/name) for name in ("mesh.obj", "colored.glb")}
+
+
+def prepare_proxy(args, work, root):
+    """仅复用用户指定、输入与产物均可校验的 TripoSR 粗模。"""
+    key = digest(args.source)
+    if args.reuse_proxy:
+        old = args.reuse_proxy.absolute()
+        try:
+            if not all(plain(old/name) and (old/name).is_file()
+                       for name in ("report.json", "mesh.obj", "colored.glb")):
+                raise ValueError
+            meta = json.loads((old/"report.json").read_bytes())["proxy"]
+            if (meta["engine"] != "TripoSR" or meta["resolution"] != 128
+                    or meta["input_sha256"] != key or meta["width_mm"] != args.width_mm):
+                raise ValueError
+            for name in ("mesh.obj", "colored.glb"):
+                shutil.copyfile(old/name, work/name)
+            if meta["files_sha256"] != proxy_files(work):
+                raise ValueError
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise SystemExit("粗模来源、尺寸或文件校验不符，请去掉 --reuse-proxy 重新生成") from exc
+    else:
+        subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
+            Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
+        if digest(args.source) != key:
+            raise SystemExit("重建过程中输入图片发生变化，请重试")
+        meta = json.loads((work/"reconstruction.json").read_bytes())
+        meta.update(input_sha256=key, files_sha256=proxy_files(work))
+    meta["reused"] = bool(args.reuse_proxy)
+    return meta
+
+
 def build(args,work,source,plan):
     glb=work/"model.glb"
     png=work/"render.png"
@@ -151,7 +186,7 @@ def build(args,work,source,plan):
         original=(old/"source.pipe").read_bytes()
         if (re.search(rb"\b(?:load|import)\s*\(",original) or b".hdr" in original.lower()
                 or hashlib.sha256(original).hexdigest()!=report.get("source_sha256")
-                or hashlib.sha256((old/"model.glb").read_bytes()).hexdigest()!=report.get("model_sha256")):
+                or digest(old/"model.glb")!=report.get("model_sha256")):
             raise SystemExit("外部资源、源脚本或模型校验不符，请去掉 --reuse 重新构建")
         if report.get("pbr") and (args.pbr or original!=source):
             raise SystemExit("换贴图或改色时请从原计划重建")
@@ -173,14 +208,14 @@ def build(args,work,source,plan):
         report=bob(source,args.source.parent,*flags)
     report.pop("written",None)
     report["source_sha256"]=hashlib.sha256(source).hexdigest()
-    report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
+    report["model_sha256"]=digest(glb)
     report["reused"]=bool(args.reuse)
     parts=list(report["parts"].values())
     if not parts or any(not p["watertight"] or p["volume"]<=0 for p in parts):
         raise SystemExit("存在空件或未封闭零件，请用 bob eval --full 定位")
     for warning in report.get("warnings",[]):
         print("Bob 警告",warning,file=sys.stderr)
-    report["uv_precision"]=uv_precision(*read_glb(glb))
+    report["uv_precision"]=file_uv(glb)
     return report
 
 
@@ -354,6 +389,7 @@ def main():
     parser.add_argument("--angle",type=float,help="覆盖原相机，按方位角自动取景")
     parser.add_argument("--views",type=int,default=1,help="等角度环拍 1–8 个视角")
     parser.add_argument("--proof",action="store_true",help="逐机位主体审图与自动纠错，需要 Pillow")
+    parser.add_argument("--reuse-proxy",type=Path,help="复用相同原图和宽度的 TripoSR 交付目录，仍用 Bob 重新出图")
     parser.add_argument("--reuse",type=Path,help="复用同一脚本先前的交付目录")
     parser.add_argument("--quality",choices=("preview","standard","cinematic"),help="视频预览、标准或 RTX 离线光追")
     parser.add_argument("--mp4",action="store_true",help="导出 H.264 视频")
@@ -473,6 +509,8 @@ def main():
     if args.side and (not args.profile or not args.side.is_file()):
         parser.error("--side 需要 --profile 和有效的侧面图")
     extrude=args.extrude_mm is not None
+    if args.reuse_proxy and (not photo or extrude or args.profile or args.design):
+        parser.error("--reuse-proxy 仅用于 TripoSR 单图重建")
     if extrude and (not photo or args.profile or args.design or not .01<=args.extrude_mm<=100000):
         parser.error("--extrude-mm 需要单独输入正视图并指定 0.01 至 100000 毫米厚度")
     if not args.profile and (args.wall_mm is not None or args.asymmetric or args.handle or args.delight):
@@ -513,6 +551,8 @@ def main():
         args.proof=args.rtx
     elif args.assets or args.design or args.profile or extrude:
         args.proof=args.rtx
+    elif args.reuse_proxy:
+        root = None
     elif photo:
         from setup_tripo import CONFIG as TRIPO
         if not TRIPO.is_file():
@@ -577,8 +617,7 @@ def main():
             from profiles import extrude_mask
             source,plate=extrude_mask(args.source,args.width_mm,args.extrude_mm,args.size[0]/args.size[1])
         elif photo and not args.design:
-            subprocess.run([root/"env/Scripts/python.exe","-I","-B","-X","utf8",
-                Path(__file__).with_name("image3d.py"),root,args.source,work,str(args.width_mm)],check=True)
+            proxy = prepare_proxy(args, work, root)
             args.source=work/"proxy.pipe"
             source=b'proxy = load("mesh.obj") | smooth() | mat("plastic",color=(0.57,0.62,0.66))\n'
         glb=work/"model.glb"
@@ -591,7 +630,7 @@ def main():
             if kit_hdr:
                 from pbr import apply_maps
                 report["pbr"]=apply_maps(glb,args.room_kit,room_kit=True,terrace=room if args.terrace else None)
-                report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
+                report["model_sha256"]=digest(glb)
             report["room"]=room
         if args.profile:
             validate_profile(glb,meta,views,report)
@@ -644,9 +683,9 @@ def main():
             if args.scene and captures:
                 maps.update(apply_maps(glb,work/"surfaces.json"))
             report["pbr"]=maps
-            report["model_sha256"]=hashlib.sha256(glb.read_bytes()).hexdigest()
+            report["model_sha256"]=digest(glb)
         if kit_hdr or args.pbr or (args.scene and captures):
-            report["uv_precision"]=uv_precision(*read_glb(glb))
+            report["uv_precision"]=file_uv(glb)
         if report["uv_precision"]["risk"]:
             print("请复核半精度 UV",report["uv_precision"]["risk"],file=sys.stderr)
         if args.focus_part and args.focus_part not in report["parts"]:
@@ -682,7 +721,7 @@ def main():
             if bake:
                 files.extend([work/"surface.png",work/"surface.json"])
         elif photo and not args.design and not extrude:
-            report["proxy"]=json.loads((work/"reconstruction.json").read_bytes())
+            report["proxy"]=proxy
             files.extend([work/"mesh.obj",work/"colored.glb"])
         if args.scene or args.assets:
             files.extend(assets)

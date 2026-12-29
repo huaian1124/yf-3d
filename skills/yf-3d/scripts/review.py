@@ -3,10 +3,10 @@
 import math
 import struct
 
-from studio import read_glb, write_glb
+from studio import glb_reader, read_glb, write_glb
 
 
-def values(scene, data, index):
+def layout(scene, size, index):
     a = scene["accessors"][index]
     view = scene["bufferViews"][a["bufferView"]]
     code = {
@@ -23,9 +23,28 @@ def values(scene, data, index):
         raise SystemExit("审图需要 Bob 连续缓冲区")
     offset = view.get("byteOffset", 0) + a.get("byteOffset", 0)
     length = a["count"] * fmt.size
-    if not (0 <= offset <= len(data) - length and 0 <= a.get("byteOffset", 0) <= view["byteLength"] - length):
+    if not (length >= 0 and 0 <= offset <= size - length and 0 <= a.get("byteOffset", 0) <= view["byteLength"] - length):
         raise SystemExit("网格数据超出缓冲区")
+    return fmt, offset, length
+
+
+def values(scene, data, index):
+    fmt, offset, length = layout(scene, len(data), index)
     return fmt.iter_unpack(memoryview(data)[offset : offset + length])
+
+
+def array_view(fmt, buffer):
+    """按 GLB 的小端连续布局读取，避免逐顶点构造 Python 元组。"""
+    import numpy as np
+
+    code = fmt.format[-1]
+    cols = fmt.size // struct.calcsize("<" + code)
+    return np.frombuffer(buffer, dtype="<" + code).reshape(-1, cols)
+
+
+def mesh_array(scene, data, index):
+    fmt, offset, length = layout(scene, len(data), index)
+    return array_view(fmt, memoryview(data)[offset:offset+length])
 
 
 def center_tiles(uv):
@@ -33,10 +52,23 @@ def center_tiles(uv):
     uv -= ((uv.min(axis=0) + uv.max(axis=0)) * 0.5).round()
 
 
+def file_uv(path):
+    with path.open("rb") as f:
+        scene, block = glb_reader(f)
+        return uv_precision(scene, block)
+
+
 def uv_precision(scene, data):
     """对 Bob 连续缓冲区的主 UV 模拟半精度存储，报告风险零件。"""
     result = dict(checked=0, max_error=0.0, risk=[])
     half = struct.Struct("<ee")
+    size = scene["buffers"][0]["byteLength"] if callable(data) else len(data)
+    np = None
+    if size >= 1024 * 1024:
+        try:
+            import numpy as np
+        except ImportError:
+            pass
     for mesh in scene["meshes"]:
         worst = 0.0
         for prim in mesh["primitives"]:
@@ -44,7 +76,17 @@ def uv_precision(scene, data):
             if key is None:
                 continue
             result["checked"] += 1
-            for u, v in values(scene, data, key):
+            fmt, offset, length = layout(scene, size, key)
+            raw = data(offset, length) if callable(data) else memoryview(data)[offset:offset+length]
+            if fmt.format != "<2f":
+                raise SystemExit("纹理坐标需要 VEC2")
+            if np is not None and length:
+                uv = array_view(fmt, raw)
+                if not np.isfinite(uv).all() or abs(uv).max() > 65504:
+                    raise SystemExit("UV 非有限或超出半精度范围 " + mesh.get("name", ""))
+                worst = max(worst, float(abs(uv - uv.astype(np.float16)).max()))
+                continue
+            for u, v in fmt.iter_unpack(raw):
                 if not (math.isfinite(u) and math.isfinite(v) and max(abs(u), abs(v)) <= 65504):
                     raise SystemExit("UV 非有限或超出半精度范围 " + mesh.get("name", ""))
                 a, b = half.unpack(half.pack(u, v))
