@@ -52,6 +52,14 @@ for i in range(90):
     assert abs(pos[:,1].max())<1e-6 and abs(np.ptp(pos[:,2])-(2 if i<40 else 6.4))<1e-5
     last=pos[:,0].min()
 assert abs(last+31.6975)<.00001
+trees = [n for name,n in nodes.items() if name.startswith("headland_fir_")]
+models = {n["mesh"] for n in trees}
+assert len(models)==4 and len(trees)==report["ridge_trees"]==568
+for model in models:
+    primitive=scene["meshes"][model]["primitives"][0]
+    pos=mesh_array(scene,data,primitive["attributes"]["POSITION"])
+    assert np.isfinite(pos).all() and pos[:,1].min()<=.002 and pos[:,1].max()>.97
+    assert scene["accessors"][primitive["indices"]]["count"]//3 <= 3300
 changes=[]
 for name in ("cape_110","cape_111"):
     points=coords(name)

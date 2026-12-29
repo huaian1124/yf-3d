@@ -229,7 +229,19 @@ export async function walk(renderer,scene,model,room){
     yaw=Math.atan2(a-x,b-y);
     pitch=Math.atan2(c-room.eye,Math.hypot(a-x,b-y));
   }
+  let guideFocus=null;
   function route(t){
+    if(room.trail&&!exporting){
+      const {points,views}=room.trail,sec=t*points.at(-1)[0];
+      const i=Math.max(1,points.findIndex(p=>p[0]>=sec));
+      const a=points[i-1],b=points[i],k=T.MathUtils.smoothstep(sec,a[0],b[0]);
+      const value=j=>T.MathUtils.lerp(a[j],b[j],k);
+      x=value(1)/100;y=-value(2)/100;
+      yaw=T.MathUtils.degToRad(value(3)+90);pitch=T.MathUtils.degToRad(value(4));
+      if(!sliding){sliding=true;$("sash").textContent="关露台门"}
+      guideFocus(views.find(([lo,hi])=>sec>=lo&&sec<hi)?.[2]);
+      return;
+    }
     const u=T.MathUtils.smoothstep(t,0,1);
     const dist=w/2+shore.length-1.25;
     x=.65-dist*(.24*t+.76*u);
@@ -329,6 +341,12 @@ export async function walk(renderer,scene,model,room){
       bulb.position.set(x,2.45,-y);bulb.visible=false;scene.add(bulb);
       spots.push([x,y,z,label,null,null,null,()=>{bulb.visible=!bulb.visible}]);
     }
+    const views={Read:spots[0],SeatA:spots[3],Scope:spots[5]};
+    guideFocus=name=>{
+      const next=views[name]||null;
+      if(focus===next)return;
+      focus=next;camera.fov=focusFov();camera.updateProjectionMatrix();
+    };
     const use=$("use");
     function nearest(){
       let found=null,dist=Infinity;
@@ -356,7 +374,7 @@ export async function walk(renderer,scene,model,room){
       camera.fov=focusFov();camera.updateProjectionMatrix();
       dirty=true;prompt();use.blur();
     };
-    for(const id of ["props","tour","home"]){
+    for(const id of ["props","home"]){
       $(id).addEventListener(id==="props"?"change":"click",()=>{if(focus)use.click()},true);
     }
     window.addEventListener("keydown",e=>{
@@ -388,7 +406,10 @@ export async function walk(renderer,scene,model,room){
       props.selectedIndex=0;props.blur();dirty=true;
     };
   }
-  $("tour").onclick=()=>play(!auto);
+  $("tour").onclick=()=>{
+    if(!auto&&focus&&guideFocus)guideFocus();
+    play(!auto);
+  };
   $("home").onclick=()=>{
     phase=0;keys.clear();play(false);pose(0);dirty=true;
     if(shore){sliding=false;$("sash").textContent="开露台门"}
@@ -443,10 +464,11 @@ export async function walk(renderer,scene,model,room){
       }
     }
     if(auto){
-      phase=Math.min(1,phase+dt/(shore?14:8));if(shore)route(phase);else pose(phase);
+      phase=Math.min(1,phase+dt/(room.trail?.points.at(-1)[0]??(shore?14:8)));if(shore)route(phase);else pose(phase);
       if(phase>=1)play(false);
       dirty=true;
     }
+    if(keys.size&&focus&&guideFocus)guideFocus();
     if(keys.size&&!focus){move(dt);dirty=true}
     if(updateHint)updateHint();
     if(dirty){

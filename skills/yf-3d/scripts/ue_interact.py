@@ -1,5 +1,8 @@
 """UE 编辑器 -game 模式的湖屋交互，仅由本机漫游启动器载入。"""
 import math
+import os
+import sys
+from pathlib import Path
 import unreal as u
 
 world = u.find_object(None, "/Game/Walk.Walk")
@@ -83,11 +86,55 @@ def pressed(name):
     return True
 
 
+# 导览使用实际 Walk 碰撞球和同一套互动逻辑。手动输入随时接管。
+guided = os.environ.get("YF_WALK_GUIDE") == "1"
+if guided:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from trail import SECONDS, pose, view
+    elapsed = 0.
+    for name in "WASD":
+        keys[name] = u.Key()
+        keys[name].import_text(name)
+
+
+def guide(dt):
+    global guided, elapsed
+    if any(pc.is_input_key_down(keys[k]) for k in "WASD"):
+        guided = False
+        if focus:
+            use()
+        return
+    elapsed = min(SECONDS,elapsed+dt)
+    x,y,yaw,pitch = pose(elapsed)
+    pawn.set_actor_location(u.Vector(x,y,155),True,False)
+    actual = pawn.get_actor_location()
+    if math.hypot(actual.x-x,actual.y-y) > 3:
+        guided = False
+        u.log_error("YF guide blocked "+str(elapsed))
+        return
+    pc.set_control_rotation(u.Rotator(pitch=pitch,yaw=yaw,roll=0))
+    camera = view(elapsed)
+    if camera != focus:
+        if camera and nearby() != camera:
+            guided = False
+            u.log_error("YF guide missed "+camera)
+            return
+        use()
+        u.log("YF guide focus "+str(focus))
+    if elapsed >= SECONDS:
+        guided = False
+        u.log("YF guide complete")
+        hint("已到观景台    WASD 继续探索",3.)
+
+
 def tick(dt):
-    global hint_time, running, slide, target
+    global hint_time, running, slide, target, guided
     hint_time -= dt
     if pressed("E"):
+        guided = False
         use()
+    elif guided:
+        guide(dt)
     if pressed("H"):
         hint("WASD 移动    Shift 快走    E 互动或返回    沿木桥前往观景台",4.)
     fast = pc.is_input_key_down(keys["LeftShift"])
@@ -109,6 +156,51 @@ def tick(dt):
             hint_time = .18
 
 
-hint("WASD 移动    Shift 快走    E 互动    H 帮助",5.)
+hint("全程导览    WASD 接管漫游" if guided else "WASD 移动    Shift 快走    E 互动    H 帮助",3.)
 handle = u.register_slate_post_tick_callback(tick)
 u.log("YF Walk interactions ready")
+
+
+def pace_frames(rate):
+    """仅在稳帧漫游中替代粗粒度休眠，不改系统定时器分辨率。"""
+    import atexit
+    import ctypes
+    import time
+
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = api.CreateWaitableTimerExW
+    create.argtypes = [ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_ulong,ctypes.c_ulong]
+    create.restype = ctypes.c_void_p
+    # 高精度标志，只申请设置定时器和等待所需的权限。
+    timer = create(None,None,2,0x100002)
+    if not timer:
+        u.log_warning("YF pace unavailable, retaining engine cap")
+        return
+    handle = ctypes.c_void_p(timer)
+    atexit.register(api.CloseHandle,handle)
+    interval = 1./rate
+    end = time.perf_counter()
+
+    def pace(dt):
+        nonlocal end
+        wait = end-time.perf_counter()
+        if wait > 0:
+            # Windows 相对到期时间以负的 100 ns 为单位。失败或超时交回引擎限帧。
+            due = ctypes.c_longlong(-max(1,int(wait*1e7)))
+            if (not api.SetWaitableTimer(handle,ctypes.byref(due),0,None,None,0)
+                    or api.WaitForSingleObject(handle,25) != 0):
+                u.SystemLibrary.execute_console_command(world,"t.MaxFPS "+str(rate))
+                u.unregister_slate_post_tick_callback(token)
+                u.log_warning("YF pace fallback")
+                return
+        end = max(end+interval,time.perf_counter()+interval*.9)
+
+    token = u.register_slate_post_tick_callback(pace)
+    u.SystemLibrary.execute_console_command(world,"t.MaxFPS 0")
+    u.log("YF pace ready "+str(rate))
+    return token
+
+
+rate = os.environ.get("YF_WALK_PACE")
+if sys.platform == "win32" and rate in ("90","120"):
+    limiter = pace_frames(int(rate))

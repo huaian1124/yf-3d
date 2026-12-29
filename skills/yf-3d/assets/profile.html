@@ -32,21 +32,23 @@ output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}b
 const $=s=>document.querySelector(s),{report:r,values,track,layout}=JSON.parse($("#data").textContent);
 const slider=$("#slider"),canvas=$("canvas"),g=canvas.getContext("2d"),budget=1000/r.hz;
 const names={Walk:"自由漫游",Turn:"快速转身",Route:"自动导览",Ready:"预热导览"};
-$("#title").textContent=names[r.scene]+" · 帧耗时";
-$("#config").textContent=[r.hz+" FPS 上限",r.buffered?"双帧缓冲":"标准查询",r.near?"近处保护":"原距离"].join("　/　");
-for(const [name,value] of [["平均 FPS",r.fps],["P99 毫秒",r.p99_ms],["首秒峰值",r.first_second_peak_ms],["后段峰值",r.route_peak_ms],["超过 33.33 毫秒",r.over_33ms+" 帧"]]){
+$("#title").textContent=(r.guide?"林岸全程导览":names[r.scene])+" · 帧耗时";
+$("#config").textContent=[r.hz+" FPS 上限",(r.screen_percentage??100)+"% 内部渲染",r.buffered?"双帧缓冲":"标准查询",r.near?"近处保护":"原距离"].join("　/　");
+for(const [name,value] of [["平均 FPS",r.fps],...(r.gpu_ms?[["GPU P99 毫秒",r.gpu_p99_ms]]:[]),["P99 毫秒",r.p99_ms],["首秒峰值",r.first_second_peak_ms],["后段峰值",r.route_peak_ms],["超过 33.33 毫秒",r.over_33ms+" 帧"]]){
  const box=document.createElement("div"),b=document.createElement("b");box.textContent=name;b.textContent=value;box.append(b);$("#stats").append(box);
 }
+if(r.gpu_ms)$("footer").prepend("蓝线表示 GPU 耗时，竖条表示整帧耗时。");
 if(r.scene==="Walk"&&!track)$("footer").prepend("未获得完整视点记录，只展示帧耗时。");
 if(r.preroll_frames)$("footer").prepend("另有 "+r.preroll_frames+" 帧预热，峰值 "+r.preroll_peak_ms+" 毫秒，图中只展示运动段。");
 let end=0;
-const times=values.map(v=>{const t=end;end+=v;return t}),topMs=Math.ceil(Math.max(budget,...values)/5)*5;
+const times=values.map(v=>{const t=end;end+=v;return t}),topMs=Math.ceil(Math.max(budget,...values,...(r.gpu_ms||[]))/5)*5;
 slider.max=values.length-1;
 function drawWalk(i){
  const c=$("#map"),ctx=c.getContext("2d"),w=c.clientWidth,h=274,d=devicePixelRatio;
  c.width=w*d;c.height=h*d;ctx.scale(d,d);
  const xs=track.map(p=>p[0]),ys=track.map(p=>p[1]);
  if(layout){xs.push(-50*layout.width,50*layout.width);ys.push(-50*layout.depth,50*layout.depth)}
+ if(layout?.lookout){xs.push(-3170);ys.push(-320,320)}
  const left=Math.min(...xs),right=Math.max(...xs),north=Math.min(...ys),south=Math.max(...ys);
  const scale=Math.min((w-52)/Math.max(200,right-left),(h-52)/Math.max(200,south-north));
  function xy(x,y){return [w/2+(x-(left+right)/2)*scale,h/2+(y-(north+south)/2)*scale]}
@@ -59,6 +61,11 @@ function drawWalk(i){
   ctx.strokeStyle="#79908c";ctx.lineWidth=2;ctx.beginPath();
   for(const p of [[-x,-gap],[-x,-y],[x,-y],[x,y],[128,y]])ctx.lineTo(...xy(...p));
   ctx.moveTo(...xy(2,y));ctx.lineTo(...xy(-x,y));ctx.lineTo(...xy(-x,gap));ctx.stroke();
+  if(layout.lookout){
+   ctx.beginPath();
+   for(const p of [[-330,-310],[-600,-310],[-600,-82],[-2180,-82],[-2180,-313],[-3160,-313],[-3160,313],[-2180,313],[-2180,82],[-600,82],[-600,310],[-330,310]])ctx.lineTo(...xy(...p));
+   ctx.stroke();
+  }
   const labels={table:"桌",shelf:"书架",sofa:"沙发",lamp:"灯",tree:"树"};
   ctx.font="11px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
   for(const [name,[l,f,r,b]] of Object.entries(layout.boxes)){
@@ -93,12 +100,16 @@ function draw(){
  function line(a,b,c,d,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
  g.fillStyle="#51655d";g.font="12px sans-serif";g.fillText("ms",3,12);
  for(let j=0;j<=4;j++){const v=topMs*j/4;line(40,y(v),w-20,y(v),"#dde6e0");g.fillText(+v.toFixed(1),2,y(v)+4)}
- for(let j=0;j<=14;j+=w<500?7:2)g.fillText(j+"s",x(j*1000)-7,260);
+ for(let j=0;j<=Math.round(end/1000);j+=r.guide?(w<500?8:4):(w<500?7:2))g.fillText(j+"s",x(j*1000)-7,260);
  values.forEach((v,k)=>line(x(times[k]),238,x(times[k]),y(v),v>budget?"#c85c25":"#0a786a"));
+ if(r.gpu_ms){
+  g.beginPath();g.strokeStyle="#253362";g.lineWidth=1;
+  r.gpu_ms.forEach((v,k)=>g.lineTo(x(times[k]),y(v)));g.stroke();
+ }
  g.setLineDash([4,4]);line(40,y(budget),w-20,y(budget),"#344641");g.setLineDash([]);
  line(x(times[i]),18,x(times[i]),238,"#1c2926");
  if(track)drawWalk(i);
- $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒";
+ $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒"+(r.gpu_ms?" · GPU "+r.gpu_ms[i].toFixed(2)+" 毫秒":"");
 }
 canvas.onclick=e=>{const t=(e.offsetX-40)*end/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
 slider.oninput=draw;window.onresize=draw;$("button").onclick=()=>{slider.value=r.worst_frame-1;draw()};$("button").click();

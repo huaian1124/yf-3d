@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+from trail import SECONDS, complete
 
 from planner import require
 from ue_realtime import BUFFERED, LEGACY, MOTION, OPTIONS, RAIN41, environment
@@ -40,14 +41,15 @@ def walk_metrics(points, values):
     )
 
 
-def summarize(path, hz=60, preroll=False, realtime=False, walk=False):
+def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14):
     lead = hz // 2 if preroll else 0
-    count = 14 * hz + lead
+    count = seconds * hz + lead
     with path.open(encoding="utf-8-sig") as stream:
         rows = csv.DictReader(stream)
         if realtime:
             # 按帧开始时刻划段，完整保留穿过边界的长帧。
             values = []
+            gpu = [] if "GPUTime" in (rows.fieldnames or ()) else None
             starts = []
             columns = ("View/PosX", "View/PosY", "View/ForwardX", "View/ForwardY")
             points = [] if walk and set(columns).issubset(rows.fieldnames or ()) else None
@@ -68,12 +70,20 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False):
                     except (ValueError, TypeError):
                         # 旧工程或缺失的视点列仍可复核帧耗时，不把缺失数据当作静止。
                         points = None
+                if gpu is not None:
+                    try:
+                        cost = float(row["GPUTime"])
+                        if not math.isfinite(cost) or cost < 0:
+                            raise ValueError
+                        gpu.append(cost)
+                    except (TypeError, ValueError):
+                        gpu = None
                 starts.append(elapsed - offset)
                 values.append(dt)
                 elapsed += dt
-                if elapsed >= 14000 + offset:
+                if elapsed >= seconds*1000 + offset:
                     break
-            require(elapsed >= 14000 + offset, "窗口记录不足 14 秒运动段")
+            require(elapsed >= seconds*1000 + offset, f"窗口记录不足 {seconds} 秒运动段")
             lead = sum(t < 0 for t in starts)
             first = sum(0 <= t < 1000 for t in starts)
             count = len(values)
@@ -85,7 +95,7 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False):
                 len(values) == count and all(v > 0 and math.isfinite(v) for v in values),
                 f"不足 {count} 个有效帧间隔",
             )
-    # 预热的开销和全程峰值单列，运动段始终统计完整 14 秒。
+    # 预热的开销和全程峰值单列，不将预热混入运动段。
     extra = {}
     if lead:
         extra = dict(
@@ -103,6 +113,11 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False):
             elapsed_ms=round(sum(values), 3),
             worst_at_ms=round(starts[lead + values.index(max(values))], 3),
         )
+        if gpu and any(gpu[lead:]):
+            costs = sorted(gpu[lead:])
+            extra["gpu_p99_ms"] = round(costs[math.ceil(count*.99)-1],3)
+            extra["gpu_p50_ms"] = round(costs[math.ceil(count*.50)-1],3)
+            extra["gpu_ms"] = gpu[lead:]
         if points is not None:
             points = points[lead:]
             extra.update(walk_metrics(points, values), track=points)
@@ -143,7 +158,7 @@ def walk_layout(root):
         if not all(isinstance(v, (float, int)) and math.isfinite(v) and abs(v) < 100
                    for v in (x, y, gap, *(v for box in boxes.values() for v in box))):
             return None
-        return dict(width=x, depth=y, gap=gap, boxes=boxes)
+        return dict(width=x, depth=y, gap=gap, boxes=boxes, lookout=bool(room.get("lookout")))
     except (TypeError, ValueError, KeyError, OverflowError):
         return None
 
@@ -182,7 +197,7 @@ def save_profile(path, report, values, points, layout):
         json.dump(report, out, indent=2)
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False, guide=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -228,7 +243,10 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
                          "r.Shadow.Virtual.ResolutionLodBiasDirectional 0",
                          "r.Lumen.ScreenProbeGather.IntegrateDownsampleFactor 2",
                          "r.Lumen.ScreenProbeGather.ShortRangeAO 0"])
-    if mode == "walk" and (root/"walk.json").is_file() and json.loads((root/"walk.json").read_bytes()).get("lookout"):
+    interactive = mode == "walk" and (root/"walk.json").is_file() and json.loads((root/"walk.json").read_bytes()).get("lookout")
+    require(not guide or interactive and not walk_test, "完整导览需要观景台 Walk，不能同时使用模拟按键")
+    seconds = SECONDS if guide else 14
+    if interactive:
         script = Path(__file__).with_name("ue_interact.py").resolve().as_posix()
         require(not any(c in script for c in (',','"', '\n', '\r', '|')), "技能路径含控制字符")
         commands.append("py " + script)
@@ -267,18 +285,20 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         )
     if benchmark or profile:
         cmd.append("-ExitAfterCsvProfiling")
-        commands.extend(["csv.UseLegacyFrameTime 1", f"csvprofile frames={15 * rate}"])
+        commands.extend(["csv.UseLegacyFrameTime 1", f"csvprofile frames={(seconds+1) * rate}"])
     # Windows 原生命令行要求引号包住指令值，避免空格截断指令。
     require(os.name == "nt", "此启动入口面向 Windows")
     commandline = subprocess.list2cmdline(cmd) + ' -ExecCmds="' + ",".join(commands) + '"'
     start = time.time()
-    child = subprocess.Popen(commandline, cwd=editor.parent, env=environment(root))
+    env = dict(environment(root),YF_WALK_GUIDE=str(int(guide)),
+               YF_WALK_PACE=str(rate) if interactive and steady else "")
+    child = subprocess.Popen(commandline, cwd=editor.parent, env=env)
     if benchmark or profile:
         require(child.wait(timeout=900) == 0, "UE 进程异常退出")
         files = [p for p in (root / "Saved/Profiling/CSV").glob("*.csv") if p.stat().st_mtime >= start]
         require(len(files) == 1, "需要本次唯一的 CSV")
         report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
-                      turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk"))
+                      turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk",seconds))
         report["screen_percentage"] = fraction if steady else 100
         if benchmark:
             report["windowed"] = windowed
@@ -287,10 +307,16 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
             report.update(mode=mode, scene=scene, realtime=True)
             points = report.pop("track", None)
             layout = walk_layout(root) if points else None
+            if guide:
+                report["guide"] = True
+                report["complete"] = complete(points)
             if walk_test:
                 report.update(walk_test=walk_test, route_check=walk_check(walk_test, points, layout, report))
             save_profile(files[0], report, values, points, layout)
+        report.pop("gpu_ms",None)
         print(json.dumps(report))
+        if guide:
+            require(report["complete"],"导览未经过全部验收点，请核实轨迹")
         if walk_test:
             require(report["route_check"] == "通过", "模拟行走复测未通过，详见本次记录")
 
@@ -310,6 +336,7 @@ if __name__ == "__main__":
     parser.add_argument("--buffered",action="store_true",help="多缓冲一帧遮挡查询，转身时需检查迟显")
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
+    parser.add_argument("--guide",action="store_true",help="在 Walk 中体验从茶几到望远镜的全程导览，WASD 可接管")
     parser.add_argument("--steady",action="store_true",help="稳帧档，降低内部渲染比例并限制阴影和雾的开销")
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
     parser.add_argument("--profile", action="store_true", help="正常窗口计时，录满采样帧后退出，在 CSV 旁保存 HTML 和 JSON")
@@ -332,4 +359,5 @@ if __name__ == "__main__":
         args.windowed,
         args.walk_test,
         args.steady,
+        args.guide,
     )

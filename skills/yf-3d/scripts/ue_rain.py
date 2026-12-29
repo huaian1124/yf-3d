@@ -41,26 +41,15 @@ def material(name, source=None, lit=False):
 
     inputs = {"Pos": node("WorldPosition"), "Clock": node("Time")}
     if name == "Cedar":
-        # 远树共用世界空间的枝叶疏密变化，按像素足迹收敛镂空，避免细枝闪烁。
-        mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
-        mat.set_editor_property("two_sided",True)
-        pos=node("WorldPosition",world_position_shader_offset=u.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+        # 枝间空隙由几何提供，避免整树位移、双面遮罩与远景逐像素裁剪。
         out(field(mat, """
-float3 offset=sin(Pos.yzx*.146+Pos.zxy*.097)*cos(Pos.xyz*.173);
-return offset*float3(11.,11.,16.);
-""",{"Pos":pos},u.CustomMaterialOutputType.CMOT_FLOAT3),"WORLD_POSITION_OFFSET")
-        detail=field(mat,"""
 float3 p=Pos*.01;
+float patch=.5+.5*sin(p.x*.73+p.y*.59);
 float mass=sin(4.4*p.x+3.3*p.y-8.*p.z)*cos(7.2*p.y-5.4*p.z);
 float fine=cos(17.3*p.y+23.*p.x)*sin(26.*p.z-8.*p.y);
 float aa=1.-smoothstep(.045,.21,length(fwidth(p)));
-return saturate(.59+.205*mass+.29*fine*aa);
-""",{"Pos":pos})
-        out(detail,"OPACITY_MASK")
-        out(field(mat,"""
-float tint=.5+.5*sin(Pos.x*.003+Pos.y*.006);
-return lerp(float3(.022,.054,.033),float3(.083,.12,.049),tint)*(.46+.76*Cover);
-""",{"Pos":pos,"Cover":detail},u.CustomMaterialOutputType.CMOT_FLOAT3),"BASE_COLOR")
+return lerp(float3(.022,.054,.033),float3(.09,.13,.059),patch)*(.89+.24*mass+.26*fine*aa);
+""",{"Pos":inputs["Pos"]},u.CustomMaterialOutputType.CMOT_FLOAT3),"BASE_COLOR")
         out(node("Constant",r=.91),"ROUGHNESS")
     elif name == "ReadingCover":
         # 仅用于静态样例的 12° 封面。以厘米计，用四个实际支点补足亚像素接触遮蔽。

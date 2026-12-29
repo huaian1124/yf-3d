@@ -91,6 +91,14 @@ with tempfile.TemporaryDirectory() as tmp:
             command=launch.call_args.args[0]
             assert "ue_interact.py" in command and "r.ScreenPercentage 80" in command
             assert "r.Lumen.Reflections.Allow 0" in command and "r.SSR.Quality 2" in command
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source,exe,"walk",False,hz=90,steady=True,guide=True)
+            env=launch.call_args.kwargs["env"]
+            assert env["YF_WALK_PACE"]=="90" and env["YF_WALK_GUIDE"]=="1"
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source,exe,"walk",False,hz=90)
+            env=launch.call_args.kwargs["env"]
+            assert env["YF_WALK_PACE"]=="" and env["YF_WALK_GUIDE"]=="0"
         (source / "Content/Ready.umap").touch()
         (source / "Content/ReadyTour.uasset").touch()
         with patch("ue_play.subprocess.Popen") as launch:

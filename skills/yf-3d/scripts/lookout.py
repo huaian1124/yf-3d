@@ -17,6 +17,51 @@ from simready_scene import merge_meshes
 from studio import read_glb, write_glb
 
 
+def fir(index):
+    """用一根渐细树干和交错侧枝构造可实例化的针叶树，单位树高约 1 m。"""
+    rng = random.Random(5260 + index)
+    lean = rng.uniform(-.048,.048)
+    def stem(z):
+        return (lean*z*z, .014*math.sin(z*5)*z, z)
+
+    trunk = [tuple(round(v,5) for v in stem(i/5)) for i in range(6)]
+    pieces = [f"tube({trunk},r=[.02,.016,.012,.009,.005,.0015],segs=7)"]
+
+    def spray(origin, angle, length, width, lift):
+        # 枝簇沿径向收梢。左右的偏移和垂度不同，保留枝间透光的间隙。
+        x,y,z = origin
+        c,s = math.cos(angle),math.sin(angle)
+        def point(t, side, up):
+            return (round(x+c*t*length-s*side*width,5),
+                    round(y+s*t*length+c*side*width,5),
+                    round(z+lift*t+width*up,5))
+        rings = [[point(0,0,0)]]
+        for t,w in ((.31,.82),(.69,1.)):
+            rings.append([point(t,-w,rng.uniform(-.51,.05)),point(t,0,-.48),
+                          point(t,w,rng.uniform(-.42,.12)),point(t,0,rng.uniform(.65,1.14))])
+        rings.append([point(1,0,.33)])
+        pieces.append(f"loft({rings})")
+
+    count = (56,62,66,72)[index]
+    for n in range(count):
+        t = (n+rng.random())/count
+        h = (.17,.10,.23,.12)[index]
+        z = h+(.995-h)*t
+        a = n*2.39996+rng.uniform(-.25,.25)
+        length = (.23,.19,.255,.205)[index]*(1-t)**.66*rng.uniform(.77,1.27)+.013
+        width = length*rng.uniform(.19,.32)
+        lift = length*(.68*t-.27+rng.uniform(-.22,.23))
+        x,y,_ = stem(z)
+        spray((x,y,z),a,length,width,lift)
+        if t < .86:
+            for sign in (-1,1):
+                f = rng.uniform(.27,.58)
+                start = (x+length*f*math.cos(a),y+length*f*math.sin(a),z+lift*f)
+                spray(start,a+sign*rng.uniform(.52,.96),length*rng.uniform(.38,.66),
+                      width*.62,lift*.36+rng.uniform(-.018,.031))
+    return "join(["+",".join(pieces)+"])"
+
+
 def build(top):
     lines, plants = [], []
     colors = {"bronze": 'color="#765034",metallic=.76,roughness=.28',
@@ -100,21 +145,7 @@ def build(top):
     # 远景树用交错的针叶轮生层。四种原型复用同一几何缓冲，降低远岸绘制负担。
     for index, color in enumerate(("233b30","344b32","445439","2f4236")):
         colors["pine"] = f'color="#{color}",roughness=.96'
-        profile = [(0.,.018),(.15,.016)]
-        for tier in range(8):
-            h = .16+tier*.10
-            r = (.20-.017*tier)*forest.uniform(.88,1.14)
-            profile.extend([(h,r*.58),(h+.022,r),(h+.088,r*.45)])
-        profile.append((1.03,.002))
-        rings = []
-        for h,r in profile:
-            ring=[]
-            for k in range(22):
-                angle = math.tau*k/22
-                length = r*(forest.uniform(.64,1.24) if r>.022 else 1)
-                ring.append((round(length*math.cos(angle),5),round(length*math.sin(angle),5),h))
-            rings.append(ring)
-        part("fir", f"loft({rings}) | smooth(angle=40)",(0,0,0),"pine")
+        part("fir", fir(index), (0,0,0), "pine")
     return ("\n".join(lines)+"\n").encode(), plants, trees
 
 

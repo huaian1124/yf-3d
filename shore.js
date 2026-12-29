@@ -101,23 +101,14 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
     const plant=new T.InstancedMesh(geometry,material,batch.length);
     batch.forEach((node,i)=>{plant.setMatrixAt(i,node.matrixWorld);node.removeFromParent()});
     if(batch[0].name.startsWith("headland_fir_")){
-      // 低面数远树只在屏幕上能辨认枝叶时开孔，不逐棵生成阴影图。
-
-      material.side=T.DoubleSide;
+      // 远树的枝隙已经建模，保留单面深度写入，过滤远处细纹。
       material.onBeforeCompile=shader=>{
-        shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>",`
-          #include <begin_vertex>
-          vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-          vec3 delta=sin(p.yzx*14.6+p.zxy*9.7)*cos(p.xyz*17.3)*vec3(.12,.16,.12);
-          transformed+=transpose(mat3(instanceMatrix))*delta/dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz);
-        `);
         shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
           #include <color_fragment>
           vec3 q=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
           float coarse=sin(4.4*q.x+3.3*q.z-8.*q.y)*cos(7.2*q.z-5.4*q.y);
           float tips=cos(17.3*q.z+23.*q.x)*sin(26.*q.y-8.*q.x);
           float cover=.59+.205*coarse+.29*tips*(1.-smoothstep(.045,.21,length(fwidth(q))));
-          if(cover<.34)discard;
           diffuseColor.rgb*=.58+.85*cover;
         `);
       };
