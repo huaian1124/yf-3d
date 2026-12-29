@@ -1,0 +1,68 @@
+{
+  "posts": {
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "tile_mm": [
+      840,
+      550
+    ],
+    "u_axis": "z",
+    "tint": true
+  },
+  "crossrails": {
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "tile_mm": [
+      840,
+      550
+    ],
+    "u_axis": "x",
+    "tint": true
+  },
+  "siderails": {
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "tile_mm": [
+      840,
+      550
+    ],
+    "u_axis": "y",
+    "tint": true
+  },
+  "lower": {
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "tile_mm": [
+      840,
+      550
+    ],
+    "u_axis": "y",
+    "tint": true
+  },
+  "surface": {
+    "base": "american_walnut_veneer_diff_1k.jpg",
+    "normal": "american_walnut_veneer_nor_gl_1k.jpg",
+    "arm": "american_walnut_veneer_arm_1k.jpg",
+    "tile_mm": [
+      840,
+      550
+    ],
+    "u_axis": "x",
+    "tint": true
+  },
+  "matte": {
+    "base": "rough_linen_diff_1k.jpg",
+    "normal": "rough_linen_nor_gl_1k.jpg",
+    "arm": "rough_linen_arm_1k.jpg",
+    "tile_mm": [
+      250,
+      250
+    ],
+    "u_axis": "y",
+    "tint": true
+  }
+}

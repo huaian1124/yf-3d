@@ -1,0 +1,92 @@
+[
+  {
+    "name": "tray",
+    "asset": "dishware_teaTray_taiwaneseTeaSet_a01",
+    "at_mm": [
+      0,
+      0,
+      252
+    ],
+    "yaw": 0
+  },
+  {
+    "name": "kettle",
+    "asset": "dishware_teaPot_taiwaneseTeaSet_a01",
+    "at_mm": [
+      -80,
+      49,
+      257.2
+    ],
+    "yaw": -9
+  },
+  {
+    "name": "server",
+    "asset": "dishware_fairnessCup_taiwaneseTeaSet_a01",
+    "at_mm": [
+      85,
+      52,
+      257.2
+    ],
+    "yaw": -38
+  },
+  {
+    "name": "cup_left",
+    "asset": "dishware_teaCup_taiwaneseTeaSet_a01",
+    "at_mm": [
+      -111,
+      -74,
+      257.2
+    ],
+    "yaw": 0
+  },
+  {
+    "name": "cup_center",
+    "asset": "dishware_teaCup_taiwaneseTeaSet_a01",
+    "at_mm": [
+      0,
+      -74,
+      257.2
+    ],
+    "yaw": 50
+  },
+  {
+    "name": "cup_right",
+    "asset": "dishware_teaCup_taiwaneseTeaSet_a01",
+    "at_mm": [
+      111,
+      -74,
+      257.2
+    ],
+    "yaw": 99
+  },
+  {
+    "name": "tin",
+    "asset": "dishware_teaContainer_taiwaneseTeaSet_a01",
+    "at_mm": [
+      355,
+      105,
+      250
+    ],
+    "yaw": 12
+  },
+  {
+    "name": "bud_vase",
+    "asset": "decor_vase_a01",
+    "at_mm": [
+      -356,
+      80,
+      256
+    ],
+    "yaw": 14
+  },
+  {
+    "name": "apple",
+    "asset": "food_produce_apple_b01",
+    "at_mm": [
+      355,
+      -87,
+      259
+    ],
+    "yaw": -26
+  }
+]

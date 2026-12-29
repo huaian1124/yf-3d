@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src 'self' data: file:">
+<title>YF 3D · NVIDIA SimReady 素材库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#183934;font:15px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1420px;margin:auto;padding:32px 4vw}small{letter-spacing:.04em;color:#50655e}h1{margin:12px 0 2px;font-size:clamp(24px,3vw,38px);letter-spacing:-.03em}
+h2{font-size:17px;margin:0}header,nav,section,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{justify-content:space-between}
+a{color:#09574c;text-underline-offset:3px}p{margin:6px 0 20px}
+input,select,button,textarea{border:1px solid #c2ccc6;color:inherit;font:inherit;border-radius:8px;padding:9px 14px;background:#fff}
+button{cursor:pointer}button[aria-pressed=true],.go{background:#184e43;color:white;border-color:#184e43}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #dc7728}
+input{flex:1;min-width:185px}nav{margin:10px 0 18px}nav button{padding:5px 12px;background:transparent}
+#list{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));margin:12px 0 24px}
+article{border:1px solid #d9dfd8;border-radius:12px;background:white;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+article img{width:100%;display:block;aspect-ratio:1.3;object-fit:contain;background:#f7f7ef}
+.info{padding:13px 16px;flex:1;display:flex;flex-direction:column}
+code{word-break:break-all;font:12px/1.55 Consolas,monospace;color:#556761;padding:6px 0}
+.info .row{margin-top:auto;padding-top:10px;font-size:13px;justify-content:space-between}
+.go{padding:6px 12px;text-decoration:none;border-radius:6px}summary{cursor:pointer}details{margin-top:22px}
+dialog{border:0;border-radius:16px;width:min(90vw,720px);color:inherit;padding:25px}dialog::backdrop{background:#18272170}
+textarea{width:100%;height:165px;background:#eff4f0;font:14px/1.65 Consolas,monospace;margin-bottom:10px}
+#asset{overflow-wrap:anywhere}
+@media(max-width:550px){main{padding:22px 16px}select,input{width:100%}#list{grid-template-columns:1fr}.row{gap:7px}nav{gap:6px}}
+</style>
+<main>
+<header><b>YF 3D　/　ASSETS</b><a href="https://huggingface.co/datasets/nvidia/simready-assets" target="_blank" rel="noopener">NVIDIA 官方库 ↗</a></header>
+<h1>SimReady 素材库</h1>
+<p id="stats"></p>
+<section><input type="search" id="query" aria-label="搜索素材" placeholder="搜索茶具、书、植物、家具或英文资产名"><select id="category" aria-label="名称前缀"><option value="">全部前缀</option></select><button id="local" aria-pressed="false">仅本地</button><button id="reset">重置</button></section>
+<nav id="chips"></nav>
+<header><b id="count" aria-live="polite"></b><small>本地优先 · 尺寸为宽 × 深 × 高，单位毫米</small></header>
+<div id="list"></div>
+<footer><small id="version"></small><div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></footer>
+<details><summary>来源与使用</summary><p>目录来自 NVIDIA SimReady Assets，按资产名做本地检索。中文为常用词映射，英文可组合多个关键词。原包和来源按各自清单记录。静态 GLB 不含物理仿真。使用时保留 NVIDIA 署名、来源、<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 和修改说明。仅本地样本经过下载校验，未下载的项目请先查看单包清单和许可。</p></details>
+</main>
+<dialog><h2 id="asset"></h2><p>在已安装 yf-3d 的 Windows 电脑上，在 PowerShell 逐行运行。先看体积，再按需下载。转换需要 Blender 5.3。</p>
+<textarea readonly aria-label="可复制命令"></textarea>
+<footer><button class="go" id="copy">复制命令</button><button id="close">关闭</button></footer></dialog>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const {catalog,local,words,commands}=JSON.parse(document.getElementById("data").textContent);
+const $=s=>document.querySelector(s),q=$("#query"),cat=$("#category"),toggle=$("#local"),batch=24;
+let page=0,only=false;
+function add(el,tag,txt,cls=""){const node=document.createElement(tag);node.textContent=txt;node.className=cls;el.append(node);return node}
+function link(el,txt,url,cls=""){const a=add(el,"a",txt,cls);a.href=url;a.target="_blank";a.rel="noopener";return a}
+$("#stats").textContent=catalog.assets.length.toLocaleString()+" 个目录 · "+Object.keys(local).length+" 个可离线查看 · 只下载选中的包";
+$("#version").textContent="NVIDIA · CC BY 4.0 · "+catalog.revision.slice(0,12);
+const groups={};for(const id of catalog.assets){const k=id.split("_")[0];groups[k]=(groups[k]||0)+1}
+for(const k of Object.keys(groups).sort())cat.add(new Option(k+" ("+groups[k]+")",k));
+function openCommands(id){$("#asset").textContent=id;$("textarea").value=commands.split("ASSET_ID").join(id);$("#copy").textContent="复制命令";$("dialog").showModal()}
+function draw(reset=true){
+ if(reset)page=0;
+ const tokens=q.value.trim().toLowerCase().split(/\s+/).filter(Boolean).map(w=>Object.hasOwn(words,w)?words[w]:w);
+ const items=catalog.assets.filter(id=>(!only||local[id])&&(!cat.value||id.split("_")[0]===cat.value)&&tokens.every(w=>id.toLowerCase().includes(w))).sort((a,b)=>Number(!!local[b])-Number(!!local[a]));
+ const pages=Math.max(1,Math.ceil(items.length/batch));page=Math.max(0,Math.min(page,pages-1));
+ $("#count").textContent=items.length?items.length+" 项匹配":"未匹配，试试英文词根或重置筛选";
+ $("#page").textContent=(page+1)+" / "+pages;$("#prev").disabled=!page;$("#next").disabled=page>=pages-1;
+ $("#list").replaceChildren();toggle.setAttribute("aria-pressed",only);
+ for(const id of items.slice(page*batch,(page+1)*batch)){
+  const rec=local[id],a=add($("#list"),"article","");
+  if(rec?.pic){const img=add(link(a,"",rec.view),"img","");img.src=rec.pic;img.alt=id+" 本地模型预览";img.loading="lazy"}
+  const info=add(a,"div","","info");
+  add(info,"h2",rec?.title||id.replaceAll("_"," ").replace(/([a-z])([A-Z])/g,"$1 $2"));
+  add(info,"code",id);add(info,"small",rec?rec.size.join(" × ")+" · "+rec.faces.toLocaleString()+" 面":"目录条目 · 未在本地转换");
+  const row=add(info,"div","","row");
+  if(rec){link(row,"查看 3D",rec.view,"go");link(row,"GLB",rec.file)}
+  else add(row,"button","获取命令","go").onclick=()=>openCommands(id);
+  link(row,"来源 ↗",catalog.source+"/tree/"+catalog.revision+"/"+id);
+ }
+}
+for(const word of ["茶具","家具","植物","书","灯","工具","食品","文具","发动机"])add($("#chips"),"button",word).onclick=()=>{q.value=word;cat.value="";only=false;draw()};
+q.oninput=cat.onchange=()=>draw();toggle.onclick=()=>{only=!only;draw()};$("#reset").onclick=()=>{only=false;q.value=cat.value="";draw()};
+for(const id of ["prev","next"])$("#"+id).onclick=()=>{page+=id=="next"?1:-1;draw(false);q.scrollIntoView()};
+$("#close").onclick=()=>$("dialog").close();
+$("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("textarea").value);$("#copy").textContent="已复制"}catch{$("textarea").select();$("#copy").textContent="按 Ctrl+C 复制"}};
+draw();
+</script></html>
