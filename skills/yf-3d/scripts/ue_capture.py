@@ -9,7 +9,7 @@ import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 phase = os.environ.get("YF_UE_PHASE")
-walk = phase in ("views", "surfaces")
+walk = phase in ("views", "surfaces", "plants")
 record = root / ("views.json" if walk else "capture.json")
 if (
     (walk and (str(root) != os.environ.get("YF_WALK_ROOT") or
@@ -79,6 +79,15 @@ else:
         ("mooring", (px - 461, -16, 103), (-16, -139), 65),
     ]
 
+    if phase == "plants":
+        shots = [
+            ("orchid", (158, -133, 141), (-16, -44), 52),
+            ("petals", (226, -177, 128), (-10, -55), 44),
+            ("stand", (198, -92, 106), (-13, -63), 57),
+            ("reading", (-77, -15, 155), (-12, -25), 78),
+            ("hall", (76, 387, 148), (-17, 115), 72),
+            ("reeds", (-19, 423, 98), (-6, 111), 59),
+        ]
     if phase == "surfaces":
         # 标准湖屋使用固定厘米机位，供不同材质版本重复拍摄。
         shots = [

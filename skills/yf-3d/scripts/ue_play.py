@@ -137,6 +137,7 @@ def walk_layout(root):
         x, y, _ = room["size"]
         gap = room["shore"]["opening"]
         boxes = {name: room["bounds"][name] for name in ("table", "shelf", "sofa", "lamp", "tree")}
+        boxes.update((k,v) for k,v in room["bounds"].items() if k.startswith("sr_"))
         if not all(len(box) == 4 for box in boxes.values()):
             return None
         if not all(isinstance(v, (float, int)) and math.isfinite(v) and abs(v) < 100

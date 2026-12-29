@@ -109,6 +109,11 @@ tests = {
     "table": trace((0, 115, 155), (0, -74, 155)),
     "ceiling": trace((65, y - 42, 155), (65, y - 42, 260)),
 }
+# 新增的落地资产也要在重开关卡后验证阻挡体，而非只统计数量。
+for name, (l, f, r, t) in room["bounds"].items():
+    if name.startswith("sr_"):
+        center = ((l+r)*50, -(f+t)*50, 155)
+        tests[name] = trace((l*100-50, center[1], 155), center)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ue_fx import verify_sky, verify_plants, verify_water
 

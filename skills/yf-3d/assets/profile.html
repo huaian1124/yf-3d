@@ -64,7 +64,7 @@ function drawWalk(i){
   for(const [name,[l,f,r,b]] of Object.entries(layout.boxes)){
    const [x0,y0]=xy(l*100,-b*100),width=(r-l)*100*scale,height=(b-f)*100*scale;
    ctx.fillStyle="#c1cfca";ctx.fillRect(x0,y0,width,height);
-   ctx.fillStyle="#354941";ctx.fillText(labels[name],x0+width/2,y0+height/2,Math.max(12,width));
+   ctx.fillStyle="#354941";ctx.fillText(labels[name]??"物件",x0+width/2,y0+height/2,Math.max(12,width));
   }
  }
  function path(stop,color){

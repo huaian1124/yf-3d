@@ -20,7 +20,16 @@ async function show(){
   renderer.toneMappingExposure=0.93;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
-  const bytes=Uint8Array.from(atob($("model").textContent.trim()), c=>c.charCodeAt(0));
+  // 直接解码到字节缓冲，避免在大场景里为每个字节建立普通数组元素。
+  const encoded=$("model").textContent.trim();
+  let bytes;
+  if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(encoded);
+  else{
+    const raw=atob(encoded);
+    bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  }
+  $("model").textContent="";
   const manager=new T.LoadingManager();
   manager.setURLModifier(url=>{
     if (!/^(blob:|data:)/.test(url)) throw Error("需要内嵌模型资源");

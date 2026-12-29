@@ -65,23 +65,28 @@ def append_asset(scene, buf, folder):
     lo = [min(p["min"][i] for p in pos) for i in range(3)]
     hi = [max(p["max"][i] for p in pos) for i in range(3)]
     origin = ((lo[0]+hi[0])/2, lo[1], (lo[2]+hi[2])/2)
-    return origin, [n["mesh"]+offsets["meshes"] for n in asset["nodes"]], asset["asset"]["copyright"]
+    span = (hi[0]-lo[0], hi[2]-lo[2])
+    return origin, [n["mesh"]+offsets["meshes"] for n in asset["nodes"]], asset["asset"]["copyright"], span
 
 
-def compose(base, layout, library, dest):
+def compose(base, layout, library, dest, hdr=None):
     base, library, dest = base.resolve(), library.resolve(), dest.resolve()
     require(not dest.exists() and not dest.is_relative_to(base) and not dest.is_relative_to(library),
             "请选择原工程和资产库之外的新目录")
     report = json.loads((base/"report.json").read_bytes())
     require(digest(base/"model.glb") == report["model_sha256"] and not report.get("warnings"), "基础模型未通过验收")
+    require(hdr is None or (report.get("room") and hdr.is_file() and hdr.suffix.lower()==".hdr"),
+            "房间全景需要本地 HDR 文件")
     scene, raw = read_glb(base/"model.glb")
     buf = bytearray(raw)
     items = json.loads(layout.read_text("utf-8-sig"))
     require(isinstance(items,list) and 1 <= len(items) <= 128, "摆放清单需含 1–128 项")
     names = {n.get("name") for n in scene["nodes"]}
     assets = {}
+    required = {"asset","at_mm","name","yaw"}
     for item in items:
-        require(isinstance(item,dict) and set(item)=={"asset","at_mm","name","yaw"}, "摆放字段无效")
+        require(isinstance(item,dict) and required <= set(item) <= required | {"block_walk","view"}
+                and isinstance(item.get("block_walk",False), bool), "摆放字段无效")
         key, name, xyz, yaw = item["asset"], item["name"], item["at_mm"], item["yaw"]
         require(key in INDEX["assets"] and isinstance(name,str) and re.fullmatch("[a-z][a-z0-9_]{0,39}",name)
                 and name not in names and number(yaw) and -360 <= yaw <= 360
@@ -90,11 +95,30 @@ def compose(base, layout, library, dest):
         names.add(name)
         if key not in assets:
             assets[key] = append_asset(scene,buf,library/key)
-        (cx,cy,cz), meshes, _ = assets[key]
+        (cx,cy,cz), meshes, _, (width, depth) = assets[key]
         # Bob 为 Z 向上，glTF 为 Y 向上。落点按整件底面中心计算，壶盖等子件保持原相对位置。
         a = math.radians(yaw)
         c, s = math.cos(a), math.sin(a)
         x,y,z = (v/1000 for v in xyz)
+        if item.get("block_walk"):
+            require(report.get("room") and z == 0, "仅为房间内落地物件添加漫游阻挡")
+            dx = (abs(c)*width + abs(s)*depth)/2
+            dy = (abs(s)*width + abs(c)*depth)/2
+            bounds = report["room"]["bounds"]
+            require("sr_"+name not in bounds and dx>0 and dy>0, "阻挡名称冲突或尺寸无效")
+            w, d, _ = report["room"]["size"]
+            require(abs(x)+dx <= w/2 and abs(y)+dy <= d/2, "落地阻挡须位于室内")
+            bounds["sr_"+name] = [x-dx, y-dy, x+dx, y+dy]
+        if "view" in item:
+            view = item["view"]
+            require(report.get("room") and isinstance(view,dict) and set(view)=={"label","from_mm","height_mm"}
+                    and isinstance(view["label"],str) and 0 < len(view["label"]) <= 20
+                    and isinstance(view["from_mm"],list) and len(view["from_mm"])==2
+                    and all(number(v) and abs(v)<1e6 for v in [*view["from_mm"],view["height_mm"]]),
+                    "物件观察位需要名称、平面坐标和目标高度")
+            report["room"].setdefault("prop_views",[]).append(dict(
+                label=view["label"], eye=[v/1000 for v in view["from_mm"]],
+                target=[x,y,view["height_mm"]/1000]))
         offset = [x-c*cx-s*cz, z-cy, -y+s*cx-c*cz]
         for j, mesh in enumerate(meshes):
             node = dict(name=f"sr_{name}_{j}", mesh=mesh, translation=offset,
@@ -118,10 +142,15 @@ def compose(base, layout, library, dest):
         (work/"report.json").write_text(json.dumps(result,indent=2),encoding="utf8")
         (work/"CREDITS.txt").write_text(credits,encoding="utf8")
         shutil.copyfile(library/next(iter(assets))/"LICENSE.txt",work/"LICENSE.txt")
-        if "room" not in result:
+        # 湖屋的环境光依赖全景。未给 HDR 时保留原先仅输出 GLB 的房间流程。
+        if not result.get("room",{}).get("annex") or hdr:
             page = work/"viewer.html"
-            web(page,out,layout.stem,{})
-            page.write_text(page.read_text("utf8").replace("</aside>",f"<small>{escape(credits)}</small></aside>"),encoding="utf8")
+            web(page,out,layout.stem,{},result.get("room"),hdr)
+            if "room" in result:
+                with page.open("a",encoding="utf8") as dst:
+                    dst.write("\n<!-- " + escape(credits).replace("--","—") + " -->\n")
+            else:
+                page.write_text(page.read_text("utf8").replace("</aside>",f"<small>{escape(credits)}</small></aside>"),encoding="utf8")
         work.rename(dest)
     return result
 
@@ -132,5 +161,6 @@ if __name__ == "__main__":
     parser.add_argument("layout",type=Path)
     parser.add_argument("library",type=Path)
     parser.add_argument("dest",type=Path)
+    parser.add_argument("--hdr", type=Path, help="可选的房间网页全景")
     args = parser.parse_args()
-    print(compose(args.base,args.layout,args.library,args.dest)["model_sha256"])
+    print(compose(args.base,args.layout,args.library,args.dest,args.hdr)["model_sha256"])

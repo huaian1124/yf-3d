@@ -265,6 +265,23 @@ export async function walk(renderer,scene,model,room){
     auto=on;
     $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
   }
+  const props=$("props");
+  if(room.prop_views?.length&&props){
+    for(const v of room.prop_views){
+      if(free(...v.eye))props.add(new Option(v.label,room.prop_views.indexOf(v)));
+    }
+    props.hidden=props.options.length===1;
+    props.onchange=()=>{
+      if(!props.value)return;
+      const v=room.prop_views[Number(props.value)];
+      if(!free(...v.eye))return;
+      keys.clear();phase=0;play(false);[x,y]=v.eye;
+      const [a,b,h]=v.target;
+      yaw=Math.atan2(a-x,b-y);
+      pitch=Math.atan2(h-room.eye,Math.hypot(a-x,b-y));
+      props.selectedIndex=0;props.blur();dirty=true;
+    };
+  }
   $("tour").onclick=()=>play(!auto);
   $("home").onclick=()=>{
     phase=0;keys.clear();play(false);pose(0);dirty=true;
@@ -273,8 +290,8 @@ export async function walk(renderer,scene,model,room){
   $("meter").onclick=()=>{stats=!stats;dirty=true};
   const held=["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowRight","ArrowLeft"];
   window.addEventListener("keydown",e=>{
-    if(e.code==="Space"&&e.target.tagName!=="BUTTON"&&e.target.tagName!=="INPUT"){e.preventDefault();if(!e.repeat)play(!auto)}
-    if(e.target.tagName==="INPUT")return;
+    if(e.code==="Space"&&!["BUTTON","INPUT","SELECT"].includes(e.target.tagName)){e.preventDefault();if(!e.repeat)play(!auto)}
+    if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
     if(held.includes(e.code)){e.preventDefault();play(false);keys.add(e.code)}
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));

@@ -93,6 +93,14 @@ if args.page:
             pg.locator("#hour").evaluate("el=>{el.value=20;el.dispatchEvent(new Event('input'))}")
             pg.wait_for_timeout(600)
         pg.locator("#meter").click()
+        if pg.locator("#props").count() and pg.locator("#props").is_visible():
+            views = pg.evaluate("JSON.parse(document.getElementById('rig').textContent).prop_views")
+            assert pg.locator("#props option").count() == 1 + len(views)
+            for index, view in enumerate(views):
+                pg.select_option("#props", str(index))
+                point = " / ".join(f"{v:.2f}" for v in view["eye"])
+                pg.wait_for_function("p=>document.getElementById('meter').textContent.includes(p)",arg=point,timeout=5000)
+            pg.click("#home")
         pg.locator("#tour").click()
         # 每个采样点读回一个像素，避免只统计 CPU 提交速度。
         result = pg.evaluate("""async()=>{

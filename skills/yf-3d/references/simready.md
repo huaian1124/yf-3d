@@ -48,8 +48,38 @@ py -3 -X utf8 "$s/simready_scene.py" D:/Projects/TeaBase examples/simready-tea.j
 py -3 -X utf8 "$s/ue_stage.py" D:/Projects/TeaScene D:/Projects/TeaStudio --studio --editor "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
 ~~~
 
-清单的 name 为唯一短标识，asset 使用完整目录名。at_mm 是整件底面中心的 Bob 坐标，毫米制，Z 向上。yaw 是绕竖轴的角度。保留原件大小，重复的资产只增加实例。合并工程独立输出。普通静态模型可用 viewer.html 查看，带房间数据的项目沿用 UE 导入流程，新增道具没有自动生成碰撞体。
+清单的 name 为唯一短标识，asset 使用完整目录名。at_mm 是整件底面中心的 Bob 坐标，毫米制，Z 向上。yaw 是绕竖轴的角度。保留原件大小，重复的资产只增加实例。合并工程独立输出。普通静态模型可用 viewer.html 查看，湖屋在提供 HDR 时也生成网页漫游。仅对指定的落地物件添加平面阻挡。
 
 ## 授权与来源
 
 资产和目录名称来自 NVIDIA，原始许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，许可原文在 assets/SIMREADY-LICENSE.txt。分发时随作品保留作者、来源链接、许可链接、修改说明和随包原有声明。品牌、人物等其他权利另行核实。代码许可不改变外部素材的许可。公开版本不包含本机 Blender 工作文件。
+
+## 湖屋摆放与减面
+
+使用 [v5.18.0 软装场景](https://github.com/huaian1124/yf-3d/releases/tag/v5.18.0) 中的 gallery/shore 作为底稿，保留原始 USD、GLB 和 Blender 原网格。以下命令在仓库根目录运行，沿用上文的 $lib 和 $bl，目标为新目录。
+
+~~~powershell
+$s = "skills/yf-3d/scripts"
+$ed = "D:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
+$hdr = "D:/Tools/yf-3d/lodge/shudu_lake_8k.hdr"
+$models = "D:/Projects/Plants"
+$items = Get-Content examples/simready-lake.json -Encoding utf8 -Raw | ConvertFrom-Json
+foreach ($item in $items) {
+    $id = $item.asset
+    $ratio = if ($item.name -eq 'reeds') { '0.50' } else { '0.30' }
+    py -3 -X utf8 "$s/simready.py" fetch $id --library $lib
+    if ($LASTEXITCODE) { throw $id }
+    py -3 -X utf8 "$s/simready.py" convert $id --library $lib --blender $bl --out "$models/$id" --keep-ratio $ratio
+    if ($LASTEXITCODE) { throw $id }
+}
+py -3 -X utf8 "$s/simready_scene.py" D:/Projects/gallery/shore examples/simready-lake.json $models D:/Projects/Garden --hdr $hdr
+py -3 -X utf8 "$s/ue_stage.py" D:/Projects/Garden D:/Projects/GardenSource --editor $ed --hdr $hdr
+py -3 -X utf8 "$s/ue_realtime.py" D:/Projects/GardenSource D:/Projects/GardenWalk --editor $ed --lit-glass
+py -3 -X utf8 "$s/ue_realtime.py" D:/Projects/GardenWalk D:/Projects/GardenViews --editor $ed --plant-views
+~~~
+
+- --keep-ratio 是目标保留比例，范围为大于 0 且不超过 1，默认 1 不减面。Blender 中保留可调整的 Decimate 修改器，导出静态模型时应用。实际三角面数看 report.json。这是独立的减面模型，不会在游戏运行时切换精度。
+- 先检查正面、侧面和俯视的轮廓，再检查枝叶和透明贴图。不要把相同保留比例套到所有资产。若三轴尺寸、主 UV、材质或近景不可接受，提高比例后重新转换。
+- block_walk 为 true 时，将室内落地物件旋转后的保守平面包围框加入 UE 和网页的漫游阻挡及行走报告。只用于底面高度为 0 的家具，不代替精细物理碰撞。桌上、凳上摆件使用原有支撑物的阻挡。
+- view 中 label 为菜单名称，from_mm 是观察位置的平面坐标，height_mm 是目标高度。视点高度沿用房间设置。不可通行的观察位不会加入网页菜单。提供本地 --hdr 时生成独立 viewer.html。拍摄前从 [湖岸栈桥](shore.md) 准备所需 HDR。
+- --plant-views 从标准 Walk 创建独立副本，在阅读区、边桌、兰花和玄关复拍六个机位。对照时保持光照和视点相同。大型场景先复查自动路线、门窗与阻挡，再比较行走性能。

@@ -163,7 +163,7 @@ def fetch(asset, library, max_mib):
     return info
 
 
-def convert(folder, dest, blender, size):
+def convert(folder, dest, blender, size, keep_ratio=1.0):
     """校验源包后调用 Blender，将派生文件和署名一起交付。"""
     from html import escape
     import subprocess
@@ -171,6 +171,7 @@ def convert(folder, dest, blender, size):
     from render import web
     from studio import read_glb, write_glb
 
+    require(0 < keep_ratio <= 1, "保留比例须大于 0 且不超过 1")
     folder, dest = folder.absolute(), dest.resolve()
     require(not dest.exists() and not dest.is_relative_to(folder.resolve()), "请使用原包外的新目录")
     info = verify(folder)
@@ -184,7 +185,7 @@ def convert(folder, dest, blender, size):
         work.mkdir()
         subprocess.run([blender, "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
                         "-P", Path(__file__).with_name("simready_job.py").resolve(), "--",
-                        folder/info["roots"][0], work, str(size)], check=True, timeout=900)
+                        folder/info["roots"][0], work, str(size), str(keep_ratio)], check=True, timeout=900)
         geometry = json.loads((work/"geometry.json").read_bytes())
         glb = work/"model.glb"
         scene,data = read_glb(glb)
@@ -192,6 +193,7 @@ def convert(folder, dest, blender, size):
                 len(scene["nodes"]) == len(scene["meshes"]) and all(set(n)=={"mesh","name"} for n in scene["nodes"]),
                 "导出包含额外节点或变换")
         require(scene.get("images"), "导出未包含纹理")
+        require({m["name"] for m in scene["materials"]} == set(geometry["materials"]), "转换前后材质集合不一致")
         for mat in scene["materials"]:
             binding = geometry["materials"][mat["name"]]
             for key in binding["maps"]:
@@ -201,6 +203,8 @@ def convert(folder, dest, blender, size):
                   "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/\n"
                   f"Converted USD to static GLB with Blender. Visible meshes only. Texture limit {size}px. "
                   "Simulation data and MDL are not included in the GLB.\n")
+        if keep_ratio < 1:
+            credit += f"Mesh decimation target: {keep_ratio:.2%} of source triangles.\n"
         scene["asset"]["copyright"] = credit
         write_glb(glb,scene,data)
         triangle_count = sum(scene["accessors"][p["indices"]]["count"]//3
@@ -282,7 +286,10 @@ if __name__ == "__main__":
     parser.add_argument("--out",type=Path,help="转换输出目录")
     parser.add_argument("--blender",type=Path)
     parser.add_argument("--size",type=int,choices=(512,1024,2048,4096),default=1024,help="运行贴图最长边")
+    parser.add_argument("--keep-ratio",type=float,default=1.0,help="转换时的目标三角面保留比例，默认不减面")
     args = parser.parse_args()
+    if args.keep_ratio != 1.0 and args.action != "convert":
+        parser.error("--keep-ratio 只用于 convert")
     if args.action == "catalog":
         print("本地可用", catalog(Path(args.text), args.library.absolute()))
     elif args.action == "find":
@@ -292,7 +299,7 @@ if __name__ == "__main__":
         library = args.library.absolute()
         if args.action == "convert":
             require(args.out, "转换需要 --out")
-            result = convert(library/args.text,args.out,args.blender,args.size)
+            result = convert(library/args.text,args.out,args.blender,args.size,args.keep_ratio)
         elif args.action == "check":
             result = verify(library/args.text)
         else:

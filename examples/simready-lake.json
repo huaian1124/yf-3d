@@ -1,0 +1,57 @@
+[
+  {
+    "name": "stand",
+    "asset": "furniture_sideTable_woodenVintage_a01",
+    "at_mm": [
+      2760,
+      2460,
+      0
+    ],
+    "yaw": 0,
+    "block_walk": true,
+    "view": {
+      "label": "边桌",
+      "from_mm": [
+        1880,
+        940
+      ],
+      "height_mm": 660
+    }
+  },
+  {
+    "name": "orchid",
+    "asset": "decor_plant_pottedOrchid_a01",
+    "at_mm": [
+      2741,
+      2460,
+      594.1
+    ],
+    "yaw": 0,
+    "view": {
+      "label": "兰花",
+      "from_mm": [
+        1580,
+        1330
+      ],
+      "height_mm": 1030
+    }
+  },
+  {
+    "name": "reeds",
+    "asset": "decor_plant_dried_vase_a01",
+    "at_mm": [
+      -720,
+      -5620,
+      475
+    ],
+    "yaw": 0,
+    "view": {
+      "label": "玄关干花",
+      "from_mm": [
+        -190,
+        -4230
+      ],
+      "height_mm": 850
+    }
+  }
+]

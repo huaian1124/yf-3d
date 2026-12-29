@@ -56,7 +56,7 @@ def check_size(a, b):
         raise ValueError(f"三轴尺寸不匹配 {a} / {b}")
 
 
-def convert(path, out, size):
+def convert(path, out, size, keep_ratio):
     stage = Usd.Stage.Open(str(path))
     root = stage.GetDefaultPrim()
     if not root:
@@ -131,11 +131,18 @@ def convert(path, out, size):
         img.filepath_raw = "//" + origin.name
     if not sources:
         raise ValueError("未导入贴图，请检查 USD Preview Surface 或 MDL 兼容性")
+    original = sum(len(poly.vertices) - 2 for obj in parts for poly in obj.data.polygons)
+    if keep_ratio < 1:
+        # 保存非破坏式修改器，导出时才应用，源 USD 和 Blender 原网格保留。
+        for obj in parts:
+            mod = obj.modifiers.new("实时减面", "DECIMATE")
+            mod.ratio = keep_ratio
+            mod.use_collapse_triangulate = True
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"asset.blend"), compress=True)
     bpy.ops.export_scene.gltf(
         filepath=str(out/"model.glb"), export_format="GLB", export_yup=True, export_texcoords=True,
         export_normals=True, export_tangents=True, export_animations=False, export_morph=False,
-        export_skins=False, export_cameras=False, export_lights=False,
+        export_skins=False, export_cameras=False, export_lights=False, export_apply=keep_ratio < 1,
     )
     fixed = repair_tangents(out/"model.glb")
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -146,7 +153,7 @@ def convert(path, out, size):
     dims_back = extent(objects)
     check_size(dims_back, dims)
     details = dict(
-        repaired_tangents=fixed, blender=bpy.app.version_string, up_axis=axes, meters_per_unit=meters,
+        original_triangles=original, keep_ratio=keep_ratio, repaired_tangents=fixed, blender=bpy.app.version_string, up_axis=axes, meters_per_unit=meters,
         category=meta.get("category"), source_mass_kg=meta.get("mass"),
         source_rigid_bodies=meta.get("rigid_body_count"), visual_meshes=expected,
         materials=bindings, source_size_mm=[round(d*1000,3) for d in dims],
@@ -155,5 +162,5 @@ def convert(path, out, size):
     (out/"geometry.json").write_text(json.dumps(details, indent=2, allow_nan=False), encoding="utf8")
 
 
-source, target, limit = sys.argv[-3:]
-convert(Path(source), Path(target), int(limit))
+source, target, limit, ratio = sys.argv[-4:]
+convert(Path(source), Path(target), int(limit), float(ratio))

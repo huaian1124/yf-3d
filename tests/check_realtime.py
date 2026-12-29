@@ -316,11 +316,13 @@ if args.project:
         assert extra <= weather
         weather -= extra
     assert len(weather) == 5
+    layout = walk_layout(root)
+    props = {key for key in layout["boxes"] if key.startswith("sr_")}
     walk = json.loads((root / "walk.json").read_bytes())
     assert (
         walk["success"]
-        and walk["guards"] == 21
-        and len(walk["checks"]) == 6
+        and walk["guards"] == 21 + len(props)
+        and len(walk["checks"]) == 6 + len(props) and props <= walk["checks"].keys()
         and all(walk["checks"].values())
     )
     if (root / "turn.json").exists():
@@ -354,7 +356,8 @@ if args.project:
         views = json.loads((root / "views.json").read_bytes())
         base={"room.png","inside.png","threshold.png","dock.png","edge.png","reverse.png","tea.png","mooring.png"}
         surfaces = {f"{key}.png" for key in ("boards", "house", "post", "joint", "front", "cladding", "entry", "corner")}
-        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces)
+        plants = {f"{key}.png" for key in ("orchid", "petals", "stand", "reading", "hall", "reeds")}
+        assert views["success"] and set(views["images"]) in (base,base|{"column.png","opposite.png"},surfaces,plants)
         for file in views["images"]:
             with Image.open(root / "WalkViews" / file) as im:
                 assert im.size == (1920, 1080) and ImageStat.Stat(im.convert("L")).stddev[0] > 10

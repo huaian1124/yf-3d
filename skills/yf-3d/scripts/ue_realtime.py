@@ -45,7 +45,7 @@ def prepare(source, root, rain=False, batch_details=False):
         if not any(p["Name"] == plugin for p in project["Plugins"]):
             project["Plugins"].append(dict(Name=plugin, Enabled=True))
     root.mkdir(parents=True)
-    (root / ".yf-test-version").write_text("v5.20.0", encoding="ascii")
+    (root / ".yf-test-version").write_text("v5.21.0", encoding="ascii")
     if batch_details:
         (root / "batch-details.json").write_text("true", encoding="ascii")
     if rain:
@@ -73,6 +73,7 @@ def execute(root, editor, phase, fps=60):
         "route": ("ue_walk", "route"),
         "views": ("ue_capture", "views"),
         "surfaces": ("ue_capture", "views"),
+        "plants": ("ue_capture", "views"),
         "movie": ("ue_movie", "movie"),
     }[phase]
     path = Path(__file__).with_name(script + ".py").resolve()
@@ -101,7 +102,7 @@ def execute(root, editor, phase, fps=60):
             YF_APPROACH=json.loads((root / "inspection.json").read_bytes()),
             YF_INSPECT_ROOT=str(root.resolve()),
         )
-    if phase in ("views", "surfaces"):
+    if phase in ("views", "surfaces", "plants"):
         env.update(YF_UE_PHASE=phase, YF_WALK_ROOT=str(root.resolve()))
     proc = subprocess.run(cmd, cwd=editor.parent, env=env, timeout=3600)
     require(proc.returncode == 0 and result.is_file(), f"未完成 {phase}，请查看工程 Saved/Logs")
@@ -185,7 +186,11 @@ if __name__ == "__main__":
     parser.add_argument("--editor", type=Path, required=True)
     parser.add_argument("--batch-details", action="store_true", help="试验性合并晴天静态小件，需对比帧耗时")
     parser.add_argument("--views", action="store_true", help="重开 Walk 并按十个机位复拍")
-    parser.add_argument("--surface-views", action="store_true", help="在已验收 Walk 的独立副本拍摄八个材质机位")
+    detail = parser.add_mutually_exclusive_group()
+    detail.add_argument("--surface-views", dest="detail_views", action="store_const", const="surfaces",
+                        help="在已验收 Walk 的独立副本拍摄八个材质机位")
+    detail.add_argument("--plant-views", dest="detail_views", action="store_const", const="plants",
+                        help="在已验收 Walk 的独立副本拍摄六个室内植物机位")
     parser.add_argument(
         "--inspect", choices=("native", "high"), help="以已验证 Walk 为源，在独立副本拍摄 4 段近景"
     )
@@ -198,7 +203,7 @@ if __name__ == "__main__":
     parser.add_argument("--movie-fps", type=int, choices=(60, 90, 120), help="同时启用电影渲染")
     parser.add_argument("--lit-glass", action="store_true", help="新建晴天关卡时启用受光薄玻璃")
     args = parser.parse_args()
-    if args.lit_glass and (args.rain or args.inspect or args.film or args.turns or args.surface_views):
+    if args.lit_glass and (args.rain or args.inspect or args.film or args.turns or args.detail_views):
         parser.error("--lit-glass 仅在从 Shore 建立晴天关卡时使用")
     editor = args.editor.resolve(strict=True)
     require(editor.name.lower() == "unrealeditor.exe", "需要 UnrealEditor.exe")
@@ -214,12 +219,12 @@ if __name__ == "__main__":
             (root/"engine-aa.json").write_text("true",encoding="ascii")
         execute(root, editor, "movie", fps)
         encode(root)
-    if args.inspect or args.film or args.turns or args.surface_views:
-        if (args.turns or args.surface_views) and (
-            (args.turns and args.surface_views) or args.inspect or args.film or args.movie_fps
+    if args.inspect or args.film or args.turns or args.detail_views:
+        if (args.turns or args.detail_views) and (
+            (args.turns and args.detail_views) or args.inspect or args.film or args.movie_fps
             or args.movie or args.views or args.rain or args.batch_details
         ):
-            parser.error("--turns 和 --surface-views 各自单独使用")
+            parser.error("--turns、--surface-views 和 --plant-views 各自单独使用")
         if args.movie or args.views or args.rain or args.batch_details or (args.inspect and (args.movie_fps or args.film)):
             parser.error("--inspect 单独使用，--film 可加 --movie-fps。两者沿用源工程设置")
         source = args.source.resolve(strict=True)
@@ -240,8 +245,8 @@ if __name__ == "__main__":
         for record in ("walk.json","route.json","rain.json","lit-glass.json"):
             if (source/record).is_file():
                 shutil.copyfile(source/record,root/record)
-        if args.turns or args.surface_views:
-            execute(root, editor, "turn" if args.turns else "surfaces")
+        if args.turns or args.detail_views:
+            execute(root, editor, "turn" if args.turns else args.detail_views)
             raise SystemExit(0)
         mode="inspection.json" if args.inspect else "film.json"
         (root/mode).write_text(json.dumps(args.inspect or args.film))
