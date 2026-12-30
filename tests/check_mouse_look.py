@@ -37,6 +37,16 @@ with sync_playwright() as api:
     # 已知机位向右、向上转，检查水平旋转量和俯仰方向。
     assert math.isclose(math.atan2(after[8],after[0])-math.atan2(before[8],before[0]), .21, abs_tol=.005)
     assert after[6] < before[6] - .1
+    # 从四边移出后在另一处进入，画面外的路程不参与转头。
+    for outside, inside in [((500,-580),(450,590)), ((450,1600),(480,275)),
+                            ((-180,280),(1060,330)), ((1560,330),(280,350))]:
+        p.mouse.move(*outside)
+        p.mouse.move(*inside)
+        assert view() == after, (outside, inside)
+    p.mouse.move(290,340)
+    resumed = view()
+    assert math.isclose(math.asin(-resumed[6])-math.asin(-after[6]), .02, abs_tol=.001)
+    after = resumed
     p.keyboard.press("Escape")
     p.mouse.move(650,420)
     assert view() == after
@@ -61,4 +71,4 @@ with sync_playwright() as api:
     assert view() == view()
     assert not errors, errors
     b.close()
-    print("无按键转头、方向、Esc 固定、单击恢复、鼠标锁定、灯控与导览暂停通过")
+    print("无按键转头、四边进出、方向、Esc 固定、单击恢复、鼠标锁定、灯控与导览暂停通过")

@@ -589,10 +589,12 @@ export async function walk(renderer,scene,model,room){
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);play(false)};
     b.onlostpointercapture=()=>keys.delete(b.dataset.key);
   }
-  let follow=true,drag=null;
+  let follow=true,drag=null,mouseX=null,mouseY;
+  // 跨过窗口或工具栏时，浏览器的首个 movement 可能包含画布外的整段路程。
+  canvas.onmouseenter=canvas.onmouseleave=()=>{mouseX=null};
   const hint=$("look");
   function stopLook(){
-    follow=false;drag=null;keys.clear();play(false);
+    follow=false;drag=null;mouseX=null;keys.clear();play(false);
     hint.textContent="视角已固定 · 单击画面继续";
     if(document.pointerLockElement===canvas)document.exitPointerLock();
   }
@@ -608,7 +610,7 @@ export async function walk(renderer,scene,model,room){
     if(e.button!==0)return;
     play(false);
     if(e.pointerType==="mouse"){
-      follow=true;
+      follow=true;mouseX=e.clientX;mouseY=e.clientY;
       hint.textContent="鼠标转头 · Esc 固定";
       // 浏览器拒绝锁定时，在画布内仍可直接转头。
       if(!document.pointerLockElement)canvas.requestPointerLock?.()?.catch(()=>{});
@@ -618,11 +620,21 @@ export async function walk(renderer,scene,model,room){
     drag=[e.clientX,e.clientY];
   };
   canvas.onmousemove=e=>{
-    if(!follow||auto||exporting||drag||(!e.movementX&&!e.movementY))return;
-    if(focus)aim(e.movementX*.12,-e.movementY*.12,1);
+    if(!follow||auto||exporting||drag){mouseX=null;return}
+    let dx=e.movementX,dy=e.movementY;
+    if(document.pointerLockElement!==canvas){
+      if(e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight){
+        mouseX=null;return;
+      }
+      dx=mouseX===null?0:e.clientX-mouseX;
+      dy=mouseX===null?0:e.clientY-mouseY;
+      mouseX=e.clientX;mouseY=e.clientY;
+    }
+    if(!dx&&!dy)return;
+    if(focus)aim(dx*.12,-dy*.12,1);
     else{
-      yaw+=e.movementX*.002;
-      pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.35,1.35);
+      yaw+=dx*.002;
+      pitch=T.MathUtils.clamp(pitch-dy*.002,-1.35,1.35);
       dirty=true;
     }
   };
