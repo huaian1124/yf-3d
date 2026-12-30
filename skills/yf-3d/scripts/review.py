@@ -10,6 +10,7 @@ def layout(scene, size, index):
     a = scene["accessors"][index]
     view = scene["bufferViews"][a["bufferView"]]
     code = {
+        (5126, "VEC4"): "4f",
         (5126, "VEC3"): "3f",
         (5126, "VEC2"): "2f",
         (5121, "SCALAR"): "B",

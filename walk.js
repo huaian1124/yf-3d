@@ -83,6 +83,20 @@ export async function walk(renderer,scene,model,room){
       };
       return;
     }
+    if(room.lookout&&n.name.startsWith("ridge_")){
+      const g=n.geometry,p=g.attributes.position,normal=g.attributes.normal,colors=[];
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const variation=.92+.18*Math.sin(x*.47-z*.66)+.09*Math.cos(z*3.9+y*1.8);
+        const rock=T.MathUtils.smoothstep(1-normal.getY(i),.25,.65);
+        colors.push((.09+.28*rock)*variation,(.16+.16*rock)*variation,(.10+.18*rock)*variation);
+      }
+      g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+      n.material=n.material.clone();
+      n.material.color.setRGB(1,1,1);n.material.vertexColors=true;
+      n.material.map.anisotropy=4;
+      return;
+    }
     if(room.lookout&&n.name.startsWith("cape_")){
       const geometry=n.geometry, pos=geometry.getAttribute("position"), colors=[];
       for(let i=0;i<pos.count;i++){
@@ -218,6 +232,11 @@ export async function walk(renderer,scene,model,room){
     hemi.intensity=.23+day*.72+(shore?.14*(1-day):0);
     scene.backgroundIntensity=(shore?.018+.06*(1-day):.018)+day*1.5;
     scene.environmentIntensity=.1+day*.4;
+    if(shore){
+      // 雾色参与线性空间的混合，入夜后也需随天空辐照度衰减。
+      scene.fog.color.setRGB(.014+day*.395,.022+day*.485,.036+day*.562);
+      scene.fog.density=.0078;
+    }
     if(!room.switches)lamp.intensity=readingOn?2.2+9*(1-day):0;
     renderer.toneMappingExposure=1.17;
     renderer.shadowMap.needsUpdate=true;
@@ -533,6 +552,11 @@ export async function walk(renderer,scene,model,room){
         lens(["Equal","NumpadAdd"].includes(e.code)?1.12:1/1.12);
     });
     room.prop_views??=[];
+    // 两处机位保持同一朝向和眼高，便于对照远岸的真实视差。
+    if(model.getObjectByName("ridge_0")){
+      for(const [a,label] of [[-12.3,"桥头 · 远山"],[-30,"桥尾 · 远山"]])
+        room.prop_views.push({label,eye:[a,0],target:[-140,0,room.eye]});
+    }
     room.prop_views.push(
       {label:"茶几 · 眼镜",eye:[-.59,-.18],target:[-.32,.74,.596]},
       {label:"栈桥 · 远岬",eye:[-17.8,0],target:[-63,12,2.5]},

@@ -29,7 +29,13 @@ with sync_playwright() as api:
         p.wait_for_timeout(220)
         return p.evaluate("window.view")
 
-    p.select_option("#props", label="栈桥 · 远岬")
+    if p.locator("#props option",has_text="桥头 · 远山").count():
+        p.select_option("#props",label="桥头 · 远山")
+        first = view()
+        p.select_option("#props",label="桥尾 · 远山")
+        last = view()
+        assert first[:12] == last[:12]
+        assert math.isclose(math.dist(first[12:15],last[12:15]),17.7,abs_tol=.001)
     p.select_option("#props", label="栈桥 · 远岬")
     p.mouse.move(420,350)
     start = view()

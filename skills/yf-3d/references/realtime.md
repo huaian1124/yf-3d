@@ -42,6 +42,21 @@ assets/observe.json 保存厘米制锚点、面板轴向、灯罩、光源位置
 
 UE 导入要避免将实体网格命名为 SOCKET_ 开头，检查导入日志并重开读回组件。使用仓库 tests/check_switches.py 验证 GLB、行程、安装面和遮挡。
 
+### 双层远山
+
+使用 v5.29.0 成果包中的 gallery/shore 和与原屋一致的属都湖 HDR。要更新 UE，先有上一节实体灯控装好的 LampWalk。下列命令写入新目录，旧的模型与原关卡保持不变。
+
+~~~powershell
+py -3 -X utf8 scripts/ridges.py gallery/shore RangeModel --hdr $hdr --walk LampWalk --project RangeWalk --editor $ed
+py -3 -X utf8 scripts/ue_play.py RangeWalk --editor $ed --mode walk --hz 90 --buffered --adaptive
+~~~
+
+只要 GLB 和离线网页就省略最后三项工程参数。无需网页可省略 --hdr。安装器核对原模型与灯控哈希，拒绝对已有远山重复安装。ridges.pipe 单位为米，Bob 的 Z 轴向上。ridges.glb 保存山体及 UV，整屋模型与 UE Walk 复用原岬角表面。大范围平铺要逐项核验 UV，重开 UE 后回读 LOD0 的全精度设置。
+
+1. 网页按住左键拖动。顶部菜单切换「桥头 · 远山」和「桥尾 · 远山」，保持眼高 1.55 米、朝向和视场角不变，查看近岸、树冠、峰顶的相对位移。水平角用同一峰顶与两处眼位的坐标计算。不要把换焦或转头造成的轮廓移动当成视差。
+2. 检查中央水道、两翼入水点与望远镜视野。只替换可见的近中远实体，天空与外围方向仍用环境贴图。检查材质、掠射光、夜雾和天气开关。雾的散射颜色要随昼夜调整，避免夜间树冠比天空更亮。
+3. 在仓库用 `py -3 -X utf8 tests/check_lookout.py RangeModel` 验收几何。用相同画质和导览比较修改前后整帧 P99、GPU P99 和后段峰值。保留异常帧，网页回调与 UE 采样分开解释。
+
 ### 近距离观察和交互
 
 自由漫游的验收要覆盖接近、背对、对准、操作、复位、退出六步。先找对象在场景里的实际位置，再确定角色可以走到哪里。优先用实际交互相机观察结果，查构图、穿模、视角跳变和操作后的恢复。导览通过不能替代手动交互检查。

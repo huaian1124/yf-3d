@@ -70,6 +70,27 @@ for name in ("cape_110","cape_111"):
     delta=abs(directions[0]-directions[1])
     assert delta>1.
     changes.append(round(delta,3))
+if "ridges_sha256" in report:
+    assert digest(args.source/"ridges.glb")==report["ridges_sha256"]
+    angles=[]
+    for name in ("ridge_0","ridge_1"):
+        p=scene["meshes"][nodes[name]["mesh"]]["primitives"][0]
+        points=coords(name)
+        assert np.isfinite(points).all() and points[:,1].min()<-.82
+        assert points[:,1][abs(points[:,2])>79].max()<-.82
+        xyz=points[points[:,1].argmax()]
+        x,y,z=xyz
+        for key in ("TEXCOORD_0","TANGENT"):
+            channel=mesh_array(scene,data,p["attributes"][key])
+            assert len(channel)==len(points) and np.isfinite(channel).all()
+        assert np.allclose(np.linalg.norm(channel[:,:3],axis=1),1,atol=.0001)
+        assert np.all(np.abs(channel[:,3])==1)
+        assert scene["accessors"][p["indices"]]["count"]//3<22000
+        # 固定朝向，在两个实际可达的观察点检查同一峰顶的水平角变化。
+        delta=abs(math.degrees(math.atan2(z,-12.3-x)-math.atan2(z,-30-x)))
+        assert delta>1 and 0<y<40
+        angles.append(round(delta,3))
+    print("双层山脊峰顶视差（度）",angles)
 if args.interaction:
     live=json.loads(args.interaction.read_bytes())
     assert live["done"] and live["fast"] and len(live["events"])==8
