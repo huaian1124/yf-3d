@@ -582,6 +582,7 @@ export async function walk(renderer,scene,model,room){
   window.addEventListener("keydown",e=>{
     if(e.code==="Space"&&!["BUTTON","INPUT","SELECT"].includes(e.target.tagName)){e.preventDefault();if(!e.repeat)play(!auto)}
     if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+    if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&/^Key[WASD]$/.test(e.code))startLook();
     if(held.includes(e.code)&&(!e.repeat||keys.has(e.code))){e.preventDefault();play(false);keys.add(e.code)}
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
@@ -589,47 +590,65 @@ export async function walk(renderer,scene,model,room){
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);play(false)};
     b.onlostpointercapture=()=>keys.delete(b.dataset.key);
   }
-  let follow=true,drag=null,mouseX=null,mouseY;
+  let look="idle",drag=null,mouseX=null,mouseY;
   // 跨过窗口或工具栏时，浏览器的首个 movement 可能包含画布外的整段路程。
   canvas.onmouseenter=canvas.onmouseleave=()=>{mouseX=null};
   const hint=$("look");
+  function limitedLook(){
+    if(look!=="pending")return;
+    look="limited";
+    hint.textContent="未锁定 · 仅画面内转头 · 单击重试";
+  }
+  function startLook(){
+    if(exporting||look==="pending"||document.pointerLockElement)return;
+    look="pending";mouseX=null;
+    hint.textContent="正在锁定鼠标…";
+    if(!canvas.requestPointerLock)return limitedLook();
+    // 只在主动按键或点击时申请。浏览器可能用事件或 Promise 通知失败。
+    try{canvas.requestPointerLock()?.catch(limitedLook)}catch{limitedLook()}
+  }
+  document.addEventListener("pointerlockerror",limitedLook);
   function stopLook(){
-    follow=false;drag=null;mouseX=null;keys.clear();play(false);
-    hint.textContent="视角已固定 · 单击画面继续";
+    look="idle";drag=null;mouseX=null;keys.clear();play(false);
+    hint.textContent="视角已固定 · 按 WASD 或单击画面继续";
     if(document.pointerLockElement===canvas)document.exitPointerLock();
   }
   window.addEventListener("keydown",e=>{if(e.key==="Escape")stopLook()});
   window.addEventListener("blur",stopLook);
   document.addEventListener("pointerlockchange",()=>{
     if(document.pointerLockElement===canvas){
-      if(!follow)document.exitPointerLock();
-      else hint.textContent="自由环视 · Esc 退出";
-    }else stopLook();
+      if(look==="idle")document.exitPointerLock();
+      else{
+        look="locked";
+        hint.textContent="连续环视 · Esc 释放鼠标";
+      }
+    }else if(look==="locked")stopLook();
   });
   canvas.onpointerdown=e=>{
     if(e.button!==0)return;
     play(false);
     if(e.pointerType==="mouse"){
-      follow=true;mouseX=e.clientX;mouseY=e.clientY;
-      hint.textContent="鼠标转头 · Esc 固定";
-      // 浏览器拒绝锁定时，在画布内仍可直接转头。
-      if(!document.pointerLockElement)canvas.requestPointerLock?.()?.catch(()=>{});
+      startLook();
+      mouseX=e.clientX;mouseY=e.clientY;
       return;
     }
     canvas.setPointerCapture(e.pointerId);
     drag=[e.clientX,e.clientY];
   };
   canvas.onmousemove=e=>{
-    if(!follow||auto||exporting||drag){mouseX=null;return}
+    if(auto||exporting||drag){mouseX=null;return}
     let dx=e.movementX,dy=e.movementY;
-    if(document.pointerLockElement!==canvas){
+    if(look==="locked"&&document.pointerLockElement===canvas){
+      // 忽略单个事件中超过约 45 度的异常俯仰，保留横向连续转身。
+      if(Math.abs(dy)>390)dy=0;
+    }else if(look==="limited"){
       if(e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight){
         mouseX=null;return;
       }
       dx=mouseX===null?0:e.clientX-mouseX;
       dy=mouseX===null?0:e.clientY-mouseY;
       mouseX=e.clientX;mouseY=e.clientY;
-    }
+    }else return;
     if(!dx&&!dy)return;
     if(focus)aim(dx*.12,-dy*.12,1);
     else{

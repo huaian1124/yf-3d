@@ -8,7 +8,8 @@
 *{box-sizing:border-box}body{margin:0;background:#24201a;color:white;font:14px system-ui,sans-serif}
 canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:default}
 #look{position:fixed;top:25px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:20px;background:#172921cc;color:#fff4da;pointer-events:none;font-size:13px;white-space:nowrap}
-@media(max-width:1160px){#look{top:auto;bottom:8px;padding:3px 10px;font-size:12px}body:has(.returning) #look{bottom:88px}}
+@media(max-width:1160px){#look{top:78px;padding:4px 12px;font-size:12px}}
+@media(max-width:940px){#look{top:62px}}
 @media(pointer:coarse){#look{display:none}}
 header,footer,output{position:fixed;left:0;width:100%;display:flex;align-items:center;gap:12px;padding:28px 4vw;pointer-events:none}
 header{top:0;background:linear-gradient(#130d0766,transparent)}b{display:block;letter-spacing:.14em;font:600 24px serif}
@@ -38,8 +39,8 @@ body:has(.returning) :is(footer,aside,nav){display:none}
 </style>
 </head>
 <body id="walk">
-<canvas aria-label="午后书房。移动鼠标转头，Esc 固定视角，触屏拖动转向，WASD 或方向键移动"></canvas>
-<div id="look" role="status">移动鼠标转头 · Esc 固定 · 单击锁定鼠标</div>
+<canvas aria-label="午后书房。按 WASD 或单击画面进入连续环视，移动鼠标转头，Esc 固定视角，触屏拖动转向，WASD 或方向键移动"></canvas>
+<div id="look" role="status">按 WASD 或单击画面 · 进入连续环视</div>
 <header><div><small>YF 3D · ROOM 01</small><b>午后书房</b></div><select hidden id="props" aria-label="查看摆件"><option value="">查看摆件</option></select><button id="meter" title="显示绘制次数及视点坐标">性能</button></header>
 <div id="observe">
 <div id="tools" hidden><span>鼠标或方向键观察</span><div id="scale" hidden>
