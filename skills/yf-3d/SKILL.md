@@ -29,7 +29,7 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 - 检查现有静态 GLB 细节时，按[静态资产诊断](references/world.md#静态资产诊断)运行 scripts/audit.py，保留前后报告。用 --contact 指定承托关系，未核验项单列。
 - 漫游世界、建筑漫游、游戏关卡、自然环境、整场景写实提升或 UE 交付，先读 [漫游世界精修与 UE 交付](references/world.md)。盘点全部资产，按观察距离精修，结合制作案例诊断差距并复用有许可的材质，补模与物理走查，重做光照、体积雾和年代质感，最后在 UE 中导入和验收。已有世界优先保留原有布局、尺度和交互。只做用户要求的环节。
 - 单件产品、装配、棚拍和离线网页沿用下文。场景中的单件也可以单独走产品流程。不要把整张地图套进单件棚拍、主体占比或封闭实体规则。
-- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 5.29.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
+- Bob 是建模主工具。涉及 Bob 时先读已安装的 bob 技能并运行 `bob version` 和 `bob spec`，按需读 materials、scene、anim。外部补模与 UE 交付先核实可用工具和授权。下文 CLI 基线为 YF 3D 5.30.0、Bob 1.0.2，命令相对技能根目录，路径有空格时加引号。
 - 用户要求 Unreal Engine 实际渲染时，读 [UE 导入与拍摄](references/unreal.md)。产品或沙盘用 ue_stage.py --studio 按导入边界棚拍，湖岸场景按 --hdr 路径执行。用已安装的 UE 5.9 在新项目中导入，验证标尺、场景实例与重开记录，目检 UE 截图。独立 Vulkan 或网页成片不能替代 UE 验收。
 - 室内植物和高面数 SimReady 道具按 [湖屋摆放与减面](references/simready.md#湖屋摆放与减面) 设置各自保留比例。核对材质、轮廓和承托高度，为落地家具设置阻挡，重开 UE 后按相同路线复拍和复测。
 - 木柱、门框、挂板或露台有条带或纹理拉伸时，按 [建筑板件展开](references/shore.md#建筑板件展开) 分开检查各面缩放、木纹方向与切线。复核几何不变、同机位和帧耗时。
@@ -41,6 +41,7 @@ description: 用 Bob 将中文需求、参考图、毫米制参数或 .pipe 源�
 - 道具悬空、探索范围、附近互动、远景视差和慢帧按[观景台与互动漫游](references/realtime.md#观景台与互动漫游)检查。用 --lookout-views 复拍，--steady 与原生档分别测量。
 - 湖岸割裂、水色突变或石边发白时，按[水岸细节与同机位复拍](references/realtime.md#水岸细节与同机位复拍)用 --water-views 拍六个机位。核对可见面、全景方位、湿痕和距离场。
 - 湖岸样例的 Walk、Route、雨景、性能对照和电影输出按 [原生漫游与电影](references/realtime.md) 执行。首次导入和重开时核对 full_precision_uv。用 --views 复拍 Walk 的门内、门槛、栈桥、左右岸、木柱旁和反向机位。检查全景背景是否自带栈桥或地面，沿两侧观察方向检查遮挡。网页用 --shot bank 导出侧岸横移，结合路线成片和帧耗时排查。大场景按 [湖岸栈桥](references/shore.md) 比较分区和整组实例提交量，再核对实际帧耗时。UE 静态合并仅限同材质固定件，保留可交互物体。其他场景沿用测量方法，单独定义机位与碰撞。优化前核对 [双平台开源参考](references/open-source.md) 的许可和适用版本。
+- 处理卡顿时先把首载、首次操作和持续移动分开测。按[定位偶发慢帧](references/realtime.md#定位偶发慢帧)查 GPU、资源流送和线程等待，网页复测着色器链接，保留不利结果。
 - 参数化阅读室按 [室内漫游](references/room.md) 运行 --room。要求增强写实感、门窗互动、玄关或昼夜切换时，优先按 [湖畔书房](references/lakeside.md) 加 --room-kit。要求从室内走到室外、增强植被、湖面、玻璃或风雾时，按 [湖岸栈桥](references/shore.md) 加 --terrace。保留五组家具布局并核对通行。单独测量实时帧率与离线视频。
 - 多物体陈列、实拍回转器物与底座组合，先读 [实拍静物组合](references/scene.md)。使用 --scene 和 JSON 计划，复查接触面、重心和估高，说明密度假设、镜像背面与高光修补。RTX 用 --env-rotation 调整光向。
 - 瓶身、花器、车削件等直立单体有正面或正侧参考图时，先读 [轮廓放样](references/profiles.md)。用 --profile 按轮廓建模，可加 --side 右侧视图，已知高度、深度加 --height-mm、--depth-mm，检查 profile.calibration 与 glb_size_mm。无侧视时说明侧面轮廓沿用正面比例，即使指定深度也要披露该假设。偏口加 --asymmetric，开口用 --wall-mm 指定壁厚，给无柄杯身加 --handle left 或 right。参考图侧光可用 --delight 减弱。平面带孔剪影单独用 --extrude-mm 指定厚度。核对尺寸、孔数、连通性和材质。输出可编辑的 source.pipe。

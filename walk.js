@@ -160,6 +160,7 @@ export async function walk(renderer,scene,model,room){
   sun.shadow.bias=-.00018;
   sun.shadow.normalBias=.012;
   const lamp=new T.PointLight(0xffce83,5,3.8);
+  let readingOn=true;
   lamp.position.set(room.lamp[0],room.lamp[2],-room.lamp[1]);
   const hemi=new T.HemisphereLight(0xfff8eb,0xe5c8b8,1.55);
   scene.add(sun,lamp,hemi);
@@ -217,7 +218,7 @@ export async function walk(renderer,scene,model,room){
     hemi.intensity=.23+day*.72+(shore?.14*(1-day):0);
     scene.backgroundIntensity=(shore?.018+.06*(1-day):.018)+day*1.5;
     scene.environmentIntensity=.1+day*.4;
-    if(!room.switches)lamp.intensity=2.2+9*(1-day);
+    if(!room.switches)lamp.intensity=readingOn?2.2+9*(1-day):0;
     renderer.toneMappingExposure=1.17;
     renderer.shadowMap.needsUpdate=true;
     $("hour").value=clock;
@@ -399,8 +400,8 @@ export async function walk(renderer,scene,model,room){
     for(const key of ["ReadLamp","DeckLamp","WestLamp"]){
       if(!room.switches){
         if(key==="ReadLamp"){lights[key]=lamp;continue}
-        const [a,b]=spots[key],bulb=new T.PointLight(0xffc881,28,7);
-        bulb.position.set(a/100,2.45,b/100);bulb.visible=false;scene.add(bulb);
+        const [a,b]=spots[key],bulb=new T.PointLight(0xffc881,0,7);
+        bulb.position.set(a/100,2.45,b/100);scene.add(bulb);
         lights[key]=bulb;
         continue;
       }
@@ -408,25 +409,31 @@ export async function walk(renderer,scene,model,room){
       pairs[key]=cfg.positions.map(([a,b,h])=>{
         const bulb=key==="ReadLamp"?lamp:new T.PointLight(0xffc881);
         bulb.position.set(a/100,h/100,b/100);
-        bulb.intensity=cfg.web;bulb.distance=cfg.radius/100;bulb.visible=false;
+        // 保持点光源数量恒定，首次按键不必为每组灯重新编译所有可见材质。
+        bulb.intensity=0;bulb.distance=cfg.radius/100;
         if(bulb!==lamp)scene.add(bulb);
         return bulb;
       });
       lights[key]=pairs[key][0];
     }
-    for(const [name,light] of Object.entries(lights)){
+    const lit=name=>lights[name].intensity>0;
+    for(const name of Object.keys(lights)){
       const panel=panels[name];
       const parts=controls[name];
       if(panel&&(!parts?.key||!parts?.pilot||!parts?.spring||parts.shades?.length!==room.observe.lamps[name].fixtures.length))throw Error("缺少灯控 "+name);
       const moving=panel?[parts.key,parts.spring].map(n=>[n,n.position.clone()]):[];
       actions[name]=()=>{
-        light.visible=!light.visible;
-        if(!panel)return;
-        const [a,b,h]=panel.axis,d=light.visible?-.0038*panel.scale:0;
+        const on=!lit(name);
+        if(!panel){
+          if(name==="ReadLamp"){readingOn=on;light()}
+          else lights[name].intensity=on?28:0;
+          return;
+        }
+        const [a,b,h]=panel.axis,d=on?-.0038*panel.scale:0;
         for(const [item,home] of moving)item.position.copy(home).add(new T.Vector3(d*a,d*h,d*b));
-        parts.pilot.visible=light.visible;
-        for(const l of pairs[name])l.visible=light.visible;
-        for(const m of parts.shades)m.emissiveIntensity=light.visible?1:0;
+        parts.pilot.visible=on;
+        for(const l of pairs[name])l.intensity=on?room.observe.lamps[name].web:0;
+        for(const m of parts.shades)m.emissiveIntensity=on?1:0;
         renderer.shadowMap.needsUpdate=true;
       };
     }
@@ -477,7 +484,7 @@ export async function walk(renderer,scene,model,room){
     }
     function prompt(){
       const s=focus||nearest();
-      const label=focus?"E · 返回漫游":s?"E · "+(lights[s]?spots[s][4].replace("开关",lights[s].visible?"关闭":"打开"):spots[s][4]):"";
+      const label=focus?"E · 返回漫游":s?"E · "+(lights[s]?spots[s][4].replace("开关",lit(s)?"关闭":"打开"):spots[s][4]):"";
       if(use.textContent!==label){
         use.hidden=!s;
         use.textContent=label;

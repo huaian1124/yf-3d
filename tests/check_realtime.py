@@ -105,6 +105,11 @@ with tempfile.TemporaryDirectory() as tmp:
             assert all(s in cmd for s in ("r.DynamicRes.OperationMode 2","r.DynamicRes.MinScreenPercentage 80",
                                            "r.DynamicRes.MaxScreenPercentage 100","r.DynamicRes.FrameTimeBudget 11.1111"))
             assert launch.call_args.kwargs["env"]["YF_WALK_PACE"]=="90"
+        with patch("ue_play.subprocess.Popen") as launch:
+            play(source,exe,"walk",False,hz=90,adaptive=True,resident=True)
+            assert launch.call_args.args[0].count("-NoTextureStreaming")==1
+            play(source,exe,"walk",False,hz=90,adaptive=True)
+            assert "-NoTextureStreaming" not in launch.call_args.args[0]
         (source / "Content/Ready.umap").touch()
         (source / "Content/ReadyTour.uasset").touch()
         with patch("ue_play.subprocess.Popen") as launch:

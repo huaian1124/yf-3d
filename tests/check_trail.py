@@ -63,4 +63,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (r["scale_min"],r["scale_max"],len(r["scale_trace"]))==(80,100,1400)
     path.write_text("FrameTime,DynamicResolutionPercentage\n"+"10,NaN\n"*1400)
     assert "scale_trace" not in summarize(path,realtime=True)
-print("全程路线、交互、余量与 GPU 统计通过")
+    # 预热结束后的首秒有更长的启动帧，路线定位仍应选中后续流送等待。
+    assert "signals" not in r
+    path.write_text("FrameTime,GPUTime,Exclusive/GameThread/EventWait/RenderAssetStreaming,GPUMem/LocalUsedMB\n"
+                    +"10,4,0,100\n"*50+"510,5,0,102\n"+"10,4,,98\n"*49+"444,5,439,109\n"+"10,4,0,102\n"*1400)
+    r=summarize(path,90,preroll=True,realtime=True)
+    peak=r["route_peaks"][0]
+    assert r["first_second_peak_ms"]==510 and peak["frame"]==51 and peak["at_ms"]==1000
+    assert peak["stream"]==439 and peak["gpu_ms"]==5 and peak["vram"]==109
+    assert r["signals"]["stream"][1] is None and len(r["signals"]["stream"])==r["frames"]
+    assert r["counter_peaks"]["vram"]==109 and len(r["route_peaks"])==1
+print("全程路线、交互、余量与 GPU、等待统计通过")

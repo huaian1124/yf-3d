@@ -42,6 +42,17 @@ def walk_metrics(points, values):
     )
 
 
+# UE 的不同线程可能错开计时。这些行只作为同帧线索，不能将耗时直接相加。
+COUNTERS = {
+    "stream": "Exclusive/GameThread/EventWait/RenderAssetStreaming",
+    "render_wait": "Exclusive/RenderThread/EventWait",
+    "game": "GameThreadTime",
+    "render": "RenderThreadTime",
+    "pending": "TextureStreaming/PendingStreamInData",
+    "vram": "GPUMem/LocalUsedMB",
+}
+
+
 def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14):
     lead = hz // 2 if preroll else 0
     count = seconds * hz + lead
@@ -52,6 +63,7 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
             values = []
             fractions = [] if "DynamicResolutionPercentage" in (rows.fieldnames or ()) else None
             gpu = [] if "GPUTime" in (rows.fieldnames or ()) else None
+            metrics = {k:[] for k,col in COUNTERS.items() if col in (rows.fieldnames or ())}
             starts = []
             columns = ("View/PosX", "View/PosY", "View/ForwardX", "View/ForwardY")
             points = [] if walk and set(columns).issubset(rows.fieldnames or ()) else None
@@ -88,6 +100,12 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
                         fractions.append(round(fraction,3))
                     except (TypeError,ValueError):
                         fractions = None
+                for key, samples in metrics.items():
+                    try:
+                        value = float(row[COUNTERS[key]])
+                        samples.append(round(value,4) if math.isfinite(value) and value >= 0 else None)
+                    except (TypeError, ValueError):
+                        samples.append(None)
                 starts.append(elapsed - offset)
                 values.append(dt)
                 elapsed += dt
@@ -123,6 +141,20 @@ def summarize(path, hz=60, preroll=False, realtime=False, walk=False, seconds=14
             elapsed_ms=round(sum(values), 3),
             worst_at_ms=round(starts[lead + values.index(max(values))], 3),
         )
+        if metrics:
+            signals = {k:v[lead:] for k,v in metrics.items()}
+            extra["signals"] = signals
+            extra["counter_peaks"] = {
+                k:max((x for x in series if x is not None), default=None)
+                for k,series in signals.items()
+            }
+            # 只排除首秒后排序，保留全程帧时间与首秒数据。
+            peaks = sorted(range(first,count),key=values.__getitem__,reverse=True)
+            extra["route_peaks"] = [
+                dict(frame=i+1, at_ms=round(sum(values[:i]),3), frame_ms=values[i],
+                     gpu_ms=gpu[lead+i] if gpu else None, **{k:v[i] for k,v in signals.items()})
+                for i in peaks[:5] if i==peaks[0] or values[i]>1000/30
+            ]
         if fractions:
             extra["scale_trace"] = fractions[lead:]
             extra["scale_min"] = min(extra["scale_trace"])
@@ -214,7 +246,7 @@ def save_profile(path, report, values, points, layout):
         json.dump(report, out, indent=2)
 
 
-def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False, guide=False, adaptive=False):
+def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffered=False, preroll=False, turns=False, near=False, profile=False, windowed=False, walk_test=None, steady=False, guide=False, adaptive=False, resident=False):
     require(editor.is_file() and editor.name.lower() == "unrealeditor.exe", "需要本机 UE 编辑器路径")
     require(not preroll or mode in ("tour", "benchmark"), "预热仅适用于自动导览和路线复测")
     scene = "Ready" if preroll else "Walk" if mode == "walk" else "Route"
@@ -292,6 +324,8 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         "-ResY=1080",
         "-NoVsync",
     ]
+    if resident:
+        cmd.append("-NoTextureStreaming")
     if walk_test:
         # 视口捕获模式和启动时自动捕获是独立设置，仅覆盖本次模拟输入进程。
         cmd.extend(["-DefaultViewportMouseCaptureMode=NoCapture",
@@ -323,6 +357,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
         require(len(files) == 1, "需要本次唯一的 CSV")
         report = dict(stock=stock, legacy=legacy, previous=previous, buffered=buffered,
                       turns=turns, near=near, hz=rate, **summarize(files[0], rate, preroll, profile, mode == "walk",seconds))
+        report["resident"] = resident
         report["adaptive"] = adaptive
         report["screen_percentage"] = None if adaptive else fraction if steady else 100
         if adaptive and not report.get("scale_trace"):
@@ -340,6 +375,7 @@ def play(root, editor, mode, stock, legacy=False, previous=False, hz=None, buffe
             if walk_test:
                 report.update(walk_test=walk_test, route_check=walk_check(walk_test, points, layout, report))
             save_profile(files[0], report, values, points, layout)
+        report.pop("signals",None)
         report.pop("gpu_ms",None)
         report.pop("scale_trace",None)
         print(json.dumps(report))
@@ -365,6 +401,7 @@ if __name__ == "__main__":
     parser.add_argument("--preroll", action="store_true", help="自动导览起步前静止半秒，复测时单列开销")
     parser.add_argument("--turns", action="store_true", help="播放或复测穿门与书柜急转路线")
     parser.add_argument("--guide",action="store_true",help="在 Walk 中体验从茶几到望远镜的全程导览，WASD 可接管")
+    parser.add_argument("--resident",action="store_true",help="小场景启动时加载全部纹理层级并驻留，额外占用显存")
     parser.add_argument("--adaptive",action="store_true",help="Walk 稳帧画质下按 GPU 负载在 80% 到 100% 间调整内部渲染比例")
     parser.add_argument("--steady",action="store_true",help="稳帧档，降低内部渲染比例并限制阴影和雾的开销")
     parser.add_argument("--near", action="store_true", help="跳过中心距离小于 6.5 米的物件遮挡查询，需复测性能")
@@ -390,4 +427,5 @@ if __name__ == "__main__":
         args.steady,
         args.guide,
         args.adaptive,
+        args.resident,
     )

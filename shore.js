@@ -48,7 +48,6 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
     for(const side of [-1,1]){
       const bulb=new T.PointLight(0xffbc70,0,2.55,2);
       bulb.position.set(x-3.95-i*1.56,.79,side*.935);
-      bulb.visible=false;
       scene.add(bulb);
       beacons.push(bulb);
     }
@@ -174,10 +173,8 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
   return (seconds,slide,day)=>{
     time.value=seconds;
     fog.uniforms.day.value=day;
-    for(const bulb of beacons){
-      bulb.visible=day<1;
-      bulb.intensity=1.45*(1-day);
-    }
+    // 跨越黄昏只改变亮度，保持着色器的灯光数量不变。
+    for(const bulb of beacons)bulb.intensity=1.45*(1-day);
     glass.rotation.y=camera.position.x>glass.position.x?Math.PI/2:-Math.PI/2;
     mat.uniforms.slide.value=slide;
     water.offset.set(seconds*.018,seconds*.006);
