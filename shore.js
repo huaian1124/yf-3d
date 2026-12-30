@@ -43,7 +43,7 @@ function mist(camera,depth,time,x){
 export function lakeshore(scene,model,room,camera,composer,ssao){
   const [w,d,h]=room.size,x=-w/2;
   const time={value:0},wind={value:1};
-  const groups=new Map(),beacons=[];
+  const groups=new Map(),beacons=[],foliage=[];
   for(let i=0;i<5;i++){
     for(const side of [-1,1]){
       const bulb=new T.PointLight(0xffbc70,0,2.55,2);
@@ -134,6 +134,21 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
       const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:material.map,alphaTest:.47,side:T.DoubleSide});
       depth.onBeforeCompile=bend;
       plant.customDepthMaterial=depth;
+      // 环境遮蔽与湖雾共用这次深度。枝梢位置和叶片镂空必须与主画面一致。
+      const normals=new T.MeshNormalMaterial({side:material.side,allowOverride:false});
+      normals.onBeforeCompile=shader=>{
+        bend(shader);
+        if(!material.alphaTest)return;
+        shader.uniforms.leaves={value:material.map};
+        shader.uniforms.cutoff={value:material.alphaTest};
+        shader.vertexShader="varying vec2 leafUV;\n"+shader.vertexShader.replace("#include <uv_vertex>",
+          "#include <uv_vertex>\nleafUV=uv;");
+        shader.fragmentShader="uniform sampler2D leaves;uniform float cutoff;varying vec2 leafUV;\n"+
+          shader.fragmentShader.replace("#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\nif(texture2D(leaves,leafUV).a<cutoff)discard;");
+      };
+      normals.customProgramCacheKey=()=>material.alphaTest?"wind-cutout":"wind-solid";
+      foliage.push({plant,material,normals});
     }
     plant.castShadow=!batch[0].name.startsWith("headland_fir_");
     plant.receiveShadow=true;
@@ -161,7 +176,14 @@ export function lakeshore(scene,model,room,camera,composer,ssao){
   };
   // 玻璃不写入环境遮蔽和雾使用的深度。
   const normal=ssao.render.bind(ssao);
-  ssao.render=(...args)=>{glass.visible=false;try{normal(...args)}finally{glass.visible=true}};
+  ssao.render=(...args)=>{
+    glass.visible=false;
+    for(const item of foliage)item.plant.material=item.normals;
+    try{normal(...args)}finally{
+      for(const item of foliage)item.plant.material=item.material;
+      glass.visible=true;
+    }
+  };
   const fog=mist(camera,ssao.depthTexture,time,x);
   composer.addPass(fog);
   let active=true;
