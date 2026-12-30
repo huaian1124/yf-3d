@@ -13,7 +13,22 @@ actors = {a.get_actor_label(): a for a in u.GameplayStatics.get_all_actors_of_cl
 doors = [(a, a.get_actor_location()) for name, a in actors.items()
          if name.startswith(("slider_", "sash_")) or name == "Guard_gate"]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from observe import SPOTS as spots, constrain, fov, pick, demonstration
+from observe import CONFIG, anchors, constrain, fov, pick, demonstration
+
+switches = CONFIG["switches"]
+equipped = all("key_"+k in actors and "pilot_"+k in actors for k in switches)
+spots = anchors(equipped)
+buttons = {}
+diffusers = {}
+if equipped:
+    for label, spec in switches.items():
+        button=actors["key_"+label]
+        pilot=actors["pilot_"+label]
+        rod=actors["spring_"+label]
+        buttons[label]=(button,button.get_actor_location(),pilot,rod,rod.get_actor_location())
+        pilot.set_actor_hidden_in_game(True)
+        diffusers[label]=[actors[key].static_mesh_component.create_dynamic_material_instance(0)
+                          for key in CONFIG["lamps"][label]["fixtures"]]
 
 keys = {}
 for name in ("E","LeftShift","H","R","Up","Down","Left","Right","Equals","Hyphen","MouseScrollUp","MouseScrollDown"):
@@ -37,7 +52,7 @@ def nearby():
     p = pawn.get_actor_location()
     rot = pc.get_control_rotation()
     yaw, pitch = math.radians(rot.yaw), math.radians(rot.pitch)
-    return pick((p.x,p.y,p.z),(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch)))
+    return pick((p.x,p.y,p.z),(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch)),spots,slide)
 
 
 # 每次从原始相机摆位出发，避免反复进入特写时积累漂移。
@@ -102,6 +117,19 @@ def use():
     elif name and name.endswith("Lamp"):
         light = actors[name].get_component_by_class(u.PointLightComponent)
         light.set_visibility(not light.is_visible())
+        if name in buttons:
+            key,origin,pilot,rod,start=buttons[name]
+            on=light.is_visible()
+            pilot.set_actor_hidden_in_game(not on)
+            if name+"_Pair" in actors:
+                actors[name+"_Pair"].get_component_by_class(u.PointLightComponent).set_visibility(on)
+            for mat in diffusers[name]:
+                mat.set_vector_parameter_value("LampGlow",u.LinearColor(.92,.53,.2,1) if on else u.LinearColor(0,0,0,1))
+            spec=switches[name]
+            depth=.38*spec["scale"] if light.is_visible() else 0.
+            shift=u.Vector(*spec["axis"])*depth
+            key.set_actor_location(origin-shift,False,True)
+            rod.set_actor_location(start-shift,False,True)
         hint("灯已打开" if light.is_visible() else "灯已关闭", .8)
     elif name:
         move.stop_movement_immediately()
@@ -178,7 +206,7 @@ def tick(dt):
     if focus:
         adjust(dt)
     if pressed("H"):
-        hint("WASD 移动    Shift 快走    E 互动或返回    沿木桥前往观景台",4.)
+        hint("E 互动    灯控在落地灯杆、露台门柱、观景台入口的桥桩上" if equipped else "WASD 移动    Shift 快走    E 互动或返回    沿木桥前往观景台",4.)
     fast = pc.is_input_key_down(keys["LeftShift"])
     if fast != running:
         running = fast
@@ -196,7 +224,11 @@ def tick(dt):
             extra = "" if focus.startswith("Seat") else f"   滚轮或 ± 变焦 {angles[2]:.1f}×"
             hint("鼠标或方向键观察"+extra+"   R 复位   E 返回",.65)
         elif spot:
-            hint("E  "+spots[spot][4],.65)
+            action=spots[spot][4]
+            if spot.endswith("Lamp"):
+                on=actors[spot].get_component_by_class(u.PointLightComponent).is_visible()
+                action=action.replace("开关","关闭" if on else "打开")
+            hint("E  "+action,.65)
         else:
             hint_time = .18
 

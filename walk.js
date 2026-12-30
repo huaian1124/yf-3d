@@ -36,6 +36,12 @@ export async function walk(renderer,scene,model,room){
   const canvas=renderer.domElement, $=id=>document.getElementById(id);
   const [w,d]=room.size, radius=room.radius;
   const camera=new T.PerspectiveCamera(58,1,.035,80);
+  const controls={},diffusers={};
+  if(room.switches){
+    for(const [name,cfg] of Object.entries(room.observe.lamps)){
+      for(const id of cfg.fixtures)diffusers[id]=name;
+    }
+  }
   const groups=new Map(),grain=surface(true),linen=surface(false);
   const lodge=!!room.annex,shore=room.shore;
   let weather,elapsed=0,lastShadow=-1;
@@ -46,6 +52,19 @@ export async function walk(renderer,scene,model,room){
     if(n.isLight)n.visible=false;
     if(!n.isMesh)return;
     if(shore&&/^(shore|headland|pane|slider)_/.test(n.name))return;
+    if(diffusers[n.name]){
+      const m=n.material=n.material.clone();
+      m.color.setRGB(.42,.32,.18);m.emissive.setRGB(.92,.53,.2);m.emissiveIntensity=0;
+      const ctrl=controls[diffusers[n.name]]??={};
+      (ctrl.shades??=[]).push(m);
+      return;
+    }
+    if(room.switches&&/^(key|pilot|spring)_/.test(n.name)){
+      const [kind,key]=n.name.split("_");
+      (controls[key]??={})[kind]=n;
+      n.visible=kind!=="pilot";
+      return;
+    }
     if(room.lookout&&n.name==="binding_822"){
       // 静态封面与 UE 使用同一组支点，给亚像素接触处补充局部遮蔽。
       const cover=n.material=n.material.clone();
@@ -198,7 +217,7 @@ export async function walk(renderer,scene,model,room){
     hemi.intensity=.23+day*.72+(shore?.14*(1-day):0);
     scene.backgroundIntensity=(shore?.018+.06*(1-day):.018)+day*1.5;
     scene.environmentIntensity=.1+day*.4;
-    lamp.intensity=2.2+9*(1-day);
+    if(!room.switches)lamp.intensity=2.2+9*(1-day);
     renderer.toneMappingExposure=1.17;
     renderer.shadowMap.needsUpdate=true;
     $("hour").value=clock;
@@ -374,11 +393,63 @@ export async function walk(renderer,scene,model,room){
     camera.far=205;
     document.querySelector("footer span").textContent="WASD 移动 · Shift 快走 · 面向物体按 E";
     const {spots,minDot,moves}=room.observe, targets=Object.entries(spots);
-    const actions={Gate:()=>$("sash").click(),ReadLamp:()=>{lamp.visible=!lamp.visible}};
-    for(const key of ["DeckLamp","WestLamp"]){
-      const [a,b]=spots[key],bulb=new T.PointLight(0xffc881,28,7);
-      bulb.position.set(a/100,2.45,b/100);bulb.visible=false;scene.add(bulb);
-      actions[key]=()=>{bulb.visible=!bulb.visible};
+    const panels=room.lookout&&room.switches?room.observe.switches:{};
+    const lights={},pairs={};
+    const actions={Gate:()=>$("sash").click()};
+    for(const key of ["ReadLamp","DeckLamp","WestLamp"]){
+      if(!room.switches){
+        if(key==="ReadLamp"){lights[key]=lamp;continue}
+        const [a,b]=spots[key],bulb=new T.PointLight(0xffc881,28,7);
+        bulb.position.set(a/100,2.45,b/100);bulb.visible=false;scene.add(bulb);
+        lights[key]=bulb;
+        continue;
+      }
+      const cfg=room.observe.lamps[key];
+      pairs[key]=cfg.positions.map(([a,b,h])=>{
+        const bulb=key==="ReadLamp"?lamp:new T.PointLight(0xffc881);
+        bulb.position.set(a/100,h/100,b/100);
+        bulb.intensity=cfg.web;bulb.distance=cfg.radius/100;bulb.visible=false;
+        if(bulb!==lamp)scene.add(bulb);
+        return bulb;
+      });
+      lights[key]=pairs[key][0];
+    }
+    for(const [name,light] of Object.entries(lights)){
+      const panel=panels[name];
+      const parts=controls[name];
+      if(panel&&(!parts?.key||!parts?.pilot||!parts?.spring||parts.shades?.length!==room.observe.lamps[name].fixtures.length))throw Error("缺少灯控 "+name);
+      const moving=panel?[parts.key,parts.spring].map(n=>[n,n.position.clone()]):[];
+      actions[name]=()=>{
+        light.visible=!light.visible;
+        if(!panel)return;
+        const [a,b,h]=panel.axis,d=light.visible?-.0038*panel.scale:0;
+        for(const [item,home] of moving)item.position.copy(home).add(new T.Vector3(d*a,d*h,d*b));
+        parts.pilot.visible=light.visible;
+        for(const l of pairs[name])l.visible=light.visible;
+        for(const m of parts.shades)m.emissiveIntensity=light.visible?1:0;
+        renderer.shadowMap.needsUpdate=true;
+      };
+    }
+    // 包围盒取自原始模型，使用与 UE 相同的厘米坐标和实际门扇偏移。
+    const barriers=Object.entries(room.observe.barriers).map(([id,[lo,hi]])=>
+      [id,new T.Box3(new T.Vector3(...lo),new T.Vector3(...hi))]);
+    const ray=new T.Ray(),point=new T.Vector3(),box=new T.Box3();
+    function blocked(key,dx,dy,dz){
+      ray.origin.set(100*x,-100*y,100*room.eye);
+      ray.direction.set(dx,dy,dz);
+      const distance=ray.direction.length();
+      ray.direction.normalize();
+      for(const [id,bounds] of barriers){
+        box.copy(bounds);
+        if(id==="slider_73"){
+          if(key==="Gate")continue;
+          box.min.y+=sash.position.z*100;
+          box.max.y+=sash.position.z*100;
+        }
+        if(box.containsPoint(ray.origin)||
+           (ray.intersectBox(box,point)&&point.distanceTo(ray.origin)<distance))return true;
+      }
+      return false;
     }
     guideFocus=(stop,sec)=>{
       setFocus(stop?.[2]??null);
@@ -396,15 +467,17 @@ export async function walk(renderer,scene,model,room){
         const dx=a-100*x,dy=b+100*y,dz=h-100*room.eye;
         const dist=Math.hypot(dx,dy);
         if(dist>=r)continue;
-        const dot=dist<24&&actions[key]?1:(fx*dx+fy*dy+fz*dz)/Math.max(.01,Math.hypot(dx,dy,dz));
+        const panel=panels[key];
+        if(panel&&dx*panel.axis[0]+dy*panel.axis[1]+dz*panel.axis[2]>=0)continue;
+        const dot=dist<24&&!panel&&actions[key]?1:(fx*dx+fy*dy+fz*dz)/Math.max(.01,Math.hypot(dx,dy,dz));
         const rank=dot-.18*dist/r;
-        if(dot>=minDot&&rank>score){score=rank;found=key}
+        if(dot>=minDot&&rank>score&&!blocked(key,dx,dy,dz)){score=rank;found=key}
       }
       return found;
     }
     function prompt(){
       const s=focus||nearest();
-      const label=focus?"E · 返回漫游":s?"E · "+spots[s][4]:"";
+      const label=focus?"E · 返回漫游":s?"E · "+(lights[s]?spots[s][4].replace("开关",lights[s].visible?"关闭":"打开"):spots[s][4]):"";
       if(use.textContent!==label){
         use.hidden=!s;
         use.textContent=label;
@@ -459,6 +532,16 @@ export async function walk(renderer,scene,model,room){
       {label:"平台 · 长椅",eye:[-26.7,1.3],target:[-26.7,2.45,.56]},
       {label:"平台 · 望远镜",eye:[-29.75,-1.72],target:[-30.9,-1.72,1.43]}
     );
+    if(room.switches){
+      for(const [key,label,eye] of [
+        ["ReadLamp","阅读灯 · 灯杆开关",[1.47,1.42]],
+        ["DeckLamp","露台 · 门柱开关",[-3.94,2.32]],
+        ["WestLamp","平台 · 桥桩开关",[-21.75,.29]]
+      ]){
+        const [a,b,h]=spots[key];
+        room.prop_views.push({label,eye,target:[a/100,-b/100,h/100]});
+      }
+    }
     updateHint=prompt;
   }
   const props=$("props");
