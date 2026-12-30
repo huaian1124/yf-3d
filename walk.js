@@ -582,19 +582,53 @@ export async function walk(renderer,scene,model,room){
   window.addEventListener("keydown",e=>{
     if(e.code==="Space"&&!["BUTTON","INPUT","SELECT"].includes(e.target.tagName)){e.preventDefault();if(!e.repeat)play(!auto)}
     if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
-    if(held.includes(e.code)){e.preventDefault();play(false);keys.add(e.code)}
+    if(held.includes(e.code)&&(!e.repeat||keys.has(e.code))){e.preventDefault();play(false);keys.add(e.code)}
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
-  window.addEventListener("blur",()=>{keys.clear();play(false)});
   for(const b of document.querySelectorAll("[data-key]")){
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);play(false)};
     b.onlostpointercapture=()=>keys.delete(b.dataset.key);
   }
-  let drag=null;
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];play(false)};
+  let follow=true,drag=null;
+  const hint=$("look");
+  function stopLook(){
+    follow=false;drag=null;keys.clear();play(false);
+    hint.textContent="视角已固定 · 单击画面继续";
+    if(document.pointerLockElement===canvas)document.exitPointerLock();
+  }
+  window.addEventListener("keydown",e=>{if(e.key==="Escape")stopLook()});
+  window.addEventListener("blur",stopLook);
+  document.addEventListener("pointerlockchange",()=>{
+    if(document.pointerLockElement===canvas){
+      if(!follow)document.exitPointerLock();
+      else hint.textContent="自由环视 · Esc 退出";
+    }else stopLook();
+  });
+  canvas.onpointerdown=e=>{
+    if(e.button!==0)return;
+    play(false);
+    if(e.pointerType==="mouse"){
+      follow=true;
+      hint.textContent="鼠标转头 · Esc 固定";
+      // 浏览器拒绝锁定时，在画布内仍可直接转头。
+      if(!document.pointerLockElement)canvas.requestPointerLock?.()?.catch(()=>{});
+      return;
+    }
+    canvas.setPointerCapture(e.pointerId);
+    drag=[e.clientX,e.clientY];
+  };
+  canvas.onmousemove=e=>{
+    if(!follow||auto||exporting||drag||(!e.movementX&&!e.movementY))return;
+    if(focus)aim(e.movementX*.12,-e.movementY*.12,1);
+    else{
+      yaw+=e.movementX*.002;
+      pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.35,1.35);
+      dirty=true;
+    }
+  };
   canvas.onlostpointercapture=()=>drag=null;
   canvas.onpointermove=e=>{
-    if(!drag)return;
+    if(!drag||e.pointerType==="mouse")return;
     if(focus){
       aim((e.clientX-drag[0])*.18,(drag[1]-e.clientY)*.18,1);
       drag=[e.clientX,e.clientY];return;

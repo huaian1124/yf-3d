@@ -31,7 +31,7 @@ if equipped:
                           for key in CONFIG["lamps"][label]["fixtures"]]
 
 keys = {}
-for name in ("E","LeftShift","H","R","Up","Down","Left","Right","Equals","Hyphen","MouseScrollUp","MouseScrollDown"):
+for name in ("Escape","LeftMouseButton","E","LeftShift","H","R","Up","Down","Left","Right","Equals","Hyphen","MouseScrollUp","MouseScrollDown"):
     key = u.Key()
     key.import_text(name)
     keys[name] = key
@@ -145,7 +145,9 @@ def use():
 
 def pressed(name):
     if not pc.is_input_key_down(keys[name]):
-        held.discard(name)
+        # UE 切换输入模式时可能同时报告已松开和新按下，等状态一致再解锁。
+        if not pc.was_input_key_just_pressed(keys[name]):
+            held.discard(name)
         return False
     if name in held:
         return False
@@ -195,9 +197,36 @@ def guide(dt):
         hint("已到观景台    WASD 继续探索",3.)
 
 
+paused = False
+
+
+def pause_look(on):
+    global paused, guided
+    guided = False
+    if on:
+        move.stop_movement_immediately()
+        u.WidgetLibrary.set_input_mode_game_and_ui_ex(pc, None, u.MouseLockMode.DO_NOT_LOCK, False)
+    else:
+        u.WidgetLibrary.set_input_mode_game_only(pc)
+    pc.set_editor_property("show_mouse_cursor", on)
+    # 近看时已有一层输入锁，暂停和恢复必须成对增减。
+    pc.set_ignore_look_input(on)
+    pc.set_ignore_move_input(on)
+    paused = on
+    hint("视角已固定    单击画面继续" if on else "鼠标转头    Esc 固定视角")
+
+
 def tick(dt):
     global hint_time, running, slide, target, guided
     hint_time -= dt
+    if paused:
+        if pressed("LeftMouseButton"):
+            pause_look(False)
+        return
+    if pressed("Escape"):
+        pressed("LeftMouseButton")  # 已按住的鼠标要先松开，再单击恢复。
+        pause_look(True)
+        return
     if pressed("E"):
         guided = False
         use()
@@ -233,7 +262,7 @@ def tick(dt):
             hint_time = .18
 
 
-hint("全程导览    WASD 接管漫游" if guided else "WASD 移动    Shift 快走    E 互动    H 帮助",3.)
+hint("全程导览    WASD 接管漫游" if guided else "鼠标转头    Esc 固定视角    WASD 移动    Shift 快走    E 互动    H 帮助",3.)
 handle = u.register_slate_post_tick_callback(tick)
 u.log("YF Walk interactions ready")
 
