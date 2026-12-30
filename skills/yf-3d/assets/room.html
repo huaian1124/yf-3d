@@ -6,11 +6,7 @@
 <title>午后书房 · YF 3D</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#24201a;color:white;font:14px system-ui,sans-serif}
-canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:default}
-#look{position:fixed;top:25px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:20px;background:#172921cc;color:#fff4da;pointer-events:none;font-size:13px;white-space:nowrap}
-@media(max-width:1160px){#look{top:78px;padding:4px 12px;font-size:12px}}
-@media(max-width:940px){#look{top:62px}}
-@media(pointer:coarse){#look{display:none}}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 header,footer,output{position:fixed;left:0;width:100%;display:flex;align-items:center;gap:12px;padding:28px 4vw;pointer-events:none}
 header{top:0;background:linear-gradient(#130d0766,transparent)}b{display:block;letter-spacing:.14em;font:600 24px serif}
 small{letter-spacing:.22em;font-size:10px}footer{bottom:0;background:linear-gradient(transparent,#130d0799)}
@@ -39,16 +35,15 @@ body:has(.returning) :is(footer,aside,nav){display:none}
 </style>
 </head>
 <body id="walk">
-<canvas aria-label="午后书房。按 WASD 或单击画面进入连续环视，移动鼠标转头，Esc 固定视角，触屏拖动转向，WASD 或方向键移动"></canvas>
-<div id="look" role="status">按 WASD 或单击画面 · 进入连续环视</div>
+<canvas aria-label="午后书房。拖动转向，WASD 或方向键移动"></canvas>
 <header><div><small>YF 3D · ROOM 01</small><b>午后书房</b></div><select hidden id="props" aria-label="查看摆件"><option value="">查看摆件</option></select><button id="meter" title="显示绘制次数及视点坐标">性能</button></header>
 <div id="observe">
-<div id="tools" hidden><span>鼠标或方向键观察</span><div id="scale" hidden>
+<div id="tools" hidden><span>拖动或方向键观察</span><div id="scale" hidden>
 <button id="minus" aria-label="缩小">−</button><span id="power" aria-label="相对放大倍数">1.00×</span><button id="plus" aria-label="放大">+</button></div>
 <button id="reset-view" title="R">复位</button></div>
 <button hidden id="use">互动</button>
 </div>
-<footer><button id="tour">自动漫游</button><button id="home">回到入口</button><span>W A S D 移动　·　空格播放或暂停</span></footer>
+<footer><button id="tour">自动漫游</button><button id="home">回到入口</button><span>拖动环视　·　W A S D 移动　·　空格播放或暂停</span></footer>
 <nav aria-label="移动"><button data-key="KeyW" style="grid-column:2" aria-label="前进">▲</button><button data-key="KeyA" style="grid-column:1" aria-label="左移">◀</button><button data-key="KeyS" aria-label="后退">▼</button><button data-key="KeyD" aria-label="右移">▶</button></nav>
 <aside hidden><button hidden id="weather">风雾开</button><button id="door">开门</button><button id="sash">开窗</button><button id="shade">收帘</button><button id="cycle">昼夜循环</button><input id="hour" type="range" aria-label="时刻" min="0" max="24" step="0.1" value="15"><span id="clock">15:00</span></aside>
 <output>正在载入书房…</output>

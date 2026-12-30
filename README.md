@@ -2,6 +2,8 @@
 
 用 [Bob](https://github.com/Bndrwe/bob) 把需求或参考图做成可编辑模型、场景、交互页和视频。使用 Codex 技能时，由助手把自然语言拆成毫米制计划或 Bob 脚本。独立命令行也支持内置品类的中文短句。
 
+[下载 v5.30.4](https://github.com/huaian1124/yf-3d/releases/tag/v5.30.4) · [互动湖屋 · 恢复拖动转向](https://github.com/huaian1124/yf-3d/releases/download/v5.30.4/yf-3d-gallery-v5.30.4.zip) · [操作说明](skills/yf-3d/references/realtime.md#网页拖动转向)
+
 [下载 v5.30.3](https://github.com/huaian1124/yf-3d/releases/tag/v5.30.3) · [互动湖屋 · 连续环视](https://github.com/huaian1124/yf-3d/releases/download/v5.30.3/yf-3d-gallery-v5.30.3.zip) · [操作说明](skills/yf-3d/references/realtime.md#鼠标跟随视角)
 
 [下载 v5.30.2](https://github.com/huaian1124/yf-3d/releases/tag/v5.30.2) · [互动湖屋 · 修复鼠标越界跳转](https://github.com/huaian1124/yf-3d/releases/download/v5.30.2/yf-3d-gallery-v5.30.2.zip) · [操作说明](skills/yf-3d/references/realtime.md#鼠标跟随视角)
@@ -267,7 +269,7 @@ py -3 -X utf8 tests/check_ue.py gallery/shore --project D:/Projects/Lakeside
 
 ![露台望向湖面的 RTX 静帧](docs/shore.png)
 
-新增 --terrace，保留书房与玄关，经玻璃移门走到木台和栈桥。打开网页后按自动漫游，或者打开露台门，单击画面后移动鼠标转向左侧，使用 WASD 行走。风雾按钮切换植被风场和湖雾，时间滑块控制天空、室内灯与栈桥灯。
+新增 --terrace，保留书房与玄关，经玻璃移门走到木台和栈桥。打开网页后按自动漫游，或者打开露台门，按住鼠标左键拖动转向左侧，使用 WASD 行走。风雾按钮切换植被风场和湖雾，时间滑块控制天空、室内灯与栈桥灯。
 
 ![实时夜间漫游截图](docs/shore-night.png)
 
@@ -286,7 +288,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/reading-room.json shore --
 | --- | --- |
 | ![原版](docs/reading-room.png) | ![实时夜景](docs/lakeside-night.png) |
 
-下载单文件网页后在支持 WebGL 2 的桌面浏览器中打开，按 WASD 或单击画面进入连续环视，Esc 释放鼠标，WASD 移动。点击开门后按 S 进入身后的玄关，点击开窗或收帘观察日光，拖动时钟或开启昼夜循环。样例包内含静帧、1080p60 漫游视频、GLB、可编辑脚本及验收记录。
+下载单文件网页后在支持 WebGL 2 的桌面浏览器中打开，按住鼠标左键拖动环视，WASD 移动。点击开门后按 S 进入身后的玄关，点击开窗或收帘观察日光，拖动时钟或开启昼夜循环。样例包内含静帧、1080p60 漫游视频、GLB、可编辑脚本及验收记录。
 
 新增共用的扫描材质、4K 环境图、枝叶与织物细节。硬件与限制见 [验收记录](docs/lakeside.md)，素材来源及安装说明见 [湖畔书房](skills/yf-3d/references/lakeside.md)。首次准备在源码根目录执行以下命令，渲染命令需要 Bob、RTX 环境、numpy、Pillow、OpenCV、Playwright 和 FFmpeg。
 
@@ -307,7 +309,7 @@ py -3 -X utf8 $entry examples/reading-room.json study --room --size 800 450 --sp
 py -3 -X utf8 $entry examples/reading-room.json walkthrough --room --rtx --size 1920 1080 --spp 128 --mp4 --seconds 8
 ~~~
 
-打开 viewer.html，按 WASD 或单击画面进入连续环视，Esc 释放鼠标，用 WASD 或方向键行走。也可点击自动漫游，手机尺寸下有触控方向键。网页在本地运行。静帧可用 Bob 或 RTX，漫游视频由 Three.js 渲染。详细范围见 [室内漫游](skills/yf-3d/references/room.md)，性能测量见 [阅读室验收](docs/reading-room.md)。
+打开 viewer.html，按住鼠标左键拖动环视，用 WASD 或方向键行走。也可点击自动漫游，手机尺寸下有触控方向键。网页在本地运行。静帧可用 Bob 或 RTX，漫游视频由 Three.js 渲染。详细范围见 [室内漫游](skills/yf-3d/references/room.md)，性能测量见 [阅读室验收](docs/reading-room.md)。
 
 ## 3.3 实拍梅瓶与多物体陈列
 
@@ -462,7 +464,7 @@ py -3 -X utf8 $entry examples/volume.json dial --rtx --edit "body.size=[118,68,2
 ## 先试一遍
 
 1. 安装 Python 3.10+ 与 [Bob CLI](https://github.com/Bndrwe/bob#how-to-use-it)。建议使用 [1.0.2](https://github.com/Bndrwe/bob/releases/tag/v1.0.2)。先在终端确认 `bob version` 和 `bob spec` 正常。上游 Windows 安装方案使用 WSL。任何支持标准输入、JSON 和整场景 GLB 的兼容 Bob 命令都可以尝试。
-2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v5.30.3.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
+2. 下载并解压 [源码](https://github.com/huaian1124/yf-3d/archive/refs/tags/v5.30.4.zip)，在仓库根目录运行以下 PowerShell 命令。基础模式只需 Python 标准库和 Bob。
 
 ~~~powershell
 py -3 -X utf8 skills/yf-3d/scripts/render.py examples/camera.pipe output --web --gif
@@ -526,7 +528,7 @@ py -3 -X utf8 skills/yf-3d/scripts/render.py examples/pcb.pipe board-angles --rt
 
 ## 安装技能
 
-从 Release 下载 `yf-3d-v5.30.3.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
+从 Release 下载 `yf-3d-v5.30.4.zip`，将其中的 `yf-3d` 目录放到 `~/.codex/skills/`，确保路径为 `~/.codex/skills/yf-3d/SKILL.md`。该包包含已构建的网页预览器。也可直接复制仓库里的 `skills/yf-3d` 目录。
 
 > 使用 $yf-3d 制作一台橘色复古相机。用 Bob 检查零件并导出 GLB，再交付一张 RTX 产品图、离线交互页和转台 GIF。
 
