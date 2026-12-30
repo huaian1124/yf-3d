@@ -241,7 +241,7 @@ export async function walk(renderer,scene,model,room){
       x=value(1)/100;y=-value(2)/100;
       yaw=T.MathUtils.degToRad(value(3)+90);pitch=T.MathUtils.degToRad(value(4));
       if(!sliding){sliding=true;$("sash").textContent="关露台门"}
-      guideFocus(views.find(([lo,hi])=>sec>=lo&&sec<hi)?.[2]);
+      guideFocus(views.find(([lo,hi])=>sec>=lo&&sec<hi),sec);
       return;
     }
     const u=T.MathUtils.smoothstep(t,0,1);
@@ -290,8 +290,19 @@ export async function walk(renderer,scene,model,room){
     camera.position.set(x,room.eye,-y);
     camera.rotation.set(pitch,-yaw,0,"YXZ");
     if(focus){
-      const [a,b,h]=focus[4],[u,v,z]=focus[5];
-      camera.position.set(a,h,-b);camera.lookAt(u,z,-v);
+      const [[a,b,h],[u,v,z]]=views[focus];
+      const dx=a-u,dy=v-b,dz=h-z;
+      const radius=Math.hypot(dx,dy,dz);
+      const az=Math.atan2(dy,dx)+T.MathUtils.degToRad(turn);
+      const el=Math.asin(dz/radius)-T.MathUtils.degToRad(tilt);
+      const d=radius*Math.cos(el),rx=d*Math.cos(az),ry=radius*Math.sin(el),rz=d*Math.sin(az);
+      if(focus==="Read"){
+        camera.position.set(u+rx,z+ry,-v+rz);
+        camera.lookAt(u,z,-v);
+      }else{
+        camera.position.set(a,h,-b);
+        camera.lookAt(a-rx,h-ry,-b-rz);
+      }
     }
     if(transition){
       const f=T.MathUtils.smoothstep(elapsed-transition.start,0,transition.duration);
@@ -330,59 +341,100 @@ export async function walk(renderer,scene,model,room){
     $("tour").textContent=auto?"暂停漫游":phase>=1?"重新漫游":phase?"继续漫游":"自动漫游";
   }
   let updateHint=null;
-  let focus=null,transition=null;
+  let focus=null,transition=null,turn=0,tilt=0,zoom=1;
+  const views={
+    Read:[[-.21,.46,.73],[-.32,.74,.596],28],
+    SeatA:[[-26.7,2.45,1.12],[-39,-12,.5],58],
+    SeatB:[[-26.7,-2.45,1.12],[-39,12,.5],58],
+    Scope:[[-31.45,-1.72,1.44],[-73,10,3.2],15]
+  };
   function setFocus(next){
     if(next===focus)return;
-    // 从当前实际视角开始，连按返回时也能平滑反向。
     transition={position:camera.position.clone(),rotation:camera.quaternion.clone(),
       fov:camera.fov,start:elapsed,duration:next ? .35 : .28};
-    focus=next;
+    focus=next;turn=tilt=0;zoom=1;
   }
   function focusFov(){
+    if(!focus)return 58;
     // 竖屏也要完整保留两侧镜腿。
-    return focus?.[3]==="近看眼镜"?Math.max(28,T.MathUtils.radToDeg(2*Math.atan(.35/camera.aspect))):focus?.[6]??58;
+    const base=focus==="Read"?Math.max(28,T.MathUtils.radToDeg(2*Math.atan(.35/camera.aspect))):views[focus][2];
+    return T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(base/2))/zoom));
+  }
+  function aim(dx,dy,factor){
+    if(!focus)return;
+    const kind=focus.startsWith("Seat")?"Seat":focus;
+    const [limit,min,max,low,high]=room.observe.limits[kind];
+    const speed=(kind==="Scope" ? .45 : 1)/zoom;
+    turn=T.MathUtils.clamp(turn+dx*speed,-limit,limit);
+    tilt=T.MathUtils.clamp(tilt+dy*speed,min,max);
+    zoom=T.MathUtils.clamp(zoom*factor,low,high);
+    camera.fov=focusFov();camera.updateProjectionMatrix();dirty=true;
   }
   if(room.lookout){
     camera.far=205;
-    document.querySelector("footer span").textContent="WASD 移动 · Shift 快走 · E 互动";
-    const spots=[
-      [-.32,.74,1.75,"近看眼镜",[-.22,.46,.74],[-.32,.74,.596],26],
-      [-3.44,0,1.75,"推拉玻璃门",null,null,null,()=>$("sash").click()],
-      [1.96,2.15,1.67,"开关落地灯",null,null,null,()=>{lamp.visible=!lamp.visible}],
-      [-26.7,2.45,1.65,"坐下赏湖",[-26.7,2.45,1.12],[-39,-12,.5],58],
-      [-26.7,-2.45,1.65,"坐下赏湖",[-26.7,-2.45,1.12],[-39,12,.5],58],
-      [-30.9,-1.72,1.53,"望远镜",[-31.45,-1.72,1.44],[-73,10,3.2],15]
-    ];
-    for(const [x,y,z,label] of [[-4.8,2.56,2.05,"开关栈桥灯"],[-22.2,0,1.55,"开关平台灯"]]){
-      const bulb=new T.PointLight(0xffc881,28,7);
-      bulb.position.set(x,2.45,-y);bulb.visible=false;scene.add(bulb);
-      spots.push([x,y,z,label,null,null,null,()=>{bulb.visible=!bulb.visible}]);
+    document.querySelector("footer span").textContent="WASD 移动 · Shift 快走 · 面向物体按 E";
+    const {spots,minDot,moves}=room.observe, targets=Object.entries(spots);
+    const actions={Gate:()=>$("sash").click(),ReadLamp:()=>{lamp.visible=!lamp.visible}};
+    for(const key of ["DeckLamp","WestLamp"]){
+      const [a,b]=spots[key],bulb=new T.PointLight(0xffc881,28,7);
+      bulb.position.set(a/100,2.45,b/100);bulb.visible=false;scene.add(bulb);
+      actions[key]=()=>{bulb.visible=!bulb.visible};
     }
-    const views={Read:spots[0],SeatA:spots[3],Scope:spots[5]};
-    guideFocus=name=>setFocus(views[name]||null);
+    guideFocus=(stop,sec)=>{
+      setFocus(stop?.[2]??null);
+      if(!focus)return;
+      const [start,end]=stop,[dx,dy,m]=moves[focus];
+      const k=T.MathUtils.smoothstep(sec,start+.42,end-.16);
+      turn=k*dx;tilt=k*dy;zoom=1+k*(m-1);
+      camera.fov=focusFov();camera.updateProjectionMatrix();
+    };
     const use=$("use");
     function nearest(){
-      let found=null,dist=Infinity;
-      for(const s of spots){
-        const r=Math.hypot(x-s[0],y-s[1]);
-        if(r<s[2]&&r<dist){dist=r;found=s}
+      let found=null,score=-2;
+      const fx=Math.sin(yaw)*Math.cos(pitch),fy=-Math.cos(yaw)*Math.cos(pitch),fz=Math.sin(pitch);
+      for(const [key,[a,b,h,r]] of targets){
+        const dx=a-100*x,dy=b+100*y,dz=h-100*room.eye;
+        const dist=Math.hypot(dx,dy);
+        if(dist>=r)continue;
+        const dot=dist<24&&actions[key]?1:(fx*dx+fy*dy+fz*dz)/Math.max(.01,Math.hypot(dx,dy,dz));
+        const rank=dot-.18*dist/r;
+        if(dot>=minDot&&rank>score){score=rank;found=key}
       }
       return found;
     }
     function prompt(){
-      const s=nearest();
-      use.hidden=!focus&&!s;
-      const label=focus?"E · 返回漫游":s?"E · "+s[3]:"";
+      const s=focus||nearest();
+      const label=focus?"E · 返回漫游":s?"E · "+spots[s][4]:"";
       if(use.textContent!==label){
+        use.hidden=!s;
         use.textContent=label;
         use.classList.toggle("returning",!!focus);
+        $("tools").hidden=!focus;
+        $("scale").hidden=!!focus?.startsWith("Seat");
+      }
+      if(focus){
+        const v=zoom.toFixed(2)+"×";
+        if($("power").textContent!==v)$("power").textContent=v;
       }
     }
+    function lens(factor){
+      if(!focus)return;
+      play(false);
+      if(!factor){zoom=1;turn=tilt=0}
+      aim(0,0,factor||1);
+    }
+    $("minus").onclick=()=>lens(1/1.15);
+    $("plus").onclick=()=>lens(1.15);
+    $("reset-view").onclick=()=>lens(0);
+    canvas.addEventListener("wheel",e=>{
+      if(!focus||e.ctrlKey)return;
+      e.preventDefault();lens(Math.exp(-T.MathUtils.clamp(e.deltaY,-150,150)*.0014));
+    },{passive:false});
     use.onclick=()=>{
       keys.clear();play(false);
       const s=nearest();
       if(focus)setFocus(null);
-      else if(s?.[7])s[7]();
+      else if(actions[s])actions[s]();
       else setFocus(s);
       dirty=true;prompt();use.blur();
     };
@@ -394,7 +446,11 @@ export async function walk(renderer,scene,model,room){
       },true);
     }
     window.addEventListener("keydown",e=>{
+      if(e.ctrlKey||e.altKey||e.metaKey)return;
       if(e.code==="KeyE"&&!e.repeat&&!use.hidden)use.click();
+      if(focus&&e.code==="KeyR")lens(0);
+      if(focus&&["Equal","Minus","NumpadAdd","NumpadSubtract"].includes(e.code))
+        lens(["Equal","NumpadAdd"].includes(e.code)?1.12:1/1.12);
     });
     room.prop_views??=[];
     room.prop_views.push(
@@ -448,7 +504,11 @@ export async function walk(renderer,scene,model,room){
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];play(false)};
   canvas.onlostpointercapture=()=>drag=null;
   canvas.onpointermove=e=>{
-    if(!drag||focus)return;
+    if(!drag)return;
+    if(focus){
+      aim((e.clientX-drag[0])*.18,(drag[1]-e.clientY)*.18,1);
+      drag=[e.clientX,e.clientY];return;
+    }
     yaw-=(e.clientX-drag[0])*.004;
     pitch=T.MathUtils.clamp(pitch+(e.clientY-drag[1])*.004,-1.35,1.35);
     drag=[e.clientX,e.clientY];dirty=true;
@@ -484,7 +544,11 @@ export async function walk(renderer,scene,model,room){
       if(phase>=1)play(false);
       dirty=true;
     }
-    if(keys.size&&focus&&guideFocus)guideFocus();
+    if(keys.size&&focus){
+      if(["KeyW","KeyA","KeyS","KeyD"].some(k=>keys.has(k)))setFocus(null);
+      else aim((keys.has("ArrowRight")-keys.has("ArrowLeft"))*dt*48,
+               (keys.has("ArrowUp")-keys.has("ArrowDown"))*dt*34,1);
+    }
     if(keys.size&&!focus){move(dt);dirty=true}
     if(updateHint)updateHint();
     if(dirty){

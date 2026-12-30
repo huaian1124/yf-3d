@@ -204,6 +204,9 @@ def walk_check(name, points, layout, report):
 def save_profile(path, report, values, points, layout):
     template = (Path(__file__).resolve().parents[1] / "assets/profile.html").read_text("utf8")
     payload = dict(report=report, values=values, track=points, layout=layout)
+    if report.get("guide") and report.get("complete"):
+        from trail import TRAIL
+        payload["views"] = TRAIL["views"]
     data = json.dumps(payload, allow_nan=False).replace("<", r"\u003c")
     with path.with_suffix(".html").open("x", encoding="utf8") as out:
         out.write(template.replace("__DATA__", data))

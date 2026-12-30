@@ -12,18 +12,11 @@ move = pawn.get_movement_component()
 actors = {a.get_actor_label(): a for a in u.GameplayStatics.get_all_actors_of_class(world, u.Actor)}
 doors = [(a, a.get_actor_location()) for name, a in actors.items()
          if name.startswith(("slider_", "sash_")) or name == "Guard_gate"]
-spots = {
-    "Read": (-32,-74,175,"近看书和眼镜"),
-    "Gate": (-344,0,175,"开关玻璃门"),
-    "ReadLamp": (196,-215,167,"开关落地灯"),
-    "DeckLamp": (-480,-256,205,"开关栈桥灯"),
-    "WestLamp": (-2220,0,155,"开关观景台灯"),
-    "SeatA": (-2670,-245,165,"坐下赏湖"),
-    "SeatB": (-2670,245,165,"坐下赏湖"),
-    "Scope": (-3090,172,153,"使用望远镜"),
-}
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from observe import SPOTS as spots, constrain, fov, pick, demonstration
+
 keys = {}
-for name in ("E","LeftShift","H"):
+for name in ("E","LeftShift","H","R","Up","Down","Left","Right","Equals","Hyphen","MouseScrollUp","MouseScrollDown"):
     key = u.Key()
     key.import_text(name)
     keys[name] = key
@@ -42,9 +35,54 @@ def hint(message, seconds=1.5):
 
 def nearby():
     p = pawn.get_actor_location()
-    options = [(math.hypot(p.x-x,p.y-y),name) for name,(x,y,r,_) in spots.items()
-               if (p.x-x)**2 + (p.y-y)**2 < r*r]
-    return min(options)[1] if options else None
+    rot = pc.get_control_rotation()
+    yaw, pitch = math.radians(rot.yaw), math.radians(rot.pitch)
+    return pick((p.x,p.y,p.z),(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch)))
+
+
+# 每次从原始相机摆位出发，避免反复进入特写时积累漂移。
+cameras = {}
+for name in ("Read","SeatA","SeatB","Scope"):
+    camera=actors["View_"+name]
+    cameras[name]=(camera,camera.get_actor_location(),camera.get_actor_rotation(),camera.camera_component.get_editor_property("field_of_view"))
+angles = (0.,0.,1.)
+
+
+def inspect_view(yaw, pitch, zoom):
+    global angles
+    angles = constrain(focus,yaw,pitch,zoom)
+    pan,tilt,power = angles
+    cam,start,rotation,base = cameras[focus]
+    if focus=="Read":
+        # 环绕鼻梁，保持相机在书面以上。
+        center = u.Vector(*spots["Read"][:3])
+        delta = start-center
+        distance = math.hypot(delta.x,delta.y,delta.z)
+        a = math.atan2(delta.y,delta.x)+math.radians(pan)
+        b = math.asin(delta.z/distance)-math.radians(tilt)
+        arm = distance*math.cos(b)
+        cam.set_actor_location(center+u.Vector(arm*math.cos(a),arm*math.sin(a),distance*math.sin(b)),False,True)
+    cam.set_actor_rotation(u.Rotator(pitch=rotation.pitch+tilt,yaw=rotation.yaw+pan,roll=0),False)
+    cam.camera_component.set_field_of_view(fov(base,power))
+
+
+def adjust(dt):
+    global guided
+    pan,tilt,power = angles
+    dx,dy = pc.get_input_mouse_delta()
+    def axis(a,b):
+        return int(pc.is_input_key_down(keys[a]))-int(pc.is_input_key_down(keys[b]))
+    dx = dx*.105 + axis("Right","Left")*dt*48
+    dy = dy*.105 + axis("Up","Down")*dt*34
+    dz = axis("Equals","Hyphen")*dt + .14*(int(pc.was_input_key_just_pressed(keys["MouseScrollUp"]))-int(pc.was_input_key_just_pressed(keys["MouseScrollDown"])))
+    reset = pressed("R")
+    if reset or dx or dy or dz:
+        guided = False
+        if reset:
+            inspect_view(0.,0.,1.)
+        else:
+            speed = (.45 if focus=="Scope" else 1.)/power
+            inspect_view(pan+dx*speed,tilt+dy*speed,power*math.exp(dz))
 
 
 def use():
@@ -70,10 +108,11 @@ def use():
         pc.set_ignore_move_input(True)
         pc.set_ignore_look_input(True)
         pawn.set_actor_hidden_in_game(True)
-        pc.set_view_target_with_blend(actors["View_"+name],.35)
         focus = name
+        inspect_view(0.,0.,1.)
+        pc.set_view_target_with_blend(actors["View_"+name],.35)
     else:
-        hint("请靠近茶几、玻璃门、落地灯、平台长椅或望远镜")
+        hint("请靠近并面向茶几、玻璃门、灯、长椅或望远镜")
 
 
 def pressed(name):
@@ -89,7 +128,6 @@ def pressed(name):
 # 导览使用实际 Walk 碰撞球和同一套互动逻辑。手动输入随时接管。
 guided = os.environ.get("YF_WALK_GUIDE") == "1"
 if guided:
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
     from trail import SECONDS, pose, view
     elapsed = 0.
     for name in "WASD":
@@ -121,6 +159,8 @@ def guide(dt):
             return
         use()
         u.log("YF guide focus "+str(focus))
+    if focus:
+        inspect_view(*demonstration(focus,elapsed))
     if elapsed >= SECONDS:
         guided = False
         u.log("YF guide complete")
@@ -135,6 +175,8 @@ def tick(dt):
         use()
     elif guided:
         guide(dt)
+    if focus:
+        adjust(dt)
     if pressed("H"):
         hint("WASD 移动    Shift 快走    E 互动或返回    沿木桥前往观景台",4.)
     fast = pc.is_input_key_down(keys["LeftShift"])
@@ -149,9 +191,12 @@ def tick(dt):
         for a,pos in doors:
             a.set_actor_location(pos+u.Vector(0,(slide-1.)*157.5,0),False,True)
     if hint_time <= 0:
-        spot = nearby()
-        if focus or spot:
-            hint("E  返回漫游" if focus else "E  "+spots[spot][3],.65)
+        spot = None if focus else nearby()
+        if focus:
+            extra = "" if focus.startswith("Seat") else f"   滚轮或 ± 变焦 {angles[2]:.1f}×"
+            hint("鼠标或方向键观察"+extra+"   R 复位   E 返回",.65)
+        elif spot:
+            hint("E  "+spots[spot][4],.65)
         else:
             hint_time = .18
 

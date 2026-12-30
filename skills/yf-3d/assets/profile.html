@@ -13,6 +13,8 @@ output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}b
 #walk:not([hidden]){display:grid;grid-template-columns:minmax(245px,1fr) 1.35fr;align-items:center;gap:16px;margin-top:18px;padding-top:14px;border-top:1px solid #d4dcd5}
 #map{width:100%;height:274px;background:#f4f8f6;cursor:default;margin:0;border-radius:8px}#position{font:14px Consolas,monospace}
 @media(max-width:680px){#walk:not([hidden]){grid-template-columns:1fr}}
+#views:not(:empty){gap:8px;margin-top:16px}#views button{background:#e8f0eb;color:#14564c}
+#views button[aria-pressed=true]{background:#164f47;color:white}#part{display:block;margin-top:6px}
 </style>
 <header><small>YF 3D　/　UE　/　正常窗口</small><small id="config"></small></header>
 <h1 id="title"></h1>
@@ -20,16 +22,17 @@ output{font-variant-numeric:tabular-nums}footer{margin-top:18px;font-size:14px}b
 <section id="stats"></section>
 <canvas aria-label="横轴为采样时间，纵轴为每帧耗时，橙色表示超过目标帧耗时"></canvas>
 <input type="range" min="0" id="slider" aria-label="查看帧号">
-<header><output></output><button>定位最慢帧</button></header>
+<header><output></output><button id="worst">定位最慢帧</button><button hidden id="all">恢复全程</button></header>
+<section id="views" aria-label="定位导览观察段"></section><small id="part"></small>
 <aside id="walk" hidden>
 <div><b id="distance"></b><span id="motion"></span><p id="position"></p><small>俯视轨迹 · 1 格 1 米<br>蓝绿为已走路线，箭头表示当前朝向。<br>UE 坐标 +X 向右，+Y 向下。<br>如有平面图，灰块为建模时的物件范围。</small></div>
 <canvas id="map" aria-label="自由漫游俯视轨迹和当前视线"></canvas>
 </aside>
 </main>
-<footer>点击图表或拖动滑块查看每一帧。虚线为目标帧耗时，橙色表示超出。时间从运动段首个采样间隔开始计算。结果受当前场景和系统负载影响，不能用来判断输入延迟。</footer>
+<footer>点击图表或拖动滑块查看每一帧。选择观察段可放大局部，顶部统计保留全程数值。虚线为目标帧耗时，橙色表示超出。时间从运动段首个采样间隔开始计算。结果受当前场景和系统负载影响，不能用来判断输入延迟。</footer>
 <script id="data" type="application/json">__DATA__</script>
 <script>
-const $=s=>document.querySelector(s),{report:r,values,track,layout}=JSON.parse($("#data").textContent);
+const $=s=>document.querySelector(s),{report:r,values,track,layout,views=[]}=JSON.parse($("#data").textContent);
 const slider=$("#slider"),canvas=$("canvas"),g=canvas.getContext("2d"),budget=1000/r.hz;
 const names={Walk:"自由漫游",Turn:"快速转身",Route:"自动导览",Ready:"预热导览"};
 $("#title").textContent=(r.guide?"林岸全程导览":names[r.scene])+" · 帧耗时";
@@ -41,8 +44,29 @@ if(r.gpu_ms)$("footer").prepend("蓝线表示 GPU 耗时，竖条表示整帧耗
 if(r.scene==="Walk"&&!track)$("footer").prepend("未获得完整视点记录，只展示帧耗时。");
 if(r.preroll_frames)$("footer").prepend("另有 "+r.preroll_frames+" 帧预热，峰值 "+r.preroll_peak_ms+" 毫秒，图中只展示运动段。");
 let end=0;
-const times=values.map(v=>{const t=end;end+=v;return t}),topMs=Math.ceil(Math.max(budget,...values,...(r.gpu_ms||[]))/5)*5;
+const times=values.map(v=>{const t=end;end+=v;return t});
+let left=0,right=end,topMs;
+function selectRange(lo,hi,at){
+ slider.min=lo;slider.max=hi;slider.value=at;
+ left=times[lo];right=times[hi]+values[hi];
+ const peak=Math.max(budget,...values.slice(lo,hi+1),...(r.gpu_ms?.slice(lo,hi+1)??[]));
+ topMs=Math.ceil(peak/5)*5;
+ $("#all").hidden=lo===0&&hi===values.length-1;
+ draw();
+}
 slider.max=values.length-1;
+const segments=views.map(([a,b,key])=>{
+ const ids=times.map((t,i)=>t>=a*1000&&t<b*1000?i:-1).filter(i=>i>=0);
+ if(!ids.length)return null;
+ const peak=ids.reduce((j,k)=>values[k]>values[j]?k:j);
+ const ms=ids.reduce((sum,i)=>sum+values[i],0);
+ const name={Read:"眼镜",SeatA:"长椅",Scope:"望远镜"}[key]||key;
+ const button=document.createElement("button");
+ button.textContent=name+"最慢帧";
+ button.onclick=()=>selectRange(ids[0],ids.at(-1),peak);
+ $("#views").append(button);
+ return {button,a,b,summary:name+" · "+a+"–"+b+" 秒 · 平均 "+(1000*ids.length/ms).toFixed(2)+" FPS · 最慢 "+values[peak].toFixed(2)+" ms"};
+}).filter(Boolean);
 function drawWalk(i){
  const c=$("#map"),ctx=c.getContext("2d"),w=c.clientWidth,h=274,d=devicePixelRatio;
  c.width=w*d;c.height=h*d;ctx.scale(d,d);
@@ -96,21 +120,36 @@ if(track){
 }
 function draw(){
  const w=canvas.clientWidth,d=devicePixelRatio,i=+slider.value;canvas.width=w*d;canvas.height=270*d;g.scale(d,d);
- const x=t=>40+t*(w-60)/end,y=v=>238-v*215/topMs;
+ const x=t=>40+(t-left)*(w-60)/(right-left),y=v=>238-v*215/topMs;
  function line(a,b,c,d,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
  g.fillStyle="#51655d";g.font="12px sans-serif";g.fillText("ms",3,12);
  for(let j=0;j<=4;j++){const v=topMs*j/4;line(40,y(v),w-20,y(v),"#dde6e0");g.fillText(+v.toFixed(1),2,y(v)+4)}
- for(let j=0;j<=Math.round(end/1000);j+=r.guide?(w<500?8:4):(w<500?7:2))g.fillText(j+"s",x(j*1000)-7,260);
- values.forEach((v,k)=>line(x(times[k]),238,x(times[k]),y(v),v>budget?"#c85c25":"#0a786a"));
+ const divisions=w<500?2:6;
+ for(let j=0;j<=divisions;j++){
+  const t=left+(right-left)*j/divisions;
+  g.fillText(+(t/1000).toFixed(2)+"s",x(t)-18,260);
+ }
+ for(let k=+slider.min;k<=+slider.max;k++){
+  const v=values[k];line(x(times[k]),238,x(times[k]),y(v),v>budget?"#c85c25":"#0a786a");
+ }
  if(r.gpu_ms){
   g.beginPath();g.strokeStyle="#253362";g.lineWidth=1;
-  r.gpu_ms.forEach((v,k)=>g.lineTo(x(times[k]),y(v)));g.stroke();
+  for(let k=+slider.min;k<=+slider.max;k++)g.lineTo(x(times[k]),y(r.gpu_ms[k]));g.stroke();
  }
  g.setLineDash([4,4]);line(40,y(budget),w-20,y(budget),"#344641");g.setLineDash([]);
  line(x(times[i]),18,x(times[i]),238,"#1c2926");
  if(track)drawWalk(i);
+ $("#part").textContent="";
+ for(const s of segments){
+  const active=times[i]>=s.a*1000&&times[i]<s.b*1000;
+  s.button.setAttribute("aria-pressed",String(active));
+  if(active)$("#part").textContent=s.summary;
+ }
  $("output").textContent="第 "+(i+1)+" / "+values.length+" 帧　"+(times[i]/1000).toFixed(3)+" 秒　"+values[i].toFixed(2)+" 毫秒"+(r.gpu_ms?" · GPU "+r.gpu_ms[i].toFixed(2)+" 毫秒":"")+(r.adaptive&&r.scale_trace?" · 内部比例 "+r.scale_trace[i].toFixed(1)+"%":"");
 }
-canvas.onclick=e=>{const t=(e.offsetX-40)*end/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
-slider.oninput=draw;window.onresize=draw;$("button").onclick=()=>{slider.value=r.worst_frame-1;draw()};$("button").click();
+canvas.onclick=e=>{const t=left+(e.offsetX-40)*(right-left)/(canvas.clientWidth-60);slider.value=Math.max(0,times.findLastIndex(v=>v<=t));draw()};
+slider.oninput=draw;window.onresize=draw;
+$("#all").onclick=()=>selectRange(0,values.length-1,+slider.value);
+$("#worst").onclick=()=>selectRange(0,values.length-1,r.worst_frame-1);
+$("#worst").click();
 </script></html>

@@ -50,7 +50,8 @@ def web(path, glb, label,rig,room=None,hdr=None, bounds=None, layout=None):
     # 仅替换模板占位符，不能把工程数据中的同名文本再次替换。
     if room and room.get("lookout"):
         from trail import TRAIL
-        room = dict(room,trail=TRAIL)
+        from observe import CONFIG as OBSERVE
+        room = dict(room,trail=TRAIL,observe=OBSERVE)
     payload={"__RIG__":room or rig,"__MOTION_BOUNDS__":bounds,"__LAYOUT__":layout}
     page=re.sub(r"__RIG__|__MOTION_BOUNDS__|__LAYOUT__|__NAME__",
                 lambda m: html.escape(label) if m[0]=="__NAME__" else json.dumps(payload[m[0]]).replace("<",r"\u003c"),page)

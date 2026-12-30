@@ -23,14 +23,26 @@ aside[hidden]{display:none}aside button{background:none;padding:7px 13px}aside i
 @media(max-width:940px){aside{bottom:auto;top:88px;right:auto;left:50%;transform:translateX(-50%);font-size:12px;gap:5px;white-space:nowrap}aside input{width:54px}aside{max-width:96vw;flex-wrap:wrap;justify-content:center;width:max-content}aside button{padding:7px 9px}}
 #props{pointer-events:auto;border-radius:18px;border:1px solid #fff8;background:#172921dd;color:white;font:inherit;padding:8px;max-width:32vw}
 @media(max-width:600px){header:has(#props:not([hidden])) small{display:none}header:has(#props:not([hidden])){padding:14px 10px;gap:6px}header:has(#props:not([hidden])) b{white-space:nowrap;font-size:14px;letter-spacing:0}#props{font-size:12px}#meter{padding:7px 9px;text-wrap:balance}}
-#use{position:fixed;bottom:18%;left:50%;transform:translateX(-50%);background:#f6e5ba;color:#192b26;z-index:3;white-space:nowrap}
-#use.returning{bottom:14%;left:30%}@media(max-width:720px){#use,#use.returning{left:22%;bottom:20%;font-size:12px;padding:9px}}
+#observe{position:fixed;bottom:15%;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap}
+#use{background:#f6e5ba;color:#192b26}
+#observe:has(.returning){bottom:25px;display:flex;align-items:center;gap:10px;padding:6px;border-radius:26px;background:#172921ef}
+#tools:not([hidden]),#scale:not([hidden]){display:flex;align-items:center;gap:6px}
+#tools button{padding:9px 13px}
+#power{min-width:50px;text-align:center;font-variant-numeric:tabular-nums}
+#tools span:first-child{padding:0 7px}
+body:has(.returning) :is(footer,aside,nav){display:none}
+@media(max-width:720px){#tools>span:first-child{display:none}#observe{font-size:12px;bottom:26%}#observe:has(.returning){bottom:18px;gap:4px}#observe button{padding:10px}#tools:not([hidden]),#scale:not([hidden]){gap:2px}}
 </style>
 </head>
 <body id="walk">
 <canvas aria-label="午后书房。拖动转向，WASD 或方向键移动"></canvas>
 <header><div><small>YF 3D · ROOM 01</small><b>午后书房</b></div><select hidden id="props" aria-label="查看摆件"><option value="">查看摆件</option></select><button id="meter" title="显示绘制次数及视点坐标">性能</button></header>
+<div id="observe">
+<div id="tools" hidden><span>拖动或方向键观察</span><div id="scale" hidden>
+<button id="minus" aria-label="缩小">−</button><span id="power" aria-label="相对放大倍数">1.00×</span><button id="plus" aria-label="放大">+</button></div>
+<button id="reset-view" title="R">复位</button></div>
 <button hidden id="use">互动</button>
+</div>
 <footer><button id="tour">自动漫游</button><button id="home">回到入口</button><span>拖动环视　·　W A S D 移动　·　空格播放或暂停</span></footer>
 <nav aria-label="移动"><button data-key="KeyW" style="grid-column:2" aria-label="前进">▲</button><button data-key="KeyA" style="grid-column:1" aria-label="左移">◀</button><button data-key="KeyS" aria-label="后退">▼</button><button data-key="KeyD" aria-label="右移">▶</button></nav>
 <aside hidden><button hidden id="weather">风雾开</button><button id="door">开门</button><button id="sash">开窗</button><button id="shade">收帘</button><button id="cycle">昼夜循环</button><input id="hour" type="range" aria-label="时刻" min="0" max="24" step="0.1" value="15"><span id="clock">15:00</span></aside>
